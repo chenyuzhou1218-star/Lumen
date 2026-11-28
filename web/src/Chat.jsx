@@ -6,6 +6,7 @@ import { Menu } from './Menu.jsx';
 import { Slot } from './Slot.jsx';
 import { chinese, t } from './i18n.js';
 import { Details } from './Details.jsx';
+import { Media } from './Media.jsx';
 import { Prefs } from './prefs.js';
 
 const STEP_ICON = { tool: 'tool', thought: 'think', test: 'test', error: 'warn', note: 'info' };
@@ -122,6 +123,7 @@ function Turn({ t: turn, api, last, chat, opened }) {
         )}
         {turn.answer ? <Markdown text={turn.answer} api={api} /> : running ? <div className="thinking"><span className="shimmer">{t('正在思考')}</span></div>
           : <p className="faint">{turn.status}</p>}
+        <Media items={turn.media} api={api} />
         {turn.answer && (
           <div className="answer-tools">
             <button onClick={() => { api.copy(turn.answer); setCopied(true); setTimeout(() => setCopied(false), 1400); }}>

@@ -9,6 +9,7 @@ Stopping the task stops the wait at once (the service is asked to cancel the job
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 from pathlib import Path
@@ -102,8 +103,16 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
         rel = res.path.resolve().relative_to(root).as_posix()
     except ValueError:
         rel = str(res.path)
+    # the chat window plays it in place: a preview it can play (generation/preview.py), noted for web_chat._media
+    from codedoctor.generation import preview
+
+    shown_in_chat = await asyncio.to_thread(preview.make, ctx.services.config.data_dir, res.path, kind)
+    ctx.services.journal.append(ctx.agent_id, "state_change", {
+        "state": "generated", "kind": kind, "file": rel, "path": str(res.path.resolve()), "mime": res.mime or "",
+        "size": res.size, "service": gen.name, **shown_in_chat}, task_id=ctx.task_id)
     lines = [f"Made a {KIND_WORD[kind]} with {gen.name}: {rel} ({res.size:,} bytes, {res.mime or 'unknown type'}, "
              f"{res.seconds:.0f} s{', job ' + res.job_id if res.job_id else ''})."]
+    lines.append("It already shows in the chat, under your answer, where the user can play or view it: no tool is needed for that.")
     if kind == "video":
         lines.append(f"It is an ordinary video file: CodeCut opens it, and in a task with @CodeCut video_edit add (kind video, source "
                      f"{rel}) puts it into a cut.")

@@ -1516,7 +1516,14 @@
     "任何兼容 /images/generations 的服务：填地址，需要密钥就填密钥": "Jeder Dienst, der /images/generations unterstützt: Adresse eingeben, bei Bedarf einen Schlüssel",
     "在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它": "Trage unter „API-Details“ bei values eine Stimme (voice) ein; sie gilt, wenn die KI keine nennt",
     "任何兼容 /audio/speech 的服务": "Jeder Dienst, der /audio/speech unterstützt",
-    "智谱 CogView": "Zhipu CogView"
+    "智谱 CogView": "Zhipu CogView",
+    "播放": "Abspielen",
+    "暂停": "Pause",
+    "静音": "Stumm",
+    "取消静音": "Ton an",
+    "这个格式在窗口里放不了，点“打开”用电脑上的播放器看。": "Dieses Format läuft nicht im Fenster. Wähle Öffnen, um es im Player deines Computers anzusehen.",
+    "在文件夹中显示": "Im Ordner zeigen",
+    "用电脑上的程序打开": "Mit dem Programm deines Computers öffnen"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: {0} öffnen",

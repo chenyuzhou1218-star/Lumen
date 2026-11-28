@@ -97,7 +97,7 @@ export function mock() {
     send: async () => ({ ok: true }), estimate: async () => ({ typical: 420000, count: 6, limit: 300000 }), setModel: async (w, pick) => ({ ...b, pick, model: pick.model }), setLevel: async (w, level) => ({ ...b, level }),
     setApproval: async (w, approval) => ({ ...b, approval }), mention: async () => b, pickFiles: async () => b, dropFile: async () => b,
     warningAction: () => {}, keepDraft: () => {},
-    stop: () => {}, resume: () => {}, details: () => show({ page: 'chat', task_id: 't2', details: 't2' }), openLink: (u) => window.open(u),
+    stop: () => {}, resume: () => {}, details: () => show({ page: 'chat', task_id: 't2', details: 't2' }), openLink: (u) => window.open(u), revealFile: () => {}, openFile: () => {},
     copy: (t) => navigator.clipboard && navigator.clipboard.writeText(t),
     voiceStart: async () => true, voiceStop: () => setTimeout(() => emit('heard', { text: '帮我做出来' }), 600), voiceCancel: () => {},
     go: (key) => {

@@ -55,6 +55,8 @@ function wrap(obj) {
     wsUndo: (id) => call('ws_undo', id),
     remember: (id, text) => call('remember', id, text),
     openLink: (url) => obj.open_link(url),
+    revealFile: (path) => obj.reveal_file(path),
+    openFile: (path) => obj.open_file(path),
     copy: (text) => obj.copy(text),
     voiceStart: () => call('voice_start'),
     voiceStop: (lang) => obj.voice_stop(lang),

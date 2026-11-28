@@ -55,6 +55,31 @@ def _without_system_block(text: str) -> str:
     return cut(text or "")
 
 
+def _file_url(path) -> str:
+    return QUrl.fromLocalFile(str(path)).toString() if path and Path(path).is_file() else ""
+
+
+def _media(daemon, task_id: str) -> list[dict]:
+    """What a generation service made in this turn, the team's subtasks included (agents/tools_generate.py notes each
+    file): the chat plays or shows it in place, from the preview the view can play (generation/preview.py). A file the
+    user deleted since is left out."""
+    ids = orch.tree(daemon.s, task_id, limit=500)
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    rows = daemon.s.db.query(f"SELECT doc FROM journal WHERE type = 'state_change' AND task_id IN ({marks}) "
+                             "AND doc LIKE '%\"generated\"%' ORDER BY seq", tuple(ids))
+    out = []
+    for r in rows:
+        d = json.loads(r["doc"]).get("data") or {}
+        if d.get("state") != "generated" or not Path(d.get("path", "")).is_file():
+            continue
+        out.append({"kind": d.get("kind", ""), "name": Path(d["path"]).name, "file": d.get("file", ""), "path": d["path"],
+                    "src": _file_url(d.get("preview")), "poster": _file_url(d.get("poster")), "size": d.get("size") or 0,
+                    "service": d.get("service", "")})
+    return out
+
+
 def _report(daemon, row: dict) -> dict | None:
     reports = [m for m in daemon.s.bus.list(thread_id=row["thread_id"]) if m["kind"] == "report" and m["body"].get("task_id") == row["id"]]
     return reports[-1]["body"] if reports else None
@@ -160,6 +185,7 @@ def chat_json(daemon, task_id: str) -> dict:
             "tools": orch.called_tools(b), "chat": bool(b.get("chat")), "state": row["state"], "outcome": row.get("outcome"),
             "status": _t(task_status(row)), "answer": _without_system_block(rep.get("summary", "")) if rep else "",
             "steps": _steps(daemon, row["id"]), "members": [_member(daemon, c) for c in orch.children(daemon.s, row["id"])],
+            "media": _media(daemon, row["id"]),
             "elapsed": _t(duration(elapsed)), "tokens": max(0, whole - cached), "over": over[-1] if over else None,
             "needs": [m["body"].get("reason", "") for m in msgs if m["kind"] == "escalation" and m["body"].get("task_id") == row["id"]],
         })
@@ -883,6 +909,41 @@ class Bridge(QObject):
     @Slot(str)
     def open_link(self, url: str) -> None:
         self.win.open_link(url)
+
+    def _made_file(self, path: str) -> Path | None:
+        """A file the chat shows as made by a generation service: one inside the open project (the page only names
+        those, but a path from the page is still checked)."""
+        try:
+            p = Path(path).resolve()
+            root = Path(self.win.cfg.root).resolve()
+        except (OSError, ValueError):
+            return None
+        return p if p.is_file() and p.is_relative_to(root) else None
+
+    @Slot(str)
+    def reveal_file(self, path: str) -> None:
+        """The file selected in its folder (Explorer)."""
+        import subprocess
+        import sys
+
+        p = self._made_file(path)
+        if p is None:
+            return
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer", "/select,", str(p)])
+        else:
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.parent)))
+
+    @Slot(str)
+    def open_file(self, path: str) -> None:
+        """The file in the program Windows opens it with (the user's own player or viewer)."""
+        from PySide6.QtGui import QDesktopServices
+
+        p = self._made_file(path)
+        if p is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     @Slot(str)
     def copy(self, text: str) -> None:

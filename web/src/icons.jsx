@@ -42,13 +42,23 @@ const P = {
   folderPlus: 'M2.2 4.4a1 1 0 0 1 1-1h3l1.5 1.6h5.1a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1ZM8 7.4v3.4M6.3 9.1h3.4',
   // a frame with a play mark: 生成服务 (videos, pictures, audio)
   film: 'M2.4 4.2a1 1 0 0 1 1-1h9.2a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H3.4a1 1 0 0 1-1-1ZM6.8 6.2v3.6L9.8 8Z',
+  play: 'M5.2 3.5c0-.5.5-.8.9-.5l6.4 4.5c.4.3.4.8 0 1.1l-6.4 4.5c-.4.3-.9 0-.9-.5Z',
+  pause: 'M4.6 3.4h2.2v9.2H4.6zM9.2 3.4h2.2v9.2H9.2z',
+  volume: 'M2.6 6.2h2.2L8 3.6v8.8L4.8 9.8H2.6zM10.6 5.7a3.1 3.1 0 0 1 0 4.6M12.3 4a5.5 5.5 0 0 1 0 8',
+  mute: 'M2.6 6.2h2.2L8 3.6v8.8L4.8 9.8H2.6zM10.5 6.3l3.2 3.4M13.7 6.3l-3.2 3.4',
+  shrink: 'M6.6 2.6v4H2.6M9.4 13.4v-4h4M2.6 2.6l4 4M13.4 13.4l-4-4',
+  image: 'M2.6 3.4h10.8v9.2H2.6zM2.6 10.8l3.2-3.2 2.6 2.6 1.8-1.8 3.2 3.2M10.4 6.4h.01',
+  wave: 'M2.6 7v2M5 5v6M7.4 3.2v9.6M9.8 5.4v5.2M12.2 6.6v2.8M13.8 7.4v1.2',
+  external: 'M9.4 2.6h4v4M13.4 2.6 7.8 8.2M11.8 9.4v3.2a.8.8 0 0 1-.8.8H3.4a.8.8 0 0 1-.8-.8V5a.8.8 0 0 1 .8-.8h3.2',
 };
+
+const FILLED = new Set(['starOn', 'play', 'pause']);
 
 export function Icon({ name, size = 16, className = '' }) {
   return (
     <svg className={`ic ${className}`} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor"
       strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={P[name]} fill={name === 'starOn' ? 'currentColor' : 'none'} />
+      <path d={P[name]} fill={FILLED.has(name) ? 'currentColor' : 'none'} />
     </svg>
   );
 }
