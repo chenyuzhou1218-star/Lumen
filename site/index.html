@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>Lumen — an AI team on your desktop</title>
 <meta name="description" content="Lumen is a free, open-source AI team for Windows. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
 <meta property="og:title" content="Lumen — an AI team on your desktop">
@@ -17,25 +18,13 @@
   --text: #16161a;
   --muted: #5f6068;
   --faint: #8b8c94;
-  --accent: #f5a524;
-  --accent-deep: #d9860b;
-  --accent-soft: #fff6e6;
-  --shadow: 0 1px 2px rgba(16,16,24,.05), 0 12px 40px rgba(16,16,24,.08);
-  --ease: cubic-bezier(.2,.75,.2,1); --glass: rgba(255,255,255,.62); --glass-edge: rgba(16,16,24,.08); --orb: .42; --lit: .38;
+  --accent: #16161a;
+  --accent-deep: #16161a;
+  --accent-soft: #f4f4f5;
+  --shadow: 0 1px 2px rgba(16,16,24,.04), 0 10px 34px rgba(16,16,24,.06);
+  --ease: cubic-bezier(.2,.75,.2,1); --glass: #ffffff; --glass-edge: #ececef;
   --radius: 16px;
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
-    --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
-    --glass: rgba(28,28,34,.55); --glass-edge: rgba(255,255,255,.08); --orb: .5; --lit: .55;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
-  --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
-  --glass: rgba(28,28,34,.55); --glass-edge: rgba(255,255,255,.08); --orb: .5; --lit: .55;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -48,25 +37,16 @@ img, video { display: block; max-width: 100%; }
 @media (max-width: 600px) { .wrap { padding: 0 16px; } body { font-size: 16px; } }
 
 /* glass: cards let the light behind the page through */
-.member, .feature, .step, .stats, .final, .glassy { position: relative; background: var(--glass); backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, var(--shadow); isolation: isolate; }
-:root[data-theme="dark"] .member, :root[data-theme="dark"] .feature, :root[data-theme="dark"] .step { box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, var(--shadow); }
+.member, .feature, .step, .stats, .final, .glassy { position: relative; background: #fff; box-shadow: var(--shadow); isolation: isolate; }
 /* the light that follows the cursor over a card */
 .member::after, .feature::after, .step::after, .stat::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   opacity: 0; transition: opacity .35s var(--ease);
-  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(245,165,36,.22), rgba(139,92,246,.08) 45%, transparent 70%); }
+  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 50%), rgba(16,16,24,.045), transparent 70%); }
 .member:hover::after, .feature:hover::after, .step:hover::after, .stat:hover::after { opacity: 1; }
 .stat { position: relative; }
 .member, .feature, .step { transition: transform .45s var(--ease), border-color .3s; }
-.member:hover, .feature:hover, .step:hover { transform: translateY(-3px); border-color: rgba(245,165,36,.35); }
-.feature .icon { box-shadow: 0 6px 22px rgba(245,165,36,.28); }
+.member:hover, .feature:hover, .step:hover { transform: translateY(-3px); border-color: #dcdce0; box-shadow: 0 2px 4px rgba(16,16,24,.04), 0 18px 46px rgba(16,16,24,.09); }
 
-/* the light behind the whole page: soft orbs in the team's colours */
-.orbs { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
-.orbs .w { position: absolute; will-change: transform; }
-.orbs .o { width: var(--s); height: var(--s); border-radius: 50%; filter: blur(80px); opacity: var(--orb);
-  animation: drift var(--t, 22s) ease-in-out infinite alternate; }
-@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(var(--dx, 60px), var(--dy, -40px), 0) scale(1.15); } }
 
 /* things rise into view */
 .reveal { opacity: 0; transform: translateY(30px) scale(.985); filter: blur(10px);
@@ -74,7 +54,6 @@ img, video { display: block; max-width: 100%; }
 .reveal.in { opacity: 1; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; filter: none; transition: none; }
-  .orbs .o, .backlight, .final::before { animation: none; }
   .member, .feature, .step { transition: none; }
 }
 
@@ -113,11 +92,8 @@ h2, .lead, .head p { text-wrap: balance; }
 .ghost { color: var(--muted); font-size: 15px; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
 .ghost:hover { color: var(--text); border-color: var(--text); }
 .lit { position: relative; margin: 56px auto 0; perspective: 1600px; }
-.backlight { position: absolute; inset: -5% -3% -7%; border-radius: 48px; filter: blur(64px); opacity: var(--lit); pointer-events: none;
-  background: conic-gradient(from var(--spin, 0deg), #f5a524, #f06a3c, #e5484d, #8b5cf6, #2f6bff, #0ea5e9, #14b8a6, #f5a524);
-  animation: spin 16s linear infinite; }
-@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-@keyframes spin { to { --spin: 360deg; } }
+.backlight { position: absolute; inset: 4% 6% -4%; border-radius: 48px; filter: blur(48px); pointer-events: none;
+  background: radial-gradient(closest-side, rgba(20,20,30,.16), rgba(20,20,30,0)); }
 .shot { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow);
   background: var(--bg-soft); transform-origin: 50% 0; will-change: transform; }
 .shot img { width: 100%; height: auto; }
@@ -145,7 +121,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03
 .stat { padding: 26px 10px 22px; text-align: center; border-left: 1px solid var(--line); }
 .stat:first-child { border-left: 0; }
 .stat b { display: block; font-size: 46px; font-weight: 780; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums;
-  background: linear-gradient(180deg, #f7b84a, var(--accent-deep)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  color: var(--text); }
 .stat span { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); line-height: 1.35; }
 @media (max-width: 800px) { .stats { grid-template-columns: repeat(3, 1fr); } .stat:nth-child(4) { border-left: 0; }
   .stat:nth-child(n+4) { border-top: 1px solid var(--line); } .stat b { font-size: 38px; } }
@@ -174,7 +150,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03
 @media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
 .step { padding: 26px; border-radius: var(--radius); border: 1px solid var(--glass-edge); }
 .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px;
-  border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; margin-bottom: 14px; }
+  border-radius: 50%; background: var(--text); color: #fff; font-weight: 700; margin-bottom: 14px; }
 .step h3 { margin: 0 0 8px; font-size: 18px; }
 .step p { margin: 0; color: var(--muted); font-size: 15.5px; }
 .step code, .req code { font-family: "Cascadia Code", Consolas, monospace; font-size: .92em; background: var(--bg); border: 1px solid var(--line);
@@ -190,8 +166,6 @@ details[open] summary::after { transform: rotate(45deg); }
 details p { margin: 0 0 20px; color: var(--muted); }
 
 .final { position: relative; margin-top: 96px; padding: 72px 24px; text-align: center; border-radius: 24px; border: 1px solid var(--glass-edge); overflow: hidden; }
-.final::before { content: ""; position: absolute; inset: -40%; z-index: -1; filter: blur(70px); opacity: calc(var(--lit) * .7);
-  background: conic-gradient(from var(--spin, 0deg), #f5a524, #8b5cf6, #0ea5e9, #14b8a6, #f5a524); animation: spin 22s linear infinite; }
 .final h2 { margin-bottom: 10px; }
 .final p { color: var(--muted); margin: 0 0 28px; }
 
@@ -202,13 +176,6 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 </style>
 </head>
 <body>
-<div class="orbs" aria-hidden="true">
-  <div class="w" data-p=".12" style="left:-8%;top:-6%"><div class="o" style="--s:560px;--t:24s;--dx:80px;--dy:50px;background:radial-gradient(circle,#ffc35a,#f5a524 40%,transparent 70%)"></div></div>
-  <div class="w" data-p=".22" style="right:-10%;top:18%"><div class="o" style="--s:520px;--t:28s;--dx:-70px;--dy:60px;background:radial-gradient(circle,#b79bff,#8b5cf6 40%,transparent 70%)"></div></div>
-  <div class="w" data-p=".32" style="left:-6%;top:62%"><div class="o" style="--s:480px;--t:26s;--dx:90px;--dy:-60px;background:radial-gradient(circle,#7fd3ff,#0ea5e9 40%,transparent 70%)"></div></div>
-  <div class="w" data-p=".18" style="right:-6%;top:78%"><div class="o" style="--s:440px;--t:30s;--dx:-60px;--dy:-50px;background:radial-gradient(circle,#ff9a73,#f06a3c 40%,transparent 70%)"></div></div>
-  <div class="w" data-p=".26" style="left:38%;top:40%"><div class="o" style="--s:380px;--t:34s;--dx:50px;--dy:70px;background:radial-gradient(circle,#6ff0d8,#14b8a6 40%,transparent 70%)"></div></div>
-</div>
 <header id="top">
   <div class="wrap nav">
     <a class="brand" href="#"><img src="assets/team-lumen.png" alt="">Lumen</a>
@@ -796,7 +763,7 @@ choose(tabs[0]);
   io.observe(band);
 })();
 
-// motion: sections rise into view, the hero tilts flat, the orbs drift with the scroll, cards glow under the cursor
+// motion: sections rise into view, the hero tilts flat, cards lift and catch a faint light under the cursor
 (function () {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   document.querySelectorAll(".member, .feature, .step, .stat").forEach((el) => {
@@ -817,13 +784,12 @@ choose(tabs[0]);
     if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }), {threshold: 0.12, rootMargin: "0px 0px -6% 0px"});
   items.forEach((el) => io.observe(el));
-  const hero = document.getElementById("hero-shot"), orbs = [...document.querySelectorAll(".orbs .w")];
+  const hero = document.getElementById("hero-shot");
   let ticking = false;
   function frame() {
     ticking = false;
     const y = scrollY, k = Math.min(1, y / 520);
     hero.style.transform = `rotateX(${(14 * (1 - k)).toFixed(2)}deg) scale(${(0.94 + 0.06 * k).toFixed(4)})`;
-    orbs.forEach((w) => { w.style.transform = `translate3d(0, ${(-y * Number(w.dataset.p)).toFixed(1)}px, 0)`; });
   }
   addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, {passive: true});
   frame();
