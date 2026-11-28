@@ -75,7 +75,9 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     say("1/4 Lumen's committed files")
-    tar = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "HEAD"], check=True, capture_output=True).stdout
+    # the download website (site/, its film and pictures) and the CI settings are not part of the program
+    tar = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "HEAD", "--", ".", ":(exclude)site", ":(exclude).github"],
+                         check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         t.extractall(lumen, filter="data")
     for cmd in lumen.rglob("*.cmd"):  # cmd.exe wants CRLF; git archive leaves what the repository stores
