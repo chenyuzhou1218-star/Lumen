@@ -21,6 +21,7 @@
   --accent-deep: #d9860b;
   --accent-soft: #fff6e6;
   --shadow: 0 1px 2px rgba(16,16,24,.05), 0 12px 40px rgba(16,16,24,.08);
+  --ease: cubic-bezier(.2,.75,.2,1); --glass: rgba(255,255,255,.62); --glass-edge: rgba(16,16,24,.08); --orb: .42; --lit: .38;
   --radius: 16px;
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 }
@@ -28,20 +29,54 @@
   :root:not([data-theme="light"]) {
     --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
     --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
+    --glass: rgba(28,28,34,.55); --glass-edge: rgba(255,255,255,.08); --orb: .5; --lit: .55;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
   --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
+  --glass: rgba(28,28,34,.55); --glass-edge: rgba(255,255,255,.08); --orb: .5; --lit: .55;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 17px; line-height: 1.6;
+html { background: var(--bg); overflow-x: clip; }
+body { margin: 0; background: transparent; color: var(--text); font-family: var(--font); font-size: 17px; line-height: 1.6;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 a { color: inherit; }
 img, video { display: block; max-width: 100%; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 @media (max-width: 600px) { .wrap { padding: 0 16px; } body { font-size: 16px; } }
+
+/* glass: cards let the light behind the page through */
+.member, .feature, .step, .stats, .final, .glassy { position: relative; background: var(--glass); backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, var(--shadow); isolation: isolate; }
+:root[data-theme="dark"] .member, :root[data-theme="dark"] .feature, :root[data-theme="dark"] .step { box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, var(--shadow); }
+/* the light that follows the cursor over a card */
+.member::after, .feature::after, .step::after, .stat::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  opacity: 0; transition: opacity .35s var(--ease);
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(245,165,36,.22), rgba(139,92,246,.08) 45%, transparent 70%); }
+.member:hover::after, .feature:hover::after, .step:hover::after, .stat:hover::after { opacity: 1; }
+.stat { position: relative; }
+.member, .feature, .step { transition: transform .45s var(--ease), border-color .3s; }
+.member:hover, .feature:hover, .step:hover { transform: translateY(-3px); border-color: rgba(245,165,36,.35); }
+.feature .icon { box-shadow: 0 6px 22px rgba(245,165,36,.28); }
+
+/* the light behind the whole page: soft orbs in the team's colours */
+.orbs { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+.orbs .w { position: absolute; will-change: transform; }
+.orbs .o { width: var(--s); height: var(--s); border-radius: 50%; filter: blur(80px); opacity: var(--orb);
+  animation: drift var(--t, 22s) ease-in-out infinite alternate; }
+@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(var(--dx, 60px), var(--dy, -40px), 0) scale(1.15); } }
+
+/* things rise into view */
+.reveal { opacity: 0; transform: translateY(30px) scale(.985); filter: blur(10px);
+  transition: opacity .9s var(--ease), transform .9s var(--ease), filter .9s var(--ease); transition-delay: var(--d, 0s); }
+.reveal.in { opacity: 1; transform: none; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; filter: none; transition: none; }
+  .orbs .o, .backlight, .final::before { animation: none; }
+  .member, .feature, .step { transition: none; }
+}
 
 /* nav */
 header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 86%, transparent);
@@ -77,7 +112,14 @@ h2, .lead, .head p { text-wrap: balance; }
 .meta { font-size: 14px; color: var(--faint); }
 .ghost { color: var(--muted); font-size: 15px; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
 .ghost:hover { color: var(--text); border-color: var(--text); }
-.shot { margin: 56px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--bg-soft); }
+.lit { position: relative; margin: 56px auto 0; perspective: 1600px; }
+.backlight { position: absolute; inset: -5% -3% -7%; border-radius: 48px; filter: blur(64px); opacity: var(--lit); pointer-events: none;
+  background: conic-gradient(from var(--spin, 0deg), #f5a524, #f06a3c, #e5484d, #8b5cf6, #2f6bff, #0ea5e9, #14b8a6, #f5a524);
+  animation: spin 16s linear infinite; }
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes spin { to { --spin: 360deg; } }
+.shot { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow);
+  background: var(--bg-soft); transform-origin: 50% 0; will-change: transform; }
 .shot img { width: 100%; height: auto; }
 
 /* sections */
@@ -87,18 +129,19 @@ section.wrap { margin: 112px auto 0; scroll-margin-top: 80px; }
 h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 14px; font-weight: 720; }
 .head p { color: var(--muted); margin: 0; font-size: 18px; }
 
-.video { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #0a0a0a; aspect-ratio: 16/9; }
+.video { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #0a0a0a; aspect-ratio: 16/9; }
+.lit.film { margin: 0; }
 .video video { width: 100%; height: 100%; object-fit: cover; }
 
 .team { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 @media (max-width: 900px) { .team { grid-template-columns: repeat(2, 1fr); } }
-.member { display: flex; gap: 14px; align-items: center; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-soft); }
+.member { display: flex; gap: 14px; align-items: center; padding: 18px; border: 1px solid var(--glass-edge); border-radius: var(--radius); }
 .member img { width: 52px; height: 52px; flex: none; }
 .member b { display: block; font-size: 17px; }
 .member span { color: var(--muted); font-size: 14px; line-height: 1.4; display: block; }
 
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); max-width: 1040px; margin: 0 auto; border: 1px solid var(--line);
-  border-radius: var(--radius); background: var(--bg-soft); overflow: hidden; }
+  border-radius: var(--radius); overflow: hidden; }
 .stat { padding: 26px 10px 22px; text-align: center; border-left: 1px solid var(--line); }
 .stat:first-child { border-left: 0; }
 .stat b { display: block; font-size: 46px; font-weight: 780; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums;
@@ -109,7 +152,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 @media (max-width: 900px) { .features { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .features, .team { grid-template-columns: 1fr; } }
-.feature { padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.feature { padding: 26px; border: 1px solid var(--glass-edge); border-radius: var(--radius); }
 .feature .icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-deep);
   display: grid; place-items: center; margin-bottom: 16px; }
 .feature .icon svg { width: 22px; height: 22px; }
@@ -129,7 +172,7 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03
 
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
 @media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
-.step { padding: 26px; border-radius: var(--radius); background: var(--bg-soft); border: 1px solid var(--line); }
+.step { padding: 26px; border-radius: var(--radius); border: 1px solid var(--glass-edge); }
 .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px;
   border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; margin-bottom: 14px; }
 .step h3 { margin: 0 0 8px; font-size: 18px; }
@@ -146,7 +189,9 @@ summary::after { content: "+"; position: absolute; right: 4px; top: 14px; font-s
 details[open] summary::after { transform: rotate(45deg); }
 details p { margin: 0 0 20px; color: var(--muted); }
 
-.final { margin-top: 96px; padding: 72px 24px; text-align: center; border-radius: 24px; background: var(--bg-soft); border: 1px solid var(--line); }
+.final { position: relative; margin-top: 96px; padding: 72px 24px; text-align: center; border-radius: 24px; border: 1px solid var(--glass-edge); overflow: hidden; }
+.final::before { content: ""; position: absolute; inset: -40%; z-index: -1; filter: blur(70px); opacity: calc(var(--lit) * .7);
+  background: conic-gradient(from var(--spin, 0deg), #f5a524, #8b5cf6, #0ea5e9, #14b8a6, #f5a524); animation: spin 22s linear infinite; }
 .final h2 { margin-bottom: 10px; }
 .final p { color: var(--muted); margin: 0 0 28px; }
 
@@ -157,6 +202,13 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 </style>
 </head>
 <body>
+<div class="orbs" aria-hidden="true">
+  <div class="w" data-p=".12" style="left:-8%;top:-6%"><div class="o" style="--s:560px;--t:24s;--dx:80px;--dy:50px;background:radial-gradient(circle,#ffc35a,#f5a524 40%,transparent 70%)"></div></div>
+  <div class="w" data-p=".22" style="right:-10%;top:18%"><div class="o" style="--s:520px;--t:28s;--dx:-70px;--dy:60px;background:radial-gradient(circle,#b79bff,#8b5cf6 40%,transparent 70%)"></div></div>
+  <div class="w" data-p=".32" style="left:-6%;top:62%"><div class="o" style="--s:480px;--t:26s;--dx:90px;--dy:-60px;background:radial-gradient(circle,#7fd3ff,#0ea5e9 40%,transparent 70%)"></div></div>
+  <div class="w" data-p=".18" style="right:-6%;top:78%"><div class="o" style="--s:440px;--t:30s;--dx:-60px;--dy:-50px;background:radial-gradient(circle,#ff9a73,#f06a3c 40%,transparent 70%)"></div></div>
+  <div class="w" data-p=".26" style="left:38%;top:40%"><div class="o" style="--s:380px;--t:34s;--dx:50px;--dy:70px;background:radial-gradient(circle,#6ff0d8,#14b8a6 40%,transparent 70%)"></div></div>
+</div>
 <header id="top">
   <div class="wrap nav">
     <a class="brand" href="#"><img src="assets/team-lumen.png" alt="">Lumen</a>
@@ -191,7 +243,7 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
       <span class="meta" data-i="meta"></span>
       <a class="ghost" href="https://github.com/chenyuzhou1218-star/Lumen" data-i="source"></a>
     </div>
-    <div class="shot"><img id="hero-img" src="assets/shots/en/working.jpg" width="1600" height="900" alt="" data-alt="alt_working"></div>
+    <div class="lit"><div class="backlight"></div><div class="shot" id="hero-shot"><img id="hero-img" src="assets/shots/en/working.jpg" width="1600" height="900" alt="" data-alt="alt_working"></div></div>
   </div>
 
   <section class="wrap" id="numbers">
@@ -207,7 +259,7 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 
   <section class="wrap" id="video">
     <div class="head"><h2 data-i="video_title"></h2><p data-i="video_sub"></p></div>
-    <div class="video"><video id="film" controls preload="none" playsinline></video></div>
+    <div class="lit film"><div class="backlight"></div><div class="video"><video id="film" controls preload="none" playsinline></video></div></div>
   </section>
 
   <section class="wrap" id="team">
@@ -742,6 +794,39 @@ choose(tabs[0]);
     requestAnimationFrame(step);
   }, {threshold: 0.6});
   io.observe(band);
+})();
+
+// motion: sections rise into view, the hero tilts flat, the orbs drift with the scroll, cards glow under the cursor
+(function () {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll(".member, .feature, .step, .stat").forEach((el) => {
+    el.addEventListener("pointermove", (e) => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      el.style.setProperty("--my", `${e.clientY - r.top}px`);
+    });
+  });
+  if (still || !("IntersectionObserver" in window)) return;
+  const groups = [".head", ".lit.film", ".stats", ".team", ".features", ".gallery", ".steps", ".req", ".faq", ".final"];
+  const items = [];
+  groups.forEach((sel) => document.querySelectorAll(sel).forEach((g) => {
+    const kids = g.matches(".team, .features, .steps, .faq, .stats") ? [...g.children] : [g];
+    kids.forEach((el, i) => { el.classList.add("reveal"); el.style.setProperty("--d", `${Math.min(i, 8) * 0.07}s`); items.push(el); });
+  }));
+  const io = new IntersectionObserver((seen) => seen.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }), {threshold: 0.12, rootMargin: "0px 0px -6% 0px"});
+  items.forEach((el) => io.observe(el));
+  const hero = document.getElementById("hero-shot"), orbs = [...document.querySelectorAll(".orbs .w")];
+  let ticking = false;
+  function frame() {
+    ticking = false;
+    const y = scrollY, k = Math.min(1, y / 520);
+    hero.style.transform = `rotateX(${(14 * (1 - k)).toFixed(2)}deg) scale(${(0.94 + 0.06 * k).toFixed(4)})`;
+    orbs.forEach((w) => { w.style.transform = `translate3d(0, ${(-y * Number(w.dataset.p)).toFixed(1)}px, 0)`; });
+  }
+  addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } }, {passive: true});
+  frame();
 })();
 
 const header = document.getElementById("top");
