@@ -7,7 +7,7 @@
 <meta name="description" content="Lumen is a free, open-source AI team for Windows. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
 <meta property="og:title" content="Lumen — an AI team on your desktop">
 <meta property="og:description" content="Free and open source. Download for Windows, unzip and start.">
-<meta property="og:image" content="assets/intro-poster.jpg">
+<meta property="og:image" content="assets/intro-poster-en.jpg">
 <link rel="icon" href="assets/favicon.png">
 <style>
 :root {
@@ -187,7 +187,7 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 
   <section class="wrap" id="video">
     <div class="head"><h2 data-i="video_title"></h2><p data-i="video_sub"></p></div>
-    <div class="video"><video controls preload="none" playsinline poster="assets/intro-poster.jpg" src="assets/lumen-intro.mp4"></video></div>
+    <div class="video"><video id="film" controls preload="none" playsinline></video></div>
   </section>
 
   <section class="wrap" id="team">
@@ -281,7 +281,7 @@ en: {
   meta: "Windows 10 / 11 · 64-bit · 361 MB · nothing to install",
   source: "Source code on GitHub",
   alt_working: "Lumen at work: the lead hands a job to Spark",
-  video_title: "See it in 40 seconds", video_sub: "With real footage of the app at work. Chinese and English subtitles.",
+  video_title: "See it in 40 seconds", video_sub: "With real footage of the app at work.",
   team_title: "One conversation. A whole team.", team_sub: "Lumen leads, and hands each part to the member who does it best.",
   m_lumen: "Leads the work", m_spark: "Writes the code", m_prism: "Checks the details", m_torch: "Runs it for real",
   m_ray: "Searches the web", m_lantern: "Looks after files", m_beacon: "Reviews the result", m_iris: "Uses the computer",
@@ -353,7 +353,7 @@ fr: {
   meta: "Windows 10 / 11 · 64 bits · 361 Mo · rien à installer",
   source: "Code source sur GitHub",
   alt_working: "Lumen au travail : la tâche est confiée à Spark",
-  video_title: "Lumen en 40 secondes", video_sub: "Avec de vraies images de l'application au travail. Sous-titres chinois et anglais.",
+  video_title: "Lumen en 40 secondes", video_sub: "Avec de vraies images de l'application au travail (en anglais).",
   team_title: "Une conversation. Toute une équipe.", team_sub: "Lumen mène le travail et confie chaque partie au membre le plus doué pour elle.",
   m_lumen: "Mène le travail", m_spark: "Écrit le code", m_prism: "Vérifie les détails", m_torch: "Le fait tourner pour de vrai",
   m_ray: "Cherche sur le web", m_lantern: "S'occupe des fichiers", m_beacon: "Relit le résultat", m_iris: "Utilise l'ordinateur",
@@ -389,7 +389,7 @@ es: {
   meta: "Windows 10 / 11 · 64 bits · 361 MB · nada que instalar",
   source: "Código fuente en GitHub",
   alt_working: "Lumen trabajando: el encargo pasa a Spark",
-  video_title: "Lumen en 40 segundos", video_sub: "Con imágenes reales de la aplicación trabajando. Subtítulos en chino e inglés.",
+  video_title: "Lumen en 40 segundos", video_sub: "Con imágenes reales de la aplicación trabajando (en inglés).",
   team_title: "Una conversación. Todo un equipo.", team_sub: "Lumen dirige y entrega cada parte al miembro que mejor la hace.",
   m_lumen: "Dirige el trabajo", m_spark: "Escribe el código", m_prism: "Revisa los detalles", m_torch: "Lo prueba de verdad",
   m_ray: "Busca en la web", m_lantern: "Cuida los archivos", m_beacon: "Revisa el resultado", m_iris: "Usa el ordenador",
@@ -425,7 +425,7 @@ de: {
   meta: "Windows 10 / 11 · 64 Bit · 361 MB · keine Installation",
   source: "Quellcode auf GitHub",
   alt_working: "Lumen bei der Arbeit: der Auftrag geht an Spark",
-  video_title: "Lumen in 40 Sekunden", video_sub: "Mit echten Aufnahmen der App bei der Arbeit. Untertitel auf Chinesisch und Englisch.",
+  video_title: "Lumen in 40 Sekunden", video_sub: "Mit echten Aufnahmen der App bei der Arbeit (auf Englisch).",
   team_title: "Ein Gespräch. Ein ganzes Team.", team_sub: "Lumen leitet und gibt jeden Teil an das Mitglied, das ihn am besten kann.",
   m_lumen: "Leitet die Arbeit", m_spark: "Schreibt den Code", m_prism: "Prüft die Details", m_torch: "Lässt es echt laufen",
   m_ray: "Sucht im Web", m_lantern: "Kümmert sich um Dateien", m_beacon: "Prüft das Ergebnis", m_iris: "Bedient den Computer",
@@ -461,7 +461,7 @@ it: {
   meta: "Windows 10 / 11 · 64 bit · 361 MB · niente da installare",
   source: "Codice sorgente su GitHub",
   alt_working: "Lumen al lavoro: il compito passa a Spark",
-  video_title: "Lumen in 40 secondi", video_sub: "Con riprese reali dell'app al lavoro. Sottotitoli in cinese e inglese.",
+  video_title: "Lumen in 40 secondi", video_sub: "Con riprese reali dell'app al lavoro (in inglese).",
   team_title: "Una conversazione. Un intero team.", team_sub: "Lumen guida e affida ogni parte al membro che la fa meglio.",
   m_lumen: "Guida il lavoro", m_spark: "Scrive il codice", m_prism: "Controlla i dettagli", m_torch: "Lo prova davvero",
   m_ray: "Cerca sul web", m_lantern: "Si occupa dei file", m_beacon: "Rivede il risultato", m_iris: "Usa il computer",
@@ -497,7 +497,7 @@ pt: {
   meta: "Windows 10 / 11 · 64 bits · 361 MB · nada para instalar",
   source: "Código-fonte no GitHub",
   alt_working: "Lumen trabalhando: a tarefa vai para Spark",
-  video_title: "Lumen em 40 segundos", video_sub: "Com imagens reais do aplicativo trabalhando. Legendas em chinês e inglês.",
+  video_title: "Lumen em 40 segundos", video_sub: "Com imagens reais do aplicativo trabalhando (em inglês).",
   team_title: "Uma conversa. Uma equipe inteira.", team_sub: "Lumen lidera e entrega cada parte ao membro que a faz melhor.",
   m_lumen: "Lidera o trabalho", m_spark: "Escreve o código", m_prism: "Confere os detalhes", m_torch: "Roda de verdade",
   m_ray: "Pesquisa na web", m_lantern: "Cuida dos arquivos", m_beacon: "Revisa o resultado", m_iris: "Usa o computador",
@@ -547,6 +547,13 @@ function apply(lang) {
   });
   document.querySelectorAll("[data-alt]").forEach(el => { el.alt = t[el.dataset.alt]; });
   document.title = "Lumen — " + t.h1;
+  // the film in Chinese for the Chinese page, in English for every other language
+  const film = document.getElementById("film"), cut = lang === "zh" ? "zh" : "en";
+  if (film.dataset.cut !== cut) {
+    film.dataset.cut = cut;
+    film.poster = `assets/intro-poster-${cut}.jpg`;
+    film.src = `assets/lumen-intro-${cut}.mp4`;
+  }
   document.getElementById("lang").value = lang;
 }
 
