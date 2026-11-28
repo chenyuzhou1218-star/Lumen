@@ -83,12 +83,15 @@ def main() -> int:
     py = lumen / "python"
     with zipfile.ZipFile(a.embed) as z:
         z.extractall(py)
-    for pth in py.glob("python3*._pth"):
-        # without it Python runs as usual: Lib\site-packages and .pth files are read, and a tool's editor.py finds
-        # the modules beside it (the ._pth file would make it isolated and drop both)
-        pth.unlink()
+    # python3XX._pth stays: it keeps the Python installed on the computer (registry entries, folders) out. It lists
+    # the search path; portable_start.py puts back what its isolation drops (the script's folder, PYTHONPATH,
+    # PYTHONIOENCODING)
+    pth = next(py.glob("python3*._pth"))
+    pth.write_text(f"python{mine[0]}{mine[1]}.zip\n.\nLib\\site-packages\nimport site\n", encoding="utf-8")
     site = py / "Lib" / "site-packages"
     site.mkdir(parents=True)
+    shutil.copyfile(REPO / "tools" / "portable_start.py", site / "_lumen_portable.py")
+    (site / "_lumen_portable.pth").write_text("import _lumen_portable\n", encoding="utf-8")
     (site / "lumen.pth").write_text("../../../daemon\n", encoding="utf-8")  # codedoctor, from Lumen\daemon
 
     say("3/4 Libraries")
