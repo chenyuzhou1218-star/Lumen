@@ -16,6 +16,15 @@ from codedoctor.generation.adapter import (GenerationCancelled, GenerationError,
 TOOL_KIND = {"generate_video": "video", "generate_image": "image", "generate_audio": "audio"}
 
 
+def is_local(gen) -> bool:
+    """A service on this computer (127.0.0.1, localhost, ::1): nothing leaves the computer and nothing is spent, so its
+    calls need no approval and data marked local only may go to it."""
+    from urllib.parse import urlparse
+
+    host = (urlparse(gen.base_url).hostname or "").lower()
+    return host in ("127.0.0.1", "localhost", "::1") or host.endswith(".localhost")
+
+
 def services_of(config, kind: str) -> list:
     return [g for g in getattr(config, "generation", ()) if g.kind == kind]
 

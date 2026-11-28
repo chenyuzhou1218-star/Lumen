@@ -1523,7 +1523,15 @@
     "取消静音": "Unmute",
     "这个格式在窗口里放不了，点“打开”用电脑上的播放器看。": "This format does not play in the window. Choose Open to watch it in your computer's player.",
     "在文件夹中显示": "Show in folder",
-    "用电脑上的程序打开": "Open it in your computer's own program"
+    "用电脑上的程序打开": "Open it in your computer's own program",
+    "MiniMax 语音合成": "MiniMax speech",
+    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Mainland China accounts use https://api.minimax.cn/v1. Change the voice under values in “API details”, e.g. male-qn-qingse or English_expressive_narrator; the full list is under system voices in MiniMax's docs",
+    "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (this computer)",
+    "本机图片 (OpenAI 兼容，如 LocalAI)": "Pictures on this computer (OpenAI-compatible, e.g. LocalAI)",
+    "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "An OpenAI-compatible picture service on this computer: set the address to the port it listens on",
+    "本机语音合成 (OpenAI 兼容，如 Kokoro)": "Speech on this computer (OpenAI-compatible, e.g. Kokoro)",
+    "Kokoro-FastAPI 默认在 8880 端口；模型和音色照这个服务的说明填；其他本机服务改成它的地址": "Kokoro-FastAPI listens on port 8880; fill in the model and voice as that service describes; for another local service use its address",
+    "WebUI 启动时要加 --api；模型从 WebUI 已有的模型里选": "Start the WebUI with --api; pick the model from the ones the WebUI has"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",

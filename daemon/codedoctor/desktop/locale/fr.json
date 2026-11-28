@@ -1523,7 +1523,15 @@
     "取消静音": "Rétablir le son",
     "这个格式在窗口里放不了，点“打开”用电脑上的播放器看。": "Ce format ne se lit pas dans la fenêtre. Choisissez Ouvrir pour le voir dans le lecteur de votre ordinateur.",
     "在文件夹中显示": "Afficher dans le dossier",
-    "用电脑上的程序打开": "L'ouvrir avec le programme de votre ordinateur"
+    "用电脑上的程序打开": "L'ouvrir avec le programme de votre ordinateur",
+    "MiniMax 语音合成": "MiniMax synthèse vocale",
+    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Les comptes de Chine continentale utilisent https://api.minimax.cn/v1. Changez la voix sous values dans « Détails de l'API », par exemple male-qn-qingse ou English_expressive_narrator ; la liste complète est dans les voix système de la doc MiniMax",
+    "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (cet ordinateur)",
+    "本机图片 (OpenAI 兼容，如 LocalAI)": "Images sur cet ordinateur (compatible OpenAI, p. ex. LocalAI)",
+    "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "Un service d'images compatible OpenAI sur cet ordinateur : mettez l'adresse du port qu'il écoute",
+    "本机语音合成 (OpenAI 兼容，如 Kokoro)": "Synthèse vocale sur cet ordinateur (compatible OpenAI, p. ex. Kokoro)",
+    "Kokoro-FastAPI 默认在 8880 端口；模型和音色照这个服务的说明填；其他本机服务改成它的地址": "Kokoro-FastAPI écoute sur le port 8880 ; indiquez le modèle et la voix comme le décrit ce service ; pour un autre service local, mettez son adresse",
+    "WebUI 启动时要加 --api；模型从 WebUI 已有的模型里选": "Lancez la WebUI avec --api ; choisissez le modèle parmi ceux de la WebUI"
   },
   "templates": {
     "浏览器打开 {0}": "Navigateur : ouvrir {0}",

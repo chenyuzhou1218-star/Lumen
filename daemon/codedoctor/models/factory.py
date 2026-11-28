@@ -11,6 +11,7 @@ from codedoctor.config import Endpoint, ProjectConfig
 from codedoctor.models.anthropic import AnthropicClient
 from codedoctor.models.base import ModelClient, ModelError
 from codedoctor.models.openai_compat import OpenAICompatClient
+from codedoctor.models.ollama import OllamaClient, is_ollama
 from codedoctor.models.scripted import ScriptedClient
 
 
@@ -74,6 +75,9 @@ def build_client(endpoint: Endpoint, transport: httpx.AsyncBaseTransport | None 
         api_key = secrets.get_key(endpoint)
         if not api_key:
             return MissingKeyClient(endpoint)
+    if endpoint.kind == "openai_compatible" and is_ollama(endpoint.base_url, endpoint.provider):
+        # its own API: tools called reliably by small local models, and room for the whole request (models/ollama.py)
+        return OllamaClient(endpoint.base_url, endpoint.timeout_s, transport, text_tool_calls=endpoint.text_tool_calls)
     if endpoint.kind == "openai_compatible":
         return OpenAICompatClient(endpoint.base_url, api_key, endpoint.timeout_s, transport,
                                   text_tool_calls=endpoint.text_tool_calls, provider=endpoint.provider)

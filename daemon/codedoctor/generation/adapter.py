@@ -7,7 +7,9 @@ its base64. Everything a service differs in is configuration (GenerationEndpoint
     submit   submit_method submit_path  + headers, body template          -> id_path
     poll     poll_method poll_path({id}) [+ poll_body]                     -> status_path in done / failed
     result   result_path (URL, data: URL, base64; @body = the answer itself), result_b64_path,
+             result_hex_path (the file as hex, typed by result_mime),
              retrieve_path({result}) -> retrieve_url_path (a file id first), download_path({id}) (fetched with the key)
+    checked  ok_path / ok_values: the service's own result code in an HTTP 200 answer (0 is success when not given)
 
 Polling backs off (poll_s, x1.5, up to poll_max_s); the whole call has the service's timeout_s. A stop of the task
 (cancelled()) ends the wait at once and asks the service to cancel when it can (cancel_path). The key is sent only to
@@ -295,14 +297,33 @@ class _Job:
         except Exception:
             pass
 
+    def check_ok(self, doc, what: str) -> None:
+        """A service that answers HTTP 200 and puts its own result code in the JSON (MiniMax: base_resp.status_code, 0 is
+        success): ok_path names that code, ok_values the codes that mean success (0 when not given). Without this a
+        refused request read as a success with no result in it."""
+        path = self.api.get("ok_path")
+        if not path or not isinstance(doc, (dict, list)):
+            return
+        code = get(doc, path)
+        if code is None or str(code) in {str(x) for x in self.api.get("ok_values") or (0,)}:
+            return
+        msg = get(doc, self.api.get("error_path") or "error.message|error|message")
+        why = msg if isinstance(msg, str) and msg else json.dumps(doc, ensure_ascii=False)[:200]
+        raise GenerationError(_clean(f"{what}: the service refused the request (code {code}): {why}", self.key))
+
     async def run(self, body) -> tuple[Any, httpx.Response]:
         """Submit, then poll until done. (the answer holding the result, the last response)"""
         api = self.api
         r = await self.request(api.get("submit_method") or "POST", _url(self.gen.base_url, fill(api.get("submit_path") or "", self._vals)),
                                body=body, retries=2, what="submit", submit=True)
         if not api.get("poll_path"):
-            return (None if api.get("result_path") == "@body" else _json(r, self.key, "submit")), r
+            if api.get("result_path") == "@body":
+                return None, r
+            doc = _json(r, self.key, "submit")
+            self.check_ok(doc, "submit")
+            return doc, r
         doc = _json(r, self.key, "submit")
+        self.check_ok(doc, "submit")
         job = get(doc, api.get("id_path") or "id")
         if job is None:
             raise GenerationError(_clean(f"submit: no job id at {api.get('id_path') or 'id'!r} in the answer: {json.dumps(doc, ensure_ascii=False)[:200]}", self.key))
@@ -318,6 +339,7 @@ class _Job:
             r = await self.request(method, _url(self.gen.base_url, _text(api["poll_path"], vals)),
                                    body=fill(api.get("poll_body") or {}, vals) if method == "POST" else None, retries=5, what="status")
             doc = _json(r, self.key, "status")
+            self.check_ok(doc, "status")
             status = get(doc, api.get("status_path") or "status")
             state = str(status).lower() if status is not None else ""
             if state in failed:
@@ -428,6 +450,15 @@ async def generate(gen, key: str | None, req: Request, dest: Path, *, transport:
                 url = _url(gen.base_url, _text(api["download_path"], {**vals, "id": job.job_id or ""}))
                 path, mime, size = await job.fetch(url, dest, True)
                 return Result(path, mime, job.job_id, clock() - t0, size)
+            # the file itself as hex in the answer (MiniMax speech: data.audio); result_mime names its type
+            hexed = get(doc, api["result_hex_path"]) if api.get("result_hex_path") else None
+            if isinstance(hexed, str) and hexed.strip():
+                try:
+                    data = bytes.fromhex(hexed.strip())
+                except ValueError:
+                    raise GenerationError(f"the result at {api['result_hex_path']!r} is not hex: {hexed[:40]!r}") from None
+                path, mime, size = _write(dest, data, str(api.get("result_mime") or ""), gen.kind)
+                return Result(path, mime, job.job_id, clock() - t0, size)
             found = get(doc, api.get("result_path") or "data.0.url")
             if isinstance(found, list):
                 found = found[0] if found else None
@@ -471,7 +502,8 @@ def _names(doc) -> list[str]:
     rows = doc.get("data") if isinstance(doc, dict) and "data" in doc else doc.get("models") if isinstance(doc, dict) else doc
     out = []
     for m in rows or []:
-        name = m if isinstance(m, str) else (m.get("id") or m.get("name")) if isinstance(m, dict) else None
+        # Stable Diffusion WebUI lists {"title", "model_name", ...}
+        name = m if isinstance(m, str) else (m.get("id") or m.get("name") or m.get("model_name") or m.get("title")) if isinstance(m, dict) else None
         if name:
             out.append(str(name).removeprefix("models/"))
     return sorted(dict.fromkeys(out))

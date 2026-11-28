@@ -399,3 +399,81 @@ async def test_the_tool_refuses_before_asking_when_it_cannot_work(make_config, p
     out = await execute_async(tool, ctx(), {"prompt": "a fox", "service": "vid2", "image": "missing.png"})
     assert not out.ok and "not a file" in out.content
     assert not d.s.computer.actions(statuses=("pending_user",))
+
+
+# --- MiniMax speech: the voice in voice_setting, the audio as hex, refusals inside an HTTP 200 ------------------------
+
+def test_minimax_speech_sends_the_voice_in_voice_setting_and_writes_the_hex_audio(tmp_path):
+    seen = []
+    mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + bytes(range(64))
+
+    def minimax(request):
+        seen.append(json.loads(request.content))
+        assert request.url.path.endswith("/t2a_v2") and request.headers["authorization"] == f"Bearer {KEY}"
+        return httpx.Response(200, json={"data": {"audio": mp3.hex(), "status": 2}, "extra_info": {"audio_format": "mp3"},
+                                         "base_resp": {"status_code": 0, "status_msg": "success"}})
+
+    gen = service(presets.BY_ID["minimax-speech"].api, kind="audio", model="speech-x")
+    res = run(adapter.generate(gen, KEY, Request(prompt="你好，欢迎使用 Lumen"), tmp_path / "hello", transport=httpx.MockTransport(minimax)))
+    assert res.path.name == "hello.mp3" and res.path.read_bytes() == mp3 and res.mime == "audio/mpeg"
+    body = seen[0]
+    assert body["model"] == "speech-x" and body["text"] == "你好，欢迎使用 Lumen" and body["stream"] is False
+    assert body["voice_setting"]["voice_id"] == "male-qn-qingse"  # the preset's voice when the agent names none
+    run(adapter.generate(gen, KEY, Request(prompt="hi", voice="English_expressive_narrator"), tmp_path / "hi", transport=httpx.MockTransport(minimax)))
+    assert seen[1]["voice_setting"]["voice_id"] == "English_expressive_narrator"
+
+
+def test_a_refusal_inside_an_http_200_is_an_error_with_the_services_words(tmp_path):
+    def refused(request):
+        return httpx.Response(200, json={"data": None, "base_resp": {"status_code": 1004, "status_msg": "authorization failed"}})
+
+    gen = service(presets.BY_ID["minimax-speech"].api, kind="audio")
+    with pytest.raises(GenerationError) as e:
+        run(adapter.generate(gen, KEY, Request(prompt="hi"), tmp_path / "x", transport=httpx.MockTransport(refused)))
+    assert "1004" in str(e.value) and "authorization failed" in str(e.value) and KEY not in str(e.value)
+    assert not list(tmp_path.glob("x*"))
+
+    def video_refused(request):  # the video preset checks the same code now
+        return httpx.Response(200, json={"task_id": "", "base_resp": {"status_code": 2013, "status_msg": "invalid params"}})
+
+    with pytest.raises(GenerationError) as e:
+        run(adapter.generate(service(presets.BY_ID["minimax-video"].api), KEY, Request(prompt="w"), tmp_path / "v",
+                             transport=httpx.MockTransport(video_refused)))
+    assert "2013" in str(e.value) and "invalid params" in str(e.value)
+
+
+def test_hex_that_is_not_hex_is_reported(tmp_path):
+    def broken(request):
+        return httpx.Response(200, json={"data": {"audio": "zz-not-hex"}, "base_resp": {"status_code": 0}})
+
+    with pytest.raises(GenerationError, match="not hex"):
+        run(adapter.generate(service(presets.BY_ID["minimax-speech"].api, kind="audio"), KEY, Request(prompt="hi"), tmp_path / "x",
+                             transport=httpx.MockTransport(broken)))
+
+
+# --- services on this computer: no approval (nothing is spent), local-only data may go to them ------------------------
+
+def test_a_service_on_this_computer_is_local():
+    from codedoctor import generation
+
+    for url, local in (("http://127.0.0.1:7860", True), ("http://localhost:8880/v1", True), ("http://[::1]:8080/v1", True),
+                       ("https://api.minimax.io/v1", False), ("http://192.168.1.5:7860", False), ("http://localhost.evil.com/v1", False)):
+        assert generation.is_local(GenerationEndpoint(id="g", kind="image", base_url=url)) is local, url
+
+
+def test_stable_diffusion_webui_draws_from_base64(tmp_path):
+    png = b"\x89PNG\r\n\x1a\n" + bytes(32)
+    sent = []
+
+    def webui(request):
+        sent.append(json.loads(request.content))
+        assert request.url.path == "/sdapi/v1/txt2img" and "authorization" not in request.headers
+        return httpx.Response(200, json={"images": [base64.b64encode(png).decode()], "parameters": {}})
+
+    gen = GenerationEndpoint(id="sd", kind="image", base_url="http://127.0.0.1:7860", model="sd15", api=presets.BY_ID["sdwebui-image"].api)
+    res = run(adapter.generate(gen, None, Request(prompt="a lighthouse at dawn", aspect_ratio="16:9"), tmp_path / "lh",
+                               transport=httpx.MockTransport(webui)))
+    assert res.path.suffix == ".png" and res.path.read_bytes() == png
+    assert sent[0]["prompt"] == "a lighthouse at dawn" and sent[0]["steps"] == 25
+    assert sent[0]["override_settings"] == {"sd_model_checkpoint": "sd15"} and sent[0]["width"] > sent[0]["height"]
+    assert adapter._names([{"title": "sd15.safetensors [6ce0]", "model_name": "sd15"}]) == ["sd15"]  # the WebUI's model list

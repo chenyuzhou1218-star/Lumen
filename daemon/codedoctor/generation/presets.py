@@ -71,7 +71,8 @@ PRESETS: tuple[GenPreset, ...] = (
         "body": {"model": "{model}", "prompt": "{prompt}", "first_frame_image": "{image}", "duration": "{duration}"},
         "id_path": "task_id", "poll_path": "/query/video_generation?task_id={id}", "status_path": "status", "done": ["Success"],
         "failed": ["Fail"], "result_path": "file_id", "retrieve_path": "/files/retrieve?file_id={result}",
-        "retrieve_url_path": "file.download_url", "error_path": "base_resp.status_msg", "models_path": ""},
+        "retrieve_url_path": "file.download_url", "error_path": "base_resp.status_msg", "models_path": "",
+        "ok_path": "base_resp.status_code", "ok_values": [0]},
         note="海外账号用 https://api.minimax.io/v1"),
     GenPreset("siliconflow-video", "硅基流动视频", "video", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", {
         "submit_path": "/video/submit", "body": {"model": "{model}", "prompt": "{prompt}", "image_size": "{size}", "image": "{image}"},
@@ -106,11 +107,34 @@ PRESETS: tuple[GenPreset, ...] = (
               note="模型名写成 作者/模型"),
     GenPreset("custom-image", "自定义 (OpenAI 兼容图片接口)", "image", "", None, OPENAI_IMAGES,
               note="任何兼容 /images/generations 的服务：填地址，需要密钥就填密钥"),
+    # on this computer: no key, nothing spent, no approval asked, and data marked local only may go to them (generation.is_local)
+    GenPreset("sdwebui-image", "Stable Diffusion WebUI / Forge (本机)", "image", "http://127.0.0.1:7860", None, {
+        "submit_path": "/sdapi/v1/txt2img", "body": {"prompt": "{prompt}", "width": "{width}", "height": "{height}", "steps": 25,
+                                                  "override_settings": {"sd_model_checkpoint": "{model}"}},
+        "poll_path": "", "result_path": "images.0.url", "result_b64_path": "images.0", "error_path": "detail|error|message",
+        "models_path": "/sdapi/v1/sd-models"}, note="WebUI 启动时要加 --api；模型从 WebUI 已有的模型里选"),
+    GenPreset("local-image", "本机图片 (OpenAI 兼容，如 LocalAI)", "image", "http://127.0.0.1:8080/v1", None, OPENAI_IMAGES,
+              note="本机的 OpenAI 兼容图片服务：地址改成它监听的端口"),
     # --- audio: speech and music ---------------------------------------------------------------------------------------------------
     GenPreset("openai-speech", "OpenAI 语音合成", "audio", "https://api.openai.com/v1", "OPENAI_API_KEY", OPENAI_SPEECH,
               note="在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它"),
     GenPreset("siliconflow-speech", "硅基流动语音合成", "audio", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", OPENAI_SPEECH,
               note="在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它"),
+    # MiniMax speech (T2A v2, synchronous): the voice sits in voice_setting, the audio comes back as hex in data.audio, and a
+    # refusal is an HTTP 200 with base_resp.status_code other than 0 (docs read 2026-11-28)
+    GenPreset("minimax-speech", "MiniMax 语音合成", "audio", "https://api.minimax.io/v1", "MINIMAX_API_KEY", {
+        "submit_path": "/t2a_v2",
+        "body": {"model": "{model}", "text": "{prompt}", "stream": False,
+                 "voice_setting": {"voice_id": "{voice}", "speed": 1, "vol": 1, "pitch": 0},
+                 "audio_setting": {"sample_rate": 32000, "bitrate": 128000, "format": "mp3", "channel": 1},
+                 "language_boost": "auto", "output_format": "hex"},
+        "poll_path": "", "result_hex_path": "data.audio", "result_mime": "audio/mpeg", "result_path": "data.audio_url",
+        "ok_path": "base_resp.status_code", "ok_values": [0], "error_path": "base_resp.status_msg", "models_path": "",
+        "values": {"voice": "male-qn-qingse"}},
+              note="国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、"
+                   "English_expressive_narrator；完整列表见 MiniMax 文档的系统音色"),
+    GenPreset("local-speech", "本机语音合成 (OpenAI 兼容，如 Kokoro)", "audio", "http://127.0.0.1:8880/v1", None, OPENAI_SPEECH,
+              note="Kokoro-FastAPI 默认在 8880 端口；模型和音色照这个服务的说明填；其他本机服务改成它的地址"),
     GenPreset("replicate-audio", "Replicate (音乐和声音)", "audio", "https://api.replicate.com/v1", "REPLICATE_API_TOKEN", REPLICATE,
               note="模型名写成 作者/模型"),
     GenPreset("custom-speech", "自定义 (OpenAI 兼容语音接口)", "audio", "", None, OPENAI_SPEECH,

@@ -59,8 +59,10 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
     prompt = str(args.get("prompt", "")).strip()
     if not prompt:
         return _err("prompt is empty")
-    if ctx.data_class == "local_only":  # what this task read may not leave the computer, and the prompt is written from it
-        return _err("this task holds data marked local only; a prompt written from it is not sent to an outside service")
+    local = generation.is_local(gen)  # a service on this computer: nothing leaves it, nothing is spent
+    if ctx.data_class == "local_only" and not local:  # what this task read may not leave the computer, and the prompt is written from it
+        return _err("this task holds data marked local only; a prompt written from it is not sent to an outside service "
+                    "(a service on this computer may take it)")
     if adapter.uses(gen.api, "model") and not gen.model:
         return _err(f"the user has not chosen a model for {gen.name} yet (设置 → 生成服务); ask them to pick one")
     image = None
@@ -81,7 +83,7 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
              **({"aspect_ratio": str(args["aspect_ratio"])} if args.get("aspect_ratio") else {}),
              **({"image": str(args["image"])} if image is not None else {}),
              **({"voice": str(args["voice"])} if args.get("voice") else {})}
-    refused = await asking.ask_spend(ctx, shown)
+    refused = None if local else await asking.ask_spend(ctx, shown)  # asked because it spends credit: a local one spends none
     if refused:
         return _err(refused)
     root = root_of(ctx).resolve()
