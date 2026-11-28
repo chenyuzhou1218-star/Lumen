@@ -78,6 +78,9 @@ def main() -> int:
     tar = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "HEAD"], check=True, capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         t.extractall(lumen, filter="data")
+    for cmd in lumen.rglob("*.cmd"):  # cmd.exe wants CRLF; git archive leaves what the repository stores
+        text = cmd.read_bytes().replace(b"\r\n", b"\n")
+        cmd.write_bytes(text.replace(b"\n", b"\r\n"))
 
     say("2/4 Python " + ".".join(map(str, mine)))
     py = lumen / "python"
