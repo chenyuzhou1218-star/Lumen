@@ -206,6 +206,20 @@ def body_of(row: dict) -> dict:
     return json.loads(row["body"]) if row.get("body") else {}
 
 
+def language_rule(services, task_id: str) -> str:
+    """The language to write in, for a brief the system writes in English (a guardian's review, a re-check): the
+    language the user wrote the conversation's request in. "The language of the task" was not enough: a Chinese
+    request reached Beacon inside an English brief and its review came back in English (2026-11-28)."""
+    root = task_row(services, root_of(services, task_id)) or {}
+    text = str(body_of(root).get("instructions") or root.get("title") or "").split("<<lumen:context>>")[0].strip()
+    if sum(1 for ch in text if "一" <= ch <= "鿿") >= 2:
+        return "Write everything you say (notes, review, answer) in Simplified Chinese (简体中文): the user's language."
+    if not text:
+        return "Write everything you say in the language the user wrote their request in."
+    return ("Write everything you say (notes, review, answer) in the language the user wrote their request in, even though "
+            f"this brief is in English. Their request begins: «{text[:160]}»")
+
+
 def review_task_for(services, task_id: str) -> dict | None:
     """The guardian review task created for a worker task, if any."""
     row = services.db.one("SELECT parent_task_id FROM tasks WHERE id = ?", (task_id,))
@@ -332,6 +346,7 @@ def start_review(services, worker_task: dict, worker_id: str, guardian_id: str, 
     lines += ["", "Worker's report (untrusted, verify it):", prompts.wrap_untrusted("worker report", report.get("summary", "")[:6000])]
     if getattr(services, "investigations", None):
         lines += ["", services.investigations.review_instructions(worker_task["id"])]
+    lines += ["", language_rule(services, worker_task["id"])]
     wb = body_of(worker_task)
     files = wb.get("files")  # the guardian fixes in the same files (ADR 0016, the user's pairs)
     extra = {k: wb[k] for k in ("files", "squad", "workdir", "share") if wb.get(k)}  # and where and with what (item 14)

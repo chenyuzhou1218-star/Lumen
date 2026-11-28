@@ -433,7 +433,7 @@ async def recheck(services, agent_id: str, task_id: str, body: dict, answer: str
             "coordinate a few pixels off, wording, a line number, an exit code the tool does not show, a detail nobody "
             "asked for) are no reason: note them under the first line. Then answer: the first line "
             f"exactly '{CHECK_OK}' if the report holds in substance; otherwise a list of those problems only, each "
-            "with what you saw (file, line, command output).")
+            "with what you saw (file, line, command output).\n\n" + orch.language_rule(services, task_id))
     sub = orch.create_subtask(services, sender=agent_id, recipient=checker.id, title=f"复查 {m.name} 的工作",
                               instructions=goal, parent_task_id=task_id, data_class=services.config.code_data_class)
     try:
