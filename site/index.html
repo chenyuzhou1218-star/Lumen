@@ -763,6 +763,12 @@ choose(tabs[0]);
   io.observe(band);
 })();
 
+// Opened from this computer (a local preview), the download buttons give the zip built here (site/downloads/, kept out of
+// git); on the published site they point at the GitHub release, which holds files of any size (Pages takes 100 MB at most).
+if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+  document.querySelectorAll("a.dl").forEach((a) => { a.href = "downloads/Lumen-windows.zip"; });
+}
+
 // motion: sections rise into view, the hero tilts flat, cards lift and catch a faint light under the cursor
 (function () {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
