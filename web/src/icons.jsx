@@ -40,6 +40,8 @@ const P = {
   starOn: 'm8 2.6 1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.2 4.6 13l.7-3.8-2.8-2.6 3.8-.5Z',
   bookmarks: 'M4.4 2.6h7.2v10.8L8 11 4.4 13.4Z',
   folderPlus: 'M2.2 4.4a1 1 0 0 1 1-1h3l1.5 1.6h5.1a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1ZM8 7.4v3.4M6.3 9.1h3.4',
+  // a frame with a play mark: 生成服务 (videos, pictures, audio)
+  film: 'M2.4 4.2a1 1 0 0 1 1-1h9.2a1 1 0 0 1 1 1v7.6a1 1 0 0 1-1 1H3.4a1 1 0 0 1-1-1ZM6.8 6.2v3.6L9.8 8Z',
 };
 
 export function Icon({ name, size = 16, className = '' }) {

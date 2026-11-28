@@ -24,7 +24,7 @@ Choose the approval mode for this conversation below the input box. It decides w
 | Approval mode | When it asks you |
 |---|---|
 | Fully open | Never asks; just does it |
-| Review for me | Only before deleting files, and before operating the mouse or keyboard |
+| Review for me | Only before deleting files, before operating the mouse or keyboard, and before making videos, pictures or sound with a generation service |
 | Ask me for everything | Before every action that changes anything |
 
 When it needs to ask, a small card appears above the input box in the bottom right. It has one line describing the action, next to **Allow** and **Don't allow**. Clicking Don't allow skips only that one action; everything else continues as normal. Beyond this, Lumen has no other permission limits: every folder and drive on your computer is available to it.
@@ -66,6 +66,16 @@ You can also type @ in the input box to name a tool. Then only the tool you name
 | CodeTools | Dozens of small tools: logo posters, flowcharts, QR codes, subtitles, voiceovers, batch photo editing, file organizing, and more |
 | CodeFilm | Turns one sentence into a short film |
 | CodePDF | Images to PDF, merging, splitting, compressing, rotating, and picking pages |
+
+### Making videos, pictures and sound
+
+If you have an API key for a video, picture or voice model (text-to-video, image-to-video, text-to-image, speech, music), add it in “Settings → Generation services”. These are not chat models and cannot go into “AI models”; the team uses them as tools:
+
+- Say “make a 5-second video of a sunset at the beach”, and Lumen hands it to Spark, who makes it with your service; the file goes into the project's `generated` folder. A video is an ordinary video file that you can cut straight away in CodeCut.
+- **You are asked before every generation**: the card says what will be made, with which service and model, how long, and the prompt. Because it uses your credit on that service, you are asked under “Review for me” too; only “Fully open” skips the question.
+- When adding one, pick the provider and the address and request format are filled in; pick the model from what the service lists, or type one. “Test connection” only reads the model list and makes nothing.
+- The usual job-style APIs (submit a job, check its status, download the result) all work; if a service changes its API, change the paths and field positions under “API details”.
+- Generating takes a while; a video often takes a few minutes. Press stop and Lumen stops at once and asks the service to cancel the job (when the service can).
 
 ## 6. Right-hand panel
 
@@ -110,6 +120,7 @@ English, Français, Español, Deutsch, Italiano, Português, 简体中文: seven
 ## 13. Settings at a glance
 
 - **Services and keys**: Connect as many AI services as you like. Keys are stored only in Windows Credential Manager, never in config files.
+- **Generation services**: services that make videos, pictures and sound; the team uses them as tools and asks you before each generation (see section 5).
 - **AI models**: Which model from which service each member uses, how deeply it thinks, and which backup model to switch to if an error occurs.
 - **Long-term memory**: The recall switch, "What AI remembers about you," and meaning-based recall.
 - **Automatic tests** and **Computer use**: See above.

@@ -132,7 +132,8 @@ async def test_elision_goes_to_the_low_water_mark_and_the_journal_rebuilds_every
             assert [m["content"] for m in convo] == [m.content for m in actual]
         return sum(1 for p in requests(d, sub["task_id"]) if p.get("rewritten"))
 
-    eager, low_water = await rewrites(ContextPolicy(low_water=1.0)), await rewrites(ContextPolicy())
+    # elision alone (compaction has its own tests: test_compaction.py)
+    eager, low_water = await rewrites(ContextPolicy(low_water=1.0, compact=False)), await rewrites(ContextPolicy(compact=False))
     assert 0 < low_water < eager  # fewer rewrites of the middle of the context: a local model's prefix cache survives
 
 

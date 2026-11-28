@@ -47,6 +47,7 @@ MEMORY = ("remember", "recall", "read_note")
 READ = ("list_dir", "read_file", "search_text", "read_evidence")
 VIDEO = ("video_project", "video_edit", "video_render")  # CodeCut: only in a task the user called it into
 MODEL3D = ("code3d_project", "code3d_run")  # Code3D: the same
+GENERATE = ("generate_video", "generate_image", "generate_audio")  # the user's generation services: only kinds they set up (tools.usable)
 MAKERS = ("maker_read", "maker_run")  # CodeSound, CodePage, CodeGame, CodeDeck, CodeData, CodeCAD, CodeLab (codedoctor/makers.py): the same
 BROWSER = ("browser_open", "browser_read", "browser_back", "browser_click", "browser_type", "browser_look", "browser_mouse",
            "browser_keys", "browser_console")
@@ -59,9 +60,10 @@ MEMBERS = (
            "the lead: talks with the user, plans, hands work to the team and answers"),
     Member("spark", "Spark", "火花", "写代码", "火花点燃创造：把想法变成能跑的代码。", "#F06A3C", "worker",
            (*READ, "create_file", "edit_file", "run_command", "graph_find", "graph_neighbors", "graph_impact", *VIDEO, *MODEL3D, *MAKERS,
-            *MEMORY, "spawn_helpers"),
+            *GENERATE, *MEMORY, "spawn_helpers"),
            "writes and changes code: features, fixes, refactors; edits video with CodeCut, makes 3D with Code3D and works with the "
-           "other making tools when the user called them in"),
+           "other making tools when the user called them in; makes videos, pictures and audio with the user's generation services "
+           "when they set one up (each one spends their credit and they approve it)"),
     Member("prism", "Prism", "棱镜", "检查", "棱镜把一束光拆成七色：把问题拆开，每个细节都看清。", "#8B5CF6",
            "investigator",
            (*READ, "run_command", "graph_overview", "graph_find", "graph_neighbors", "graph_impact", "graph_common_cause",

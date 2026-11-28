@@ -234,3 +234,75 @@ def test_undo_never_touches_what_the_user_changed_during_the_investigation(make_
     assert (project / "mine.txt").exists()
     assert res["restored"] == [] and res["removed"] == []
     assert {s["path"] for s in res["skipped"]} == {"notes.txt", "mine.txt"}
+
+
+# --- loose matching, several edits at once, overwriting, other encodings ---------------------------------------
+
+def test_a_line_with_its_indentation_off_still_matches_and_takes_the_files_indentation(make_config, project):
+    d = daemon(make_config)
+    (project / "ind.py").write_text("def f():\n        if x:   \n            return 1\n", encoding="utf-8")
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "ind.py", "old": "if x:\n    return 1", "new": "if x:\n    return 2"})
+    assert res.ok and "matched ignoring indentation" in res.content
+    assert (project / "ind.py").read_text(encoding="utf-8") == "def f():\n        if x:\n            return 2\n"
+
+
+def test_trailing_spaces_are_ignored_when_matching_whole_lines(make_config, project):
+    d = daemon(make_config)
+    (project / "ts.py").write_text("a = 1   \nb = 2\n", encoding="utf-8")
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "ts.py", "old": "a = 1\nb = 2", "new": "a = 1\nb = 3"})
+    assert res.ok and "matched ignoring trailing spaces" in res.content
+    assert (project / "ts.py").read_text(encoding="utf-8") == "a = 1\nb = 3\n"
+
+
+def test_a_loose_match_in_two_places_is_refused(make_config, project):
+    d = daemon(make_config)
+    (project / "two.py").write_text("  x = 1\n    x = 1\n", encoding="utf-8")
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "two.py", "old": "\tx = 1", "new": "\tx = 2"})
+    assert not res.ok and "2 places" in res.content
+    assert (project / "two.py").read_text(encoding="utf-8") == "  x = 1\n    x = 1\n"
+
+
+def test_text_not_found_shows_the_closest_lines_with_numbers(make_config, project):
+    d = daemon(make_config)
+    (project / "near.py").write_text("".join(f"v{i} = {i}\n" for i in range(30)) + "total = price * count\n", encoding="utf-8")
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "near.py", "old": "total = price * amount", "new": "total = 0"})
+    assert not res.ok and "does not occur" in res.content
+    assert "   31| total = price * count" in res.content
+
+
+def test_several_edits_apply_in_order_all_or_none(make_config, project):
+    d = daemon(make_config)
+    (project / "m.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "m.py", "edits": [
+        {"old": "a = 1", "new": "a = 10"}, {"old": "c = 3", "new": "c = 30"}, {"old": "a = 10", "new": "a = 11"}]})
+    assert res.ok and (project / "m.py").read_text(encoding="utf-8") == "a = 11\nb = 2\nc = 30\n"
+    bad = execute(TOOLS["edit_file"], ctx(d), {"path": "m.py", "edits": [
+        {"old": "b = 2", "new": "b = 20"}, {"old": "nowhere", "new": "x"}]})
+    assert not bad.ok and "edit 2 of 2" in bad.content and "Nothing was changed" in bad.content
+    assert (project / "m.py").read_text(encoding="utf-8") == "a = 11\nb = 2\nc = 30\n"
+
+
+def test_overwrite_replaces_a_whole_file_only_when_asked_and_keeps_its_line_endings(make_config, project):
+    d = daemon(make_config)
+    (project / "w.txt").write_bytes(b"one\r\ntwo\r\n")
+    assert "already exists" in execute(TOOLS["create_file"], ctx(d), {"path": "w.txt", "content": "three\n"}).content
+    res = execute(TOOLS["create_file"], ctx(d), {"path": "w.txt", "content": "three\nfour\n", "overwrite": True})
+    assert res.ok and res.content.startswith("replaced all of w.txt") and "-one" in res.content
+    assert (project / "w.txt").read_bytes() == b"three\r\nfour\r\n"
+
+
+def test_a_gbk_file_is_edited_and_written_back_in_gbk(make_config, project):
+    d = daemon(make_config)
+    (project / "gbk.py").write_bytes("# 中文注释\nname = '旧'\n".encode("gbk"))
+    res = execute(TOOLS["edit_file"], ctx(d), {"path": "gbk.py", "old": "name = '旧'", "new": "name = '新'"})
+    assert res.ok, res.content
+    assert (project / "gbk.py").read_bytes().decode("gbk") == "# 中文注释\nname = '新'\n"
+
+
+def test_the_hands_report_names_a_whole_file_rewrite():
+    from types import SimpleNamespace
+
+    from codedoctor.agents.runtime import _change_line
+
+    res = SimpleNamespace(ok=True, content="replaced all of src/app.py\nchanged src/app.py: +3 -2 lines")
+    assert _change_line(SimpleNamespace(name="create_file", arguments={}), res) == "整个重写 src/app.py"

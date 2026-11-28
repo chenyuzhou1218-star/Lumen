@@ -45,7 +45,30 @@ def describe_cn(rec: dict) -> str:
         return f"启动程序 {a['app']}"
     if k == "close":
         return f"{'强制' if a.get('force') else ''}关闭进程 {a['pid']}"
+    if k == "generate":
+        return "\n".join(generate_lines(a))
     return f"终端命令：{a['command'][:300]}"
+
+
+GENERATE_CN = {"video": "用 {0} 生成一段视频", "image": "用 {0} 生成一张图片", "audio": "用 {0} 生成一段音频"}
+
+
+def generate_lines(a: dict) -> list[str]:
+    """What a generation will make (agents/tools_generate.py), one fact a line: the approval card shows them all. No prices."""
+    lines = [GENERATE_CN.get(a.get("what"), GENERATE_CN["video"]).replace("{0}", str(a.get("service", "")))]
+    if a.get("model"):
+        lines.append(f"模型：{a['model']}")
+    if a.get("duration"):
+        lines.append(f"时长：{float(a['duration']):g} 秒")
+    if a.get("aspect_ratio"):
+        lines.append(f"画面比例：{a['aspect_ratio']}")
+    if a.get("image"):
+        lines.append(f"参考图片：{a['image']}")
+    if a.get("voice"):
+        lines.append(f"音色：{a['voice']}")
+    prompt = " ".join(str(a.get("prompt", "")).split())
+    lines.append(f"提示词：{prompt[:240] + ('…' if len(prompt) > 240 else '')}")
+    return lines
 
 
 def _pixmap(daemon, ev_id: str | None) -> QPixmap | None:

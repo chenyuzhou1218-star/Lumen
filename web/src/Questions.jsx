@@ -83,6 +83,9 @@ export function ApproveBar({ a, api }) {
   return (
     <div className="approve-card" role="alertdialog" aria-label={line}>
       <div className="approve-line"><Icon name="info" size={14} /><span title={line}>{line}</span></div>
+      {a.more && a.more.length > 0 && (
+        <ul className="approve-more">{a.more.map((x, i) => <li key={i}>{x}</li>)}{a.why && <li className="why">{a.why}</li>}</ul>
+      )}
       <div className="approve-actions">
         <button className="btn small deny-btn" onClick={() => api.decideAsk(a.id, false)}>{t('不同意')}</button>
         <button className="approve-btn" onClick={() => api.decideAsk(a.id, true)}><Icon name="check" size={14} /><span>{t('同意')}</span></button>

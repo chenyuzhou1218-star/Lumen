@@ -24,7 +24,7 @@ Unter dem Eingabefeld wählst du den Freigabemodus für diesen Chat. Er legt fes
 | Freigabemodus | Wann sie dich fragt |
 |---|---|
 | Vollständig freigeben | Fragt nie, macht einfach |
-| Für mich prüfen | Nur vor dem Löschen von Dateien und bevor sie mit Maus oder Tastatur den Computer bedient |
+| Für mich prüfen | Nur vor dem Löschen von Dateien, bevor sie mit Maus oder Tastatur den Computer bedient und bevor sie mit einem Generierungsdienst Videos, Bilder oder Ton erstellt |
 | Alles bei mir abfragen | Vor jeder Aktion, die etwas verändert |
 
 Wenn sie fragen muss, erscheint oberhalb des Eingabefelds rechts unten eine kleine Karte: eine Zeile, was getan werden soll, daneben **Erlauben** und **Nicht erlauben**. Mit **Nicht erlauben** überspringst du nur diese eine Aktion, alles andere läuft weiter. Darüber hinaus gibt es keine weiteren Zugriffsbeschränkungen: Jeder Ordner und jede Festplatte auf diesem Computer ist nutzbar.
@@ -66,6 +66,16 @@ Du kannst im Eingabefeld auch mit @ ein Werkzeug gezielt benennen; dann wird nur
 | CodeTools | Dutzende kleine Werkzeuge: Logoplakate, Flussdiagramme, QR-Codes, Untertitel, Vertonung, Stapelbearbeitung von Fotos, Dateien ordnen und mehr |
 | CodeFilm | Aus einem Satz einen kurzen Film machen |
 | CodePDF | Bilder in PDF umwandeln, zusammenführen, teilen, komprimieren, drehen, Seiten auswählen |
+
+### Videos, Bilder und Ton erstellen
+
+Hast du einen API-Schlüssel für ein Video-, Bild- oder Sprachmodell (Text zu Video, Bild zu Video, Text zu Bild, Sprachausgabe, Musik), füge ihn unter „Einstellungen → Generierungsdienste“ hinzu. Das sind keine Chatmodelle und gehören nicht unter „KI-Modelle“; das Team nutzt sie als Werkzeuge:
+
+- Sag „mach ein 5 Sekunden langes Video von einem Sonnenuntergang am Strand“, und Lumen gibt es an Spark, der es mit deinem Dienst erstellt; die Datei landet im Ordner `generated` des Projekts. Das Video ist eine gewöhnliche Videodatei, die du gleich in CodeCut schneiden kannst.
+- **Vor jeder Erstellung wirst du gefragt**: Die Karte zeigt, was erstellt wird, mit welchem Dienst und Modell, wie lang und mit welchem Prompt. Weil es dein Guthaben bei diesem Dienst verbraucht, wirst du auch bei „Für mich prüfen“ gefragt; nur „Vollständig freigeben“ fragt nicht.
+- Beim Hinzufügen wählst du den Anbieter, dann sind Adresse und Anfrageformat ausgefüllt; das Modell wählst du aus der Liste des Dienstes oder gibst es ein. „Verbindung testen“ liest nur die Modellliste und erstellt nichts.
+- Die üblichen APIs mit Aufträgen (Auftrag absenden, Status abfragen, Ergebnis laden) funktionieren; ändert ein Dienst seine API, änderst du Pfade und Feldpositionen unter „API-Details“.
+- Das Erstellen dauert etwas, ein Video oft einige Minuten. Drückst du Stopp, hört Lumen sofort auf und bittet den Dienst, den Auftrag abzubrechen (wenn er das kann).
 
 ## 6. Rechte Seite
 
@@ -110,6 +120,7 @@ English, Français, Español, Deutsch, Italiano, Português, 简体中文, insge
 ## 13. Überblick über die Einstellungen
 
 - **Dienste und Schlüssel**: Beliebig viele KI-Dienste anbinden. Schlüssel werden nur im Windows-Anmeldeinformationsspeicher abgelegt, nie in einer Konfigurationsdatei.
+- **Generierungsdienste**: Dienste, die Videos, Bilder und Ton erstellen; das Team nutzt sie als Werkzeuge und fragt dich vor jeder Erstellung (siehe Abschnitt 5).
 - **KI-Modelle**: Welcher Dienst mit welchem Modell für jedes Mitglied arbeitet, wie gründlich es denkt und auf welches Ersatzmodell bei Fehlern umgeschaltet wird.
 - **Langzeitgedächtnis**: Erinnern ein- oder ausschalten, „Was die KI über dich weiß“, Erinnern nach Bedeutung.
 - **Automatische Tests**, **Computerbedienung**: siehe oben.

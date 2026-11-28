@@ -6,8 +6,9 @@ asks for the state (state), sends one change at a time (act) and gets the new st
 page did (save). A key typed into the page comes here once, to be kept with the unsaved changes; it is never sent back to
 the page, never written into the configuration, never logged.
 
-Sections the page draws: services, agent_models, memory, appearance, usage, code, computer (web_cfgpages.py: they edit the
-configuration like the rest).
+Sections the page draws: services, generation, agent_models, memory, appearance, usage, code, computer (web_cfgpages.py: they edit
+the configuration like the rest). generation: the services that make videos, pictures and audio (codedoctor/generation), tools
+for the agents and never chat models; their keys wait in pending_keys under their own account "generation/<id>".
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from codedoctor.desktop import locale, web_cfgpages
 from codedoctor.desktop.settings_view import (_NOTHING, DATA_CLASS_CN, TOOL_CN, agents_summary, endpoint_of, fallbacks_text,
                                               key_status, parse_fallbacks, watched_ids)
 
-SECTIONS = ("services", "agent_models", "memory", "appearance", "usage", "knowledge", "book",
+SECTIONS = ("services", "generation", "agent_models", "memory", "appearance", "usage", "knowledge", "book",
             "code", "computer")
 KEY_TEXT = {"keyring": "密钥已保存", "env": "密钥来自环境变量", "missing": "缺少密钥", "not_needed": "无需密钥"}
 APPEARANCE = {  # preference -> its choices (prefs.py)
@@ -82,6 +83,110 @@ def _form(e: dict | None, page) -> dict:
             "key_env": e.get("api_key_env", ""), "data_class": e.get("max_data_class", "local_only" if e.get("local") else "internal"),
             "text_calls": e.get("text_tool_calls", True), "models": "\n".join(e.get("models", [])),
             "key_saved": saved, "key_pending": "typed" if isinstance(pending, str) else "drop" if pending is None else ""}
+
+
+GEN_KIND = {"video": "视频", "image": "图片", "audio": "音频"}
+
+
+def _gen_account(gid: str) -> str:
+    return f"generation/{gid}"
+
+
+def _gen_key_of(g: dict):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(id=_gen_account(g["id"]), api_key_env=g.get("api_key_env"), api_key_keyring=g.get("api_key_keyring", False))
+
+
+def _generation(g: dict, page) -> dict:
+    """A generation service as its card and its edit form show it (never its key)."""
+    import json as _json
+
+    from codedoctor.generation import presets as gen_presets
+
+    pending = page.pending_keys.get(_gen_account(g["id"]), _NOTHING)
+    status = secrets.key_status(_gen_key_of(g))
+    saved = secrets.key_status(endpoint_of({"id": _gen_account(g["id"]), "kind": "openai_compatible", "api_key_keyring": True})) == "keyring"
+    p = gen_presets.preset(g.get("provider", ""), g["kind"])
+    staged = "typed" if isinstance(pending, str) else "drop" if pending is None else ""
+    return {"id": g["id"], "name": t(g.get("name") or g["id"]), "kind": g["kind"], "kind_text": t(GEN_KIND[g["kind"]]),
+            "base_url": g.get("base_url", ""), "model": g.get("model", ""), "status": status, "status_text": t(KEY_TEXT.get(status, status)),
+            "pending": staged,
+            "form": {"id": g["id"], "name": g.get("name", g["id"]), "provider": g.get("provider") or p.id, "kind": g["kind"],
+                     "base_url": g.get("base_url", ""), "key_mode": "keyring" if g.get("api_key_keyring") else "env" if g.get("api_key_env") else "none",
+                     "key_env": g.get("api_key_env", ""), "model": g.get("model", ""), "models": "\n".join(g.get("models", [])),
+                     "timeout_s": g.get("timeout_s", config_mod.GENERATION_TIMEOUT[g["kind"]]),
+                     "api": _json.dumps(g.get("api") or p.api, ensure_ascii=False, indent=2), "key_saved": saved, "key_pending": staged}}
+
+
+def _gen_presets() -> list[dict]:
+    import json as _json
+
+    from codedoctor.generation import presets as gen_presets
+
+    return [{"id": p.id, "name": t(p.name), "kind": p.kind, "base_url": p.base_url, "key_env": p.key_env or "", "note": t(p.note),
+             "api": _json.dumps(p.api, ensure_ascii=False, indent=2), "timeout_s": config_mod.GENERATION_TIMEOUT[p.kind]}
+            for p in gen_presets.PRESETS]
+
+
+def _generation_value(page, data: dict, existing: dict | None) -> dict:
+    """The generation service as it will be written (no key in it), checked first: the schema's words never reach the user."""
+    import json as _json
+
+    raw = page.raw
+    taken = {g["id"] for g in raw.get("generation", [])} - ({existing["id"]} if existing else set())
+    gid = (existing or {}).get("id") or str(data.get("id", "")).strip()
+    kind = data.get("kind") if data.get("kind") in GEN_KIND else "video"
+    g = {"id": gid, "kind": kind, "name": str(data.get("name", "")).strip() or gid, "provider": data.get("provider") or f"custom-{kind}",
+         "base_url": str(data.get("base_url", "")).strip().rstrip("/")}
+    mode = data.get("key_mode")
+    if mode == "keyring":
+        g["api_key_keyring"] = True
+    elif mode == "env":
+        g["api_key_env"] = str(data.get("key_env", "")).strip()
+    model = str(data.get("model", "")).strip()
+    if model:
+        g["model"] = model
+    models = list(dict.fromkeys(m.strip() for m in str(data.get("models", "")).splitlines() if m.strip()))
+    if models:
+        g["models"] = models
+    problems = []
+    try:
+        timeout = float(data.get("timeout_s") or config_mod.GENERATION_TIMEOUT[kind])
+        if not 0 < timeout <= 86400:
+            raise ValueError
+        g["timeout_s"] = timeout
+    except (TypeError, ValueError):
+        problems.append(t("最长等待要填 1 到 86400 之间的秒数。"))
+    text = str(data.get("api", "")).strip()
+    try:
+        api = _json.loads(text) if text else {}
+        if not isinstance(api, dict):
+            raise ValueError
+        g["api"] = api
+    except ValueError:
+        problems.append(t("“接口细节”不是有效的 JSON 对象。"))
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", gid):
+        problems.append(t("服务 ID 只能用小写字母、数字、- 和 _，并以字母或数字开头。"))
+    elif gid in taken:
+        problems.append(t("已经有这个 ID 的服务：") + gid)
+    if not re.match(r"https?://", g["base_url"]):
+        problems.append(t("地址要以 http:// 或 https:// 开头。"))
+    if g.get("api_key_env") is not None and not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", g["api_key_env"]):
+        problems.append(t("环境变量名只能用大写字母、数字和下划线。"))
+    if not problems:
+        from codedoctor.protocol.registry import validator
+
+        probe_raw = {"cd_schema": "cd.config.project/0", "project": {"name": "x", "root": "."},
+                     "endpoints": [{"id": "x", "kind": "scripted", "base_url": "scripted:", "local": True}],
+                     "agents": [{"id": "x", "role": "general", "endpoint": "x", "model": "x"}], "generation": [g]}
+        errors = list(validator(config_mod.SCHEMA).iter_errors(probe_raw))
+        if errors:
+            where = ".".join(str(x) for x in list(errors[0].absolute_path)[3:]) or "api"
+            problems.append(t("“接口细节”里有一项写法不对：") + where)
+    if problems:
+        raise Refused("\n".join(problems))
+    return g
 
 
 def _agent(a: dict, mode: str, workers: set[str]) -> dict:
@@ -145,6 +250,8 @@ def state(win) -> dict:
         "presets": [{"id": p.id, "name": t(p.name), "kind": p.kind, "base_url": p.base_url, "key_env": p.key_env or "", "local": p.local,
                      "note": t(p.note)} for p in providers.PRESETS],
         "data_classes": _choices(DATA_CLASS_CN),
+        "generation": {"services": [_generation(g, page) for g in raw.get("generation", [])], "presets": _gen_presets(),
+                       "kinds": [{"value": k, "label": t(v)} for k, v in GEN_KIND.items()]},
         "code": web_cfgpages.code(raw), "computer": web_cfgpages.computer(raw, DATA_CLASS_CN),
     })
     return out
@@ -172,6 +279,7 @@ def apply_now(win, saved) -> None:
     for conf in {id(c): c for c in (win.cfg, win.d.s.config)}.values():
         object.__setattr__(conf, "permissions", saved.permissions)
         object.__setattr__(conf, "computer", saved.computer)
+        object.__setattr__(conf, "generation", saved.generation)  # a changed model or address is used at once; new kinds of tools after a restart
     gate = getattr(win.d.s, "computer", None)
     if gate is not None:
         gate.policy = saved.computer
@@ -335,6 +443,28 @@ def act(win, action: str, data: dict) -> dict:
                 page.pending_keys[value["id"]] = typed
             elif (existing or {}).get("api_key_keyring") and not value.get("api_key_keyring"):
                 page.pending_keys[value["id"]] = None  # it stopped using the credential store
+        elif action == "generation":  # add (no "existing") or edit a generation service; a typed key waits for 保存
+            gens = raw.setdefault("generation", [])
+            existing = next((g for g in gens if g["id"] == data.get("existing")), None)
+            if data.get("existing") and existing is None:
+                raise Refused(t("这个服务已经不在了。"))
+            value = _generation_value(page, data, existing)
+            if existing:
+                gens[gens.index(existing)] = value
+            else:
+                gens.append(value)
+            typed = str(data.get("key") or "").strip()
+            if value.get("api_key_keyring") and typed:
+                page.pending_keys[_gen_account(value["id"])] = typed
+            elif (existing or {}).get("api_key_keyring") and not value.get("api_key_keyring"):
+                page.pending_keys[_gen_account(value["id"])] = None
+        elif action == "remove_generation":
+            raw["generation"] = [g for g in raw.get("generation", []) if g["id"] != data["id"]]
+            if not raw["generation"]:
+                raw.pop("generation")
+            page.pending_keys[_gen_account(data["id"])] = None
+        elif action == "drop_generation_key":
+            page.pending_keys[_gen_account(data["id"])] = None
         elif action == "drop_key":
             page.pending_keys[data["id"]] = None
         elif action == "remove_endpoint":
@@ -510,6 +640,9 @@ def probe(win, what: str, data: dict, done) -> None:
             done({"ok": res == "ready", "text": f"{engines.TITLES[name]}: {words.get(res, res)}"})
         run_async(ask(), answered)
         return
+    if what == "generation":
+        probe_generation(win, data, done)
+        return
     if what == "embedding":
         e = next((x for x in raw["endpoints"] if x["id"] == data.get("endpoint")), None)
         model = str(data.get("model", "")).strip()
@@ -581,6 +714,63 @@ def probe(win, what: str, data: dict, done) -> None:
             ok = ok and res.tool_calls != "none"
         done({"ok": ok, "text": "\n".join(lines) or t("没有结果。"), "models": list(res.models or [])})
     run_async(providers.probe(kind, url, key, model, timeout_s=90.0 if model else 30.0), probed)
+
+
+def probe_generation(win, data: dict, done) -> None:
+    """Does a generation service answer with this key, and which models does it list? Nothing is generated, nothing is spent."""
+    import json as _json
+
+    from codedoctor.desktop.settings_view import run_async
+    from codedoctor.generation import adapter
+
+    page = win.models_page
+    gens = (page.raw or {}).get("generation", [])
+    if data.get("id"):
+        g = next((x for x in gens if x["id"] == data["id"]), None)
+        if g is None:
+            done({"ok": False, "text": t("这个服务已经不在了。")})
+            return
+        pending = page.pending_keys.get(_gen_account(g["id"]), _NOTHING)
+        key = pending if isinstance(pending, str) else secrets.get_key(_gen_key_of(g))
+        url, api = g.get("base_url", ""), g.get("api") or {}
+    else:
+        f = data.get("form") or {}
+        url = str(f.get("base_url", "")).strip()
+        try:
+            api = _json.loads(str(f.get("api") or "{}"))
+            if not isinstance(api, dict):
+                raise ValueError
+        except ValueError:
+            done({"ok": False, "text": t("“接口细节”不是有效的 JSON 对象。")})
+            return
+        if not url:
+            done({"ok": False, "text": t("请先填写地址。")})
+            return
+        typed, mode = str(f.get("key") or "").strip(), f.get("key_mode")
+        account = _gen_account(f.get("existing") or str(f.get("id", "")).strip())
+        if mode == "keyring":
+            staged = page.pending_keys.get(account, _NOTHING)
+            key = typed or (staged if staged is not _NOTHING else secrets.get_key(endpoint_of({"id": account, "kind": "openai_compatible", "api_key_keyring": True})))
+        elif mode == "env":
+            key = os.environ.get(str(f.get("key_env", "")).strip()) or None
+        else:
+            key = None
+
+    def probed(res):
+        if isinstance(res, Exception):
+            done({"ok": False, "text": t("没有连上：") + f"{type(res).__name__}: {str(res)[:160]}"})
+            return
+        if not res["reachable"]:
+            done({"ok": False, "text": t("连不上服务：") + str(res["error"] or "")})
+        elif res["error"]:
+            done({"ok": False, "text": t("服务有响应，但是：") + str(res["error"])})
+        elif res["models"]:
+            done({"ok": True, "models": res["models"],
+                  "text": t("连上了，{0} 毫秒，这个服务有 {1} 个模型").replace("{0}", str(res["latency_ms"])).replace("{1}", str(len(res["models"])))})
+        else:
+            done({"ok": True, "text": t("服务有响应（HTTP {0}）。它没有提供模型列表，模型名请自己填写。").replace("{0}", str(res["status"]))
+                  + "\n" + t("测试不会生成任何东西，也不用你的额度。")})
+    run_async(adapter.probe(url, api, key), probed)
 
 
 # --- 结论与记忆, and the feature book (read only) ----------------------------------------------------------------------------

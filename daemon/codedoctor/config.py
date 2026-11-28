@@ -40,6 +40,29 @@ class Endpoint:
 
 
 @dataclass(frozen=True)
+class GenerationEndpoint:
+    """A service that makes videos, pictures or audio (codedoctor/generation): a tool the agents call, never a chat model."""
+    id: str
+    kind: str  # video | image | audio
+    base_url: str
+    name: str = ""
+    provider: str = ""
+    api_key_env: str | None = None
+    api_key_keyring: bool = False
+    model: str = ""
+    models: tuple[str, ...] = ()
+    timeout_s: float = 600.0
+    api: dict = field(default_factory=dict, hash=False, compare=False)
+
+    @property
+    def keyring_account(self) -> str:
+        return f"generation/{self.id}"  # never the same account as a chat endpoint of the same id
+
+
+GENERATION_TIMEOUT = {"video": 1200.0, "image": 300.0, "audio": 300.0}
+
+
+@dataclass(frozen=True)
 class ModelChoice:
     endpoint: str
     model: str
@@ -151,6 +174,7 @@ class ProjectConfig:
     embedding: EmbeddingConfig | None = None
     cluster: ClusterPolicy = field(default_factory=ClusterPolicy)
     computer: ComputerPolicy = field(default_factory=ComputerPolicy)
+    generation: tuple[GenerationEndpoint, ...] = ()
 
 
 def load_raw(path: Path | str) -> dict:
@@ -329,6 +353,7 @@ def parse(raw: dict, base_dir: Path | None = None, source: Path | None = None) -
         reserved_tokens_per_hour=foresight.get("reserved_tokens_per_hour", 1000000))
     validate_cluster(agents, cluster)
     computer = parse_computer(raw["computer"] if "computer" in raw else START_COMPUTER)
+    generation = parse_generation(raw.get("generation", ()))
     return ProjectConfig(
         name=proj["name"],
         root=root,
@@ -349,7 +374,21 @@ def parse(raw: dict, base_dir: Path | None = None, source: Path | None = None) -
         embedding=embedding,
         cluster=cluster,
         computer=computer,
+        generation=generation,
     )
+
+
+def parse_generation(items) -> tuple[GenerationEndpoint, ...]:
+    out: dict[str, GenerationEndpoint] = {}
+    for g in items:
+        if g["id"] in out:
+            raise ConfigError(f"duplicate generation service id {g['id']!r}")
+        out[g["id"]] = GenerationEndpoint(
+            id=g["id"], kind=g["kind"], base_url=g["base_url"].rstrip("/"), name=g.get("name") or g["id"],
+            provider=g.get("provider", ""), api_key_env=g.get("api_key_env"), api_key_keyring=g.get("api_key_keyring", False),
+            model=g.get("model", ""), models=tuple(g.get("models", ())),
+            timeout_s=float(g.get("timeout_s", GENERATION_TIMEOUT[g["kind"]])), api=dict(g.get("api") or {}))
+    return tuple(out.values())
 
 
 # What computer use is when the configuration says nothing (the user, 2026-11-13: usable from the start). The window list is one

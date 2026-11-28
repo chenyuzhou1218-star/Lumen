@@ -145,11 +145,104 @@ def _protected(rel: str) -> str | None:
     return None
 
 
-def _write(p, text: str) -> None:
+def _read(p) -> tuple[str, str]:
+    """A file's text and the encoding to write it back in: UTF-8 (a BOM stays as the first character), UTF-16 with a
+    BOM, else GB18030 (Chinese Windows projects are often GBK, which it contains). Bytes GB18030 cannot read survive
+    a round trip (surrogateescape), so an edit never corrupts the rest of the file."""
+    raw = p.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16"), "utf-16"
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        return raw.decode("gb18030", errors="surrogateescape"), "gb18030"
+
+
+def _write(p, text: str, encoding: str = "utf-8") -> None:
     tmp = p.with_name(p.name + ".cd-tmp")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
+    with open(tmp, "w", encoding=encoding, errors="surrogateescape" if encoding == "gb18030" else "strict", newline="") as f:
         f.write(text)
     os.replace(tmp, p)
+
+
+def _lines_of(text: str) -> list[str]:
+    return text.replace("\r\n", "\n").split("\n")
+
+
+def _reindent(old: list[str], found: list[str], new: list[str]) -> list[str]:
+    """`new` moved to the indentation the file has where `old` was found (old was written with another one)."""
+    first = next((i for i, ln in enumerate(old) if ln.strip()), 0)
+    was = old[first][: len(old[first]) - len(old[first].lstrip())]
+    now = found[first][: len(found[first]) - len(found[first].lstrip())]
+    return ["" if not ln.strip() else now + ln[len(was):] if ln.startswith(was) else ln for ln in new]
+
+
+def _loose(text: str, old: str, new: str) -> tuple[str, str, str, str] | str | None:
+    """`old` found by whole lines, ignoring trailing spaces, then indentation as well (a model often copies a line
+    with its indentation off by a level, or tabs for spaces). Returns (after, how it matched, the file's own text that
+    was replaced, what replaced it); a message when it matches in more than one place; None when it does not match."""
+    nl = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(nl)
+    o, n = _lines_of(old), _lines_of(new)
+    if old.endswith("\n") and len(o) > 1:
+        o = o[:-1]
+        n = n[:-1] if new.endswith("\n") else n
+    if new == "":
+        n = []
+    if not any(ln.strip() for ln in o):
+        return None
+    for how, key in (("ignoring trailing spaces", str.rstrip), ("ignoring indentation", str.strip)):
+        want = [key(ln) for ln in o]
+        hits = [i for i in range(len(lines) - len(o) + 1)
+                if key(lines[i]) == want[0] and all(key(lines[i + j]) == want[j] for j in range(1, len(o)))]
+        if len(hits) > 1:
+            return f"the text to replace matches {len(hits)} places ({how}): include more surrounding lines so it is unique"
+        if hits:
+            i = hits[0]
+            found = lines[i:i + len(o)]
+            put = _reindent(o, found, n) if how == "ignoring indentation" else n
+            return nl.join(lines[:i] + put + lines[i + len(o):]), how, nl.join(found), nl.join(put)
+    return None
+
+
+def _closest(text: str, old: str) -> str:
+    """Where the file reads most like `old`, numbered, so the model can copy the exact text at once."""
+    lines, o = text.splitlines(), [ln.strip() for ln in old.strip("\n").splitlines()]
+    if not o or len(lines) > 20000 or len(o) > 80:
+        return ""
+    want, size = "\n".join(o), len(o)
+    best, at = 0.0, 0
+    for i in range(max(1, len(lines) - size + 1)):
+        sm = difflib.SequenceMatcher(None, want, "\n".join(ln.strip() for ln in lines[i:i + size]), autojunk=False)
+        if sm.real_quick_ratio() <= best or sm.quick_ratio() <= best:
+            continue
+        if (r := sm.ratio()) > best:
+            best, at = r, i
+    if best < 0.5:
+        return ""
+    lo, hi = max(0, at - 2), min(len(lines), at + size + 2)
+    shown = "\n".join(f"{k + 1:>5}| {lines[k]}" for k in range(lo, hi))
+    return (f"\nThe closest text in the file ({int(best * 100)}% alike, lines {at + 1}-{at + size}) reads now:\n{shown}\n"
+            "Copy the exact text from here (without the line numbers).")
+
+
+def _apply(text: str, old: str, new: str, replace_all: bool) -> tuple[str, str, str, str] | str:
+    """One replacement on `text`: exact first (CRLF files take LF text), then by whole lines (_loose). Returns
+    (after, how it matched or "", the text replaced, what replaced it), or the reason it cannot be applied."""
+    tries = [(old, new)]
+    if "\r\n" in text and "\r\n" not in old:  # read_file shows lines; a CRLF file needs CRLF to match
+        tries.append(tuple(t.replace("\n", "\r\n") for t in (old, new)))
+    for o, n in tries:
+        count = text.count(o)
+        if count == 1 or (count > 1 and replace_all):
+            return (text.replace(o, n) if replace_all else text.replace(o, n, 1)), "", o, n
+        if count > 1:
+            return f"the text to replace occurs {count} times: include more surrounding lines so it is unique, or set replace_all"
+    loose = _loose(text, old, new)
+    if loose is None:
+        return ("the text to replace does not occur in the file (it may have changed since you read it: copy the exact "
+                "text, including indentation)" + _closest(text, old))
+    return loose
 
 
 def _record(ctx: ToolContext, rel: str, before: str, after: str, tool: str) -> tuple[str, list[str], str]:
@@ -182,27 +275,40 @@ def edit_file(ctx: ToolContext, args: dict) -> ToolResult:
         return _err(f"{rel} is not a file (use create_file for a new one)")
     if (why := _scout_refuses(ctx, rel)):
         return _err(why)
-    old, new = args["old"], args["new"]
-    if old == new:
+    edits = args.get("edits") or ([{"old": args["old"], "new": args.get("new", ""), "replace_all": args.get("replace_all")}]
+                                  if "old" in args else [])
+    if not edits:
+        return _err("give old and new, or edits: a list of {old, new}")
+    if any(not e.get("old") for e in edits):
+        return _err("every edit needs the text to replace in old (to add text, include a line next to where it goes)")
+    if all(e["old"] == e.get("new", "") for e in edits):
         return _err("old and new are the same: nothing to change")
     _baseline_first(ctx)
+    loose: list[str] = []
     with _lock(p):
-        before = p.read_bytes().decode("utf-8")
-        if "\r\n" in before and before.count(old) == 0:  # read_file shows lines; a CRLF file needs CRLF to match
-            old, new = (t.replace("\r\n", "\n").replace("\n", "\r\n") for t in (old, new))
-        n = before.count(old)
-        if n == 0:
-            return _err(f"the text to replace does not occur in {rel} (it may have changed since you read it: read_file "
-                        "it again and copy the exact text, including indentation)")
-        if n > 1 and not args.get("replace_all"):
-            return _err(f"the text to replace occurs {n} times in {rel}: include more surrounding lines so it is "
-                        "unique, or set replace_all")
-        after = before.replace(old, new) if args.get("replace_all") else before.replace(old, new, 1)
-        _write(p, after)
+        before, encoding = _read(p)
+        after = before
+        swaps: list[tuple[str, str]] = []
+        for k, e in enumerate(edits, 1):  # in order, each on the result of the one before; all or nothing
+            done = _apply(after, e["old"], e.get("new", ""), bool(e.get("replace_all")))
+            if isinstance(done, str):
+                which = f"edit {k} of {len(edits)}: " if len(edits) > 1 else ""
+                return _err(f"{which}{done}" + ("\nNothing was changed (the edits apply all or none)." if len(edits) > 1 else "")
+                            + f"\n(file: {rel})")
+            after, how, replaced, put = done
+            swaps.append((replaced, put))
+            if how:
+                loose.append(f"edit {k}: matched {how}" if len(edits) > 1 else f"matched {how}")
+        if after == before:
+            return _err("the edits leave the file as it was: nothing to change")
+        _write(p, after, encoding)
     summary, ev, diff = _record(ctx, rel, before, after, "edit_file")
-    tests, test_ev = _tests_after(ctx, rel, old, new, undoable=n == 1)
-    return ToolResult(ok=True, content=f"{summary}{_foreign(ctx, rel)}\nevidence: {', '.join(ev)}\n{diff[:4000]}{tests}", evidence=ev + test_ev,
-                      data_class=_code_class(ctx))
+    single = len(swaps) == 1 and not edits[0].get("replace_all")
+    old, new = swaps[0] if single else (before, after)  # several edits: undone as a whole
+    tests, test_ev = _tests_after(ctx, rel, old, new, undoable=single or after.count(new) == 1)
+    note = f"\n({'; '.join(loose)}: the file's own text was replaced, check the diff)" if loose else ""
+    return ToolResult(ok=True, content=f"{summary}{note}{_foreign(ctx, rel)}\nevidence: {', '.join(ev)}\n{diff[:4000]}{tests}",
+                      evidence=ev + test_ev, data_class=_code_class(ctx))
 
 
 def create_file(ctx: ToolContext, args: dict) -> ToolResult:
@@ -214,26 +320,46 @@ def create_file(ctx: ToolContext, args: dict) -> ToolResult:
     if (why := _scout_refuses(ctx, rel)):
         return _err(why)
     _baseline_first(ctx)
+    content = args["content"]
     with _lock(p):
+        before = None
         if p.exists():
-            return _err(f"{rel} already exists: change it with edit_file")
-        p.parent.mkdir(parents=True, exist_ok=True)
-        _write(p, args["content"])
-    summary, ev, _ = _record(ctx, rel, "", args["content"], "create_file")
-    tests, test_ev = _tests_after(ctx, rel, None, args["content"])
-    return ToolResult(ok=True, content=f"created {rel}\n{summary}\nevidence: {', '.join(ev)}{tests}", evidence=ev + test_ev,
-                      data_class=_code_class(ctx))
+            if not args.get("overwrite"):
+                return _err(f"{rel} already exists: change it with edit_file, or set overwrite to replace all of it")
+            if not p.is_file():
+                return _err(f"{rel} is a folder")
+            before, encoding = _read(p)
+            if "\r\n" in before and "\r\n" not in content:  # the file keeps its line endings
+                content = content.replace("\n", "\r\n")
+            _write(p, content, encoding)
+        else:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            _write(p, content)
+    summary, ev, diff = _record(ctx, rel, before or "", content, "create_file")
+    tests, test_ev = _tests_after(ctx, rel, before, content)
+    head = f"created {rel}" if before is None else f"replaced all of {rel}"
+    shown = f"\n{diff[:4000]}" if before is not None else ""
+    return ToolResult(ok=True, content=f"{head}\n{summary}{_foreign(ctx, rel) if before is not None else ''}\nevidence: "
+                                       f"{', '.join(ev)}{shown}{tests}", evidence=ev + test_ev, data_class=_code_class(ctx))
 
 
 EDIT_TOOLS = ("edit_file", "create_file")
 for _t in [
-    Tool("edit_file", "Change a project file: replace the exact text `old` (copied from read_file, including indentation; "
-                      "it must occur exactly once unless replace_all) with `new`. Returns the diff as evidence.",
+    Tool("edit_file", "Change a project file: replace the text `old` (copied from read_file without the line numbers; it "
+                      "must occur exactly once unless replace_all) with `new`. Whole lines that differ from the file "
+                      "only in trailing spaces or indentation still match, and `new` takes the file's indentation. "
+                      "Several changes to one file: give `edits`, a list of {old, new, replace_all}, applied in order, "
+                      "all or none. Returns the diff as evidence; when `old` is not found, the closest text in the file.",
          _obj({"path": {"type": "string"}, "old": {"type": "string", "minLength": 1}, "new": {"type": "string"},
-               "replace_all": {"type": "boolean"}}, ["path", "old", "new"]),
+               "replace_all": {"type": "boolean"},
+               "edits": {"type": "array", "minItems": 1, "items": _obj({
+                   "old": {"type": "string", "minLength": 1}, "new": {"type": "string"}, "replace_all": {"type": "boolean"}},
+                   ["old", "new"])}}, ["path"]),
          edit_file, effect_class="external", retry_safe=False),
-    Tool("create_file", "Create a new project file (for example a regression test). Never overwrites.",
-         _obj({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
+    Tool("create_file", "Create a new project file (for example a regression test). An existing file is only replaced "
+                        "with overwrite: true (then all of it; for changes to part of a file use edit_file).",
+         _obj({"path": {"type": "string"}, "content": {"type": "string"}, "overwrite": {"type": "boolean"}},
+              ["path", "content"]),
          create_file, effect_class="external", retry_safe=False),
 ]:
     TOOLS[_t.name] = _t

@@ -50,3 +50,16 @@ async def ask_first(tool, ctx, args: dict) -> str | None:
         return None
     ok = await gate.ask_plain(ctx, kind, shown, intent=f"{ctx.agent_id} wants to use {tool.name}")
     return None if ok else "the user did not approve this action (or did not answer in time): it was not done"
+
+
+async def ask_spend(ctx, shown: dict) -> str | None:
+    """A generation call (agents/tools_generate.py) spends the user's credit on their service: the user approves it unless the
+    chat is 完全放开 - also under 帮我审查. None: go ahead. shown: what will be made (what, service, model, prompt, duration...)."""
+    gate = getattr(ctx.services, "computer", None)
+    if gate is None:
+        return None  # no window to ask in (a run from the command line the user started themselves)
+    if not gate_mod.asks_user(gate.tier_of(ctx.task_id), "generate", shown):
+        return None
+    ok = await gate.ask_plain(ctx, "generate", shown, intent=f"{ctx.agent_id} wants to make a {shown.get('what', '')} with {shown.get('service', '')}",
+                              reason="生成要用掉你在这个服务上的额度")
+    return None if ok else "the user did not approve this generation (or did not answer in time): nothing was sent to the service"

@@ -24,7 +24,7 @@ Sous la zone de saisie, choisissez le mode d'approbation de cette conversation. 
 | Mode d'approbation | Quand il vous demande |
 |---|---|
 | Entièrement ouvert | Ne demande jamais, agit directement |
-| Vérifier à ma place | Demande seulement avant de supprimer des fichiers et avant d'utiliser la souris ou le clavier sur l'ordinateur |
+| Vérifier à ma place | Demande seulement avant de supprimer des fichiers, avant d'utiliser la souris ou le clavier sur l'ordinateur, et avant de créer vidéos, images ou son avec un service de génération |
 | Tout me demander | Demande avant chaque action qui modifie quelque chose |
 
 Lorsqu'il faut une autorisation, une petite carte apparaît au-dessus de la zone de saisie, en bas à droite : une ligne décrit l'action, avec les boutons **Autoriser** et **Refuser** à côté. Refuser ne bloque que cette action ; les autres continuent normalement. En dehors de cela, Lumen n'a aucune autre restriction d'accès : tous les dossiers et tous les disques de l'ordinateur lui sont accessibles.
@@ -66,6 +66,16 @@ Vous pouvez aussi taper @ dans la zone de saisie pour désigner un outil précis
 | CodeTools | Des dizaines de petits outils : affiches de logo, organigrammes, codes QR, sous-titres, doublage, retouche d'images par lot, rangement de fichiers, etc. |
 | CodeFilm | Un court métrage à partir d'une seule phrase |
 | CodePDF | Convertir des images en PDF, fusionner, séparer, compresser, faire pivoter, extraire des pages |
+
+### Créer des vidéos, des images et du son
+
+Si vous avez une clé API pour un modèle de vidéo, d'image ou de voix (texte vers vidéo, image vers vidéo, texte vers image, synthèse vocale, musique), ajoutez-le dans « Paramètres → Services de génération ». Ce ne sont pas des modèles de discussion et ils ne vont pas dans « Modèles d'IA » ; l'équipe s'en sert comme d'outils :
+
+- Dites « fais une vidéo de 5 secondes d'un coucher de soleil sur la plage » : Lumen la confie à Spark, qui la crée avec votre service ; le fichier va dans le dossier `generated` du projet. La vidéo est un fichier vidéo ordinaire, à monter directement dans CodeCut.
+- **On vous demande avant chaque génération** : la carte indique ce qui sera créé, avec quel service et quel modèle, la durée et l'invite. Comme cela utilise votre crédit sur ce service, on vous demande aussi avec « Vérifier à ma place » ; seul « Entièrement ouvert » ne demande pas.
+- À l'ajout, choisissez le fournisseur : l'adresse et le format des requêtes sont remplis ; choisissez le modèle parmi ceux que liste le service, ou saisissez-le. « Tester la connexion » lit seulement la liste des modèles et ne crée rien.
+- Les API habituelles par tâches (soumettre une tâche, suivre son état, télécharger le résultat) fonctionnent ; si un service change son API, modifiez les chemins et positions des champs dans « Détails de l'API ».
+- La génération prend un moment, souvent quelques minutes pour une vidéo. Appuyez sur Arrêter : Lumen s'arrête aussitôt et demande au service d'annuler la tâche (s'il le permet).
 
 ## 6. Panneau de droite
 
@@ -110,6 +120,7 @@ English, Français, Español, Deutsch, Italiano, Português, 简体中文 : 7 la
 ## 13. Vue d'ensemble des paramètres
 
 - **Services et clés** : connectez autant de services d'IA que vous voulez. Les clés sont conservées uniquement dans le Gestionnaire d'identification Windows, jamais dans un fichier de configuration.
+- **Services de génération** : des services qui créent vidéos, images et son ; l'équipe s'en sert comme d'outils et vous demande avant chaque génération (voir section 5).
 - **Modèles d'IA** : quel service et quel modèle utilise chaque membre, à quel point il réfléchit, et quel modèle de secours prendre en cas d'erreur.
 - **Mémoire à long terme** : interrupteur de rappel, « Ce que l'IA retient de vous », rappel par le sens.
 - **Tests automatiques** et **Utilisation de l'ordinateur** : voir plus haut.

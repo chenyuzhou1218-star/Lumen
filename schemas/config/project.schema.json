@@ -125,10 +125,67 @@
         }
       },
       "additionalProperties": false
+    },
+    "generation": {
+      "description": "Services that make videos, pictures or audio (codedoctor/generation). They are not chat models: agents call them as tools (generate_video, generate_image, generate_audio), each call approved by the user unless the chat's approval choice is 完全放开. Keys never appear here, as with chat endpoints (keyring account 'generation/<id>').",
+      "type": "array",
+      "maxItems": 40,
+      "items": { "$ref": "#/$defs/generationEndpoint" }
     }
   },
   "additionalProperties": false,
   "$defs": {
+    "generationEndpoint": {
+      "type": "object",
+      "required": ["id", "kind", "base_url"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+        "kind": { "description": "What the service makes.", "enum": ["video", "image", "audio"] },
+        "name": { "type": "string", "maxLength": 80 },
+        "provider": { "description": "Preset this service was created from (codedoctor.generation.presets), for display only.", "type": "string", "pattern": "^[a-z0-9_-]{1,40}$" },
+        "base_url": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+        "api_key_env": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]{0,127}$" },
+        "api_key_keyring": { "description": "true: the key is in the operating system's credential store, service 'codedoctor', account 'generation/<id>'.", "type": "boolean" },
+        "model": { "description": "The model the user picked from the service's list or typed. Empty: the service needs none, or it is named in the request template.", "type": "string", "maxLength": 256 },
+        "models": { "type": "array", "maxItems": 200, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
+        "timeout_s": { "description": "Longest wait for one result, polling included.", "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+        "api": { "$ref": "#/$defs/generationApi" }
+      },
+      "additionalProperties": false
+    },
+    "generationApi": {
+      "description": "How the generic adapter talks to the service: submit a job, poll it, download the result. A path starting with http is used as it is, any other is joined to base_url. Paths are dotted (data.0.url); alternatives are separated by |. Templates use {prompt} {model} {image} {duration} {duration:str} {aspect_ratio} {size} {size_star} {width} {height} {voice} {id} {result}; a value the call does not have drops its key (or the list item holding it), and a [[...]] part of a text is dropped with it.",
+      "type": "object",
+      "properties": {
+        "submit_path": { "type": "string", "maxLength": 500 },
+        "submit_method": { "enum": ["POST", "PUT"] },
+        "body": { "type": "object" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string", "maxLength": 500 } },
+        "auth": { "description": "bearer (Authorization: Bearer), header:<Name> (the key in that header), or none.", "type": "string", "pattern": "^(bearer|none|header:[A-Za-z0-9-]{1,64})$" },
+        "id_path": { "type": "string", "maxLength": 200 },
+        "poll_path": { "description": "Empty: the submit answer already holds the result (no job to poll).", "type": "string", "maxLength": 500 },
+        "poll_method": { "enum": ["GET", "POST"] },
+        "poll_body": { "type": "object" },
+        "status_path": { "type": "string", "maxLength": 200 },
+        "done": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 60 } },
+        "failed": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 60 } },
+        "result_path": { "description": "Where the result is: a URL, a data: URL or base64. @body: the answer itself is the file.", "type": "string", "maxLength": 300 },
+        "result_b64_path": { "type": "string", "maxLength": 200 },
+        "error_path": { "type": "string", "maxLength": 200 },
+        "retrieve_path": { "description": "When the result is a file id: the path that turns {result} into a download address (retrieve_url_path).", "type": "string", "maxLength": 500 },
+        "retrieve_url_path": { "type": "string", "maxLength": 200 },
+        "download_path": { "description": "Download the result from the service itself, with the key ({id} is the job).", "type": "string", "maxLength": 500 },
+        "download_auth": { "description": "Send the key when downloading a result address on the service's own host.", "type": "boolean" },
+        "cancel_path": { "type": "string", "maxLength": 500 },
+        "cancel_method": { "enum": ["POST", "DELETE"] },
+        "models_path": { "description": "Where the service lists its models; empty: it has no list, the model is typed.", "type": "string", "maxLength": 300 },
+        "image_as": { "enum": ["data_url", "base64"] },
+        "values": { "description": "Values the user fixed for template fields (a voice, an output format...), used when the agent gives none.", "type": "object", "additionalProperties": { "type": ["string", "number"] } },
+        "poll_s": { "type": "number", "minimum": 0.1, "maximum": 300 },
+        "poll_max_s": { "type": "number", "minimum": 0.1, "maximum": 600 }
+      },
+      "additionalProperties": false
+    },
     "endpoint": {
       "type": "object",
       "required": ["id", "kind", "base_url", "local"],

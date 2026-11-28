@@ -11,6 +11,7 @@ import { CodePerms, ComputerPerms } from './Pages.jsx';
 
 const SECTIONS = () => [
   ['services', t('服务与密钥'), 'key', t('可以接入任意多个服务：只要兼容 OpenAI 接口或 Anthropic 接口就行。密钥只保存在 Windows 凭据管理器，不写进配置文件。')],
+  ['generation', t('生成服务'), 'film', t('做视频、图片和声音的服务。它们不是聊天模型：AI 需要时把它们当工具用，做好的文件放在项目的 generated 文件夹。每次生成前都会问你，选了“完全放开”时不问。')],
   ['agent_models', t('AI 模型'), 'grid', t('每个 AI 用哪个服务的哪个模型、想得多深，出错时换用哪些备用模型。模型完全由你决定。')],
   ['memory', t('长期记忆'), 'think', t('每个成员都有自己的记忆。这里的设置作用于这个项目的所有 AI。')],
   ['appearance', t('外观'), 'edit', t('只属于你自己的偏好，改了立刻生效，不用保存。')],
@@ -21,7 +22,7 @@ const SECTIONS = () => [
   ['knowledge', t('结论与记忆'), 'think', t('AI 提交的结论（经过监督者独立复查才算“成立”）和它们写下的长期记忆。全部保存在本机，不受模型上下文压缩影响。'), 'memory'],
   ['book', t('功能手册'), 'info', t('Lumen 能做的每一件事，用你选的语言写。'), ''],
 ];
-const LISTED = ['services', 'agent_models', 'memory', 'code', 'computer', 'appearance', 'usage'];
+const LISTED = ['services', 'generation', 'agent_models', 'memory', 'code', 'computer', 'appearance', 'usage'];
 let token = 0;
 
 /* A test that takes a while: the answer comes later through the bridge's `probed` signal. */
@@ -191,6 +192,158 @@ function Services({ api, s, act, ask }) {
         ))}
       </div>
       {editing !== null && <ServiceForm api={api} s={s} existing={editing} act={act} close={() => setEditing(null)} />}
+    </>
+  );
+}
+
+/* ---- 生成服务 ----------------------------------------------------------------------------------------------------
+   Services that make videos, pictures and audio (codedoctor/generation). Not chat models: the agents call them as tools, and
+   the user approves every call (unless 完全放开). A preset fills the address and the request shape; the model is the user's
+   pick from the service's own list, or typed. The test never generates anything. */
+
+function genFromPreset(p, taken) {
+  const base = p.id.replace(/[^a-z0-9_-]/g, '') || 'gen';
+  let id = base;
+  for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
+  return { id, name: p.name, provider: p.id, kind: p.kind, base_url: p.base_url, key_mode: p.base_url ? 'keyring' : 'none', key_env: p.key_env,
+    model: '', models: '', timeout_s: p.timeout_s, api: p.api, key_saved: false, key_pending: '' };
+}
+
+function GenForm({ api, s, existing, close, act }) {
+  const g = s.generation;
+  const probe = useProbe(api);
+  const taken = new Set(g.services.map((x) => x.id).filter((x) => x !== existing));
+  const [f, setF] = useState(() => (existing ? { ...g.services.find((x) => x.id === existing).form } : genFromPreset(g.presets[0], taken)));
+  const [key, setKey] = useState('');
+  const [fetched, setFetched] = useState([]);
+  const [result, setResult] = useState(null);
+  const [why, setWhy] = useState('');
+  const [details, setDetails] = useState(false);
+  const set = (patch) => setF({ ...f, ...patch });
+  const presets = g.presets.filter((p) => p.kind === f.kind);
+  const choose = (id) => {
+    const p = g.presets.find((x) => x.id === id);
+    setF(existing ? { ...f, provider: p.id, kind: p.kind, base_url: p.base_url || f.base_url, api: p.api } : genFromPreset(p, taken));
+    setFetched([]);
+    setResult(null);
+  };
+  const kind = (k) => { if (k !== f.kind) choose(g.presets.find((p) => p.kind === k).id); };
+  const models = [...new Set([...f.models.split('\n').map((m) => m.trim()).filter(Boolean), ...fetched])];
+  const formData = () => ({ ...f, existing: existing || '', key, models: models.join('\n') });
+  const test = async () => {
+    setResult({ busy: true, text: t('正在连接……') });
+    const r = await probe('generation', { form: formData() });
+    if (r.models && r.models.length) setFetched(r.models);
+    setResult(r);
+  };
+  const ok = async () => {
+    const r = await act('generation', formData(), true);
+    if (r && r.error) setWhy(r.error); else close();
+  };
+  const note = (g.presets.find((p) => p.id === f.provider) || {}).note;
+  const keyHint = f.key_pending === 'typed' ? t('已填写，点页面上的“保存”后生效（留空表示不修改）')
+    : f.key_pending === 'drop' ? t('保存后会删除已保存的密钥；在这里填写一个新密钥可以替换它')
+      : f.key_saved ? t('已保存（留空表示不修改）') : t('粘贴你的 API 密钥');
+  return (
+    <Modal title={existing ? t('编辑生成服务') : t('添加生成服务')} close={close} width={640} footer={<>
+      <button type="button" className="btn" onClick={close}>{t('取消')}</button>
+      <button type="button" className="btn primary" onClick={ok}>{existing ? t('确定') : t('添加')}</button>
+    </>}>
+      <div className="form">
+        <Field label={t('生成什么')}>
+          <Segmented value={f.kind} onChange={kind} options={g.kinds} />
+        </Field>
+        <Field label={t('服务商')} note={note}>
+          <Select value={f.provider} options={presets.map((p) => ({ value: p.id, label: p.name }))} onChange={choose} />
+        </Field>
+        <Field label={t('显示名称')}><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label={t('服务 ID')} note={existing ? t('已有的服务不能改 ID') : t('小写字母、数字、- 或 _')}>
+          <input className="input mono" value={f.id} disabled={!!existing} onChange={(e) => set({ id: e.target.value.toLowerCase() })} />
+        </Field>
+        <Field label={t('地址')}><input className="input mono" value={f.base_url} placeholder="https://…/v1" onChange={(e) => set({ base_url: e.target.value })} /></Field>
+        <Field label={t('API 密钥')}>
+          <Segmented value={f.key_mode} onChange={(v) => set({ key_mode: v })}
+            options={[{ value: 'keyring', label: t('凭据管理器') }, { value: 'env', label: t('环境变量') }, { value: 'none', label: t('不需要') }]} />
+          {f.key_mode === 'keyring' && <input className="input mono" type="password" autoComplete="off" value={key} placeholder={keyHint} onChange={(e) => setKey(e.target.value)} />}
+          {f.key_mode === 'env' && <input className="input mono" value={f.key_env} placeholder="OPENAI_API_KEY" onChange={(e) => set({ key_env: e.target.value.toUpperCase() })} />}
+          <small className="hint">{f.key_mode === 'keyring' ? t('密钥只保存在本机的 Windows 凭据管理器，不写进配置文件和日志。') : f.key_mode === 'env' ? t('从这个环境变量读取密钥。') : ''}</small>
+        </Field>
+        <Field label={t('模型')} note={t('从服务列出的模型里选，或者自己填写')}>
+          <div className="test-row">
+            <Combo value={f.model} options={models} onCommit={(v) => set({ model: v })} placeholder={t('选择或填写一个模型')} />
+            <button type="button" className="btn small" onClick={test}>{t('获取模型列表')}</button>
+          </div>
+        </Field>
+        <Field label={t('最长等待（秒）')} note={t('一次生成最多等这么久，包括排队和下载')}>
+          <input className="input mono" type="number" min="1" max="86400" value={f.timeout_s} onChange={(e) => set({ timeout_s: e.target.value })} />
+        </Field>
+        <Field label={t('测试')} note={t('只连接服务、读取模型列表：不会生成任何东西，也不用你的额度。')}>
+          <div className="row-btns"><button type="button" className="btn small" onClick={test}>{t('测试连接')}</button></div>
+          <Result r={result} />
+        </Field>
+        <Field label={t('接口细节')} note={t('提交任务、查询状态、取结果的路径和字段位置。预设已经按这个服务的文档填好；服务改了接口时可以在这里改。')}>
+          <div className="row-btns"><button type="button" className="btn small ghost" onClick={() => setDetails(!details)}>{details ? t('收起') : t('展开')}</button></div>
+          {details && (
+            <>
+              <textarea className="input mono gen-api" rows={14} spellCheck={false} value={f.api} onChange={(e) => set({ api: e.target.value })} />
+              <small className="hint">{t('模板里可以用 {prompt} {model} {image} {duration} {aspect_ratio} {size} {voice}；AI 没给的值，所在的那一项会被去掉。')}</small>
+            </>
+          )}
+        </Field>
+        {why && <p className="result bad"><Icon name="warn" size={14} /><span>{why}</span></p>}
+      </div>
+    </Modal>
+  );
+}
+
+function Generation({ api, s, act, ask }) {
+  const probe = useProbe(api);
+  const [editing, setEditing] = useState(null); // service id, '' for a new one
+  const [tests, setTests] = useState({});
+  const list = s.generation.services;
+  const test = async (id) => {
+    setTests((x) => ({ ...x, [id]: { busy: true, text: t('正在连接……') } }));
+    const r = await probe('generation', { id });
+    setTests((x) => ({ ...x, [id]: r }));
+  };
+  return (
+    <>
+      <div className="section-bar">
+        <b>{t('已接入 {0} 个生成服务', list.length)}</b>
+        <span className="grow" />
+        {list.length > 0 && <button className="btn" onClick={() => list.forEach((e) => test(e.id))}>{t('全部测试')}</button>}
+        <button className="btn primary" onClick={() => setEditing('')}><Icon name="plus" size={14} />{t('添加生成服务')}</button>
+      </div>
+      {list.length === 0 && <p className="muted">{t('还没有生成服务。有视频、图片或语音模型的密钥，就在这里添加：AI 会多出“生成视频”“生成图片”“生成音频”这几个工具。')}</p>}
+      <div className="cards">
+        {list.map((e) => (
+          <article key={e.id} className="card">
+            <header>
+              <h4 title={e.name}>{e.name}</h4>
+              <span className="tag">{e.kind_text}</span>
+              <span className={`tag ${e.pending === 'typed' ? 'warn' : e.pending === 'drop' || e.status === 'missing' ? 'bad' : e.status === 'not_needed' ? '' : 'good'}`}>
+                {e.pending === 'typed' ? t('新密钥待保存') : e.pending === 'drop' ? t('保存后删除密钥') : e.status_text}
+              </span>
+            </header>
+            <p className="meta mono" title={e.base_url}>{e.id} · {e.base_url}</p>
+            <p className="meta">{e.model ? <>{t('模型：')}<span className="mono">{e.model}</span></> : t('还没有选模型')}</p>
+            {e.status === 'missing' && !e.pending && <p className="result bad"><Icon name="warn" size={14} /><span>{t('这个服务还没有密钥。点“编辑”填写。')}</span></p>}
+            <Result r={tests[e.id]} />
+            <footer>
+              <button className="btn small" onClick={() => test(e.id)}>{t('测试连接')}</button>
+              <button className="btn small" onClick={() => setEditing(e.id)}>{t('编辑')}</button>
+              {e.status === 'keyring' && !e.pending && (
+                <button className="btn small ghost" onClick={() => ask({ title: t('删除密钥'), text: t('删除这个服务保存在 Windows 凭据管理器里的密钥？点“保存”后才会真正删除。'),
+                  buttons: [{ label: t('取消') }, { label: t('删除密钥'), danger: true, act: () => act('drop_generation_key', { id: e.id }) }] })}>{t('删除密钥')}</button>
+              )}
+              <span className="grow" />
+              <button className="btn small ghost danger" onClick={() => ask({ title: t('删除服务'), text: t('删除服务“{0}”？点“保存”后，保存在凭据管理器里的密钥也会一起删除。', e.name),
+                buttons: [{ label: t('取消') }, { label: t('删除'), danger: true, act: () => act('remove_generation', { id: e.id }) }] })}>{t('删除')}</button>
+            </footer>
+          </article>
+        ))}
+      </div>
+      {editing !== null && <GenForm api={api} s={s} existing={editing} act={act} close={() => setEditing(null)} />}
     </>
   );
 }
@@ -489,7 +642,7 @@ export function Settings({ api, view }) {
   const revert = async () => { setS(await api.settingsRevert()); say(t('已放弃修改')); };
   if (!s) return <div className="page" />;
   const cur = SECTIONS().find((x) => x[0] === section) || SECTIONS()[0];
-  const needsConfig = ['services', 'agent_models', 'memory', 'code', 'computer'].includes(cur[0]) && !s.editable;
+  const needsConfig = ['services', 'generation', 'agent_models', 'memory', 'code', 'computer'].includes(cur[0]) && !s.editable;
   return (
     <div className="settings">
       <nav className="settings-nav">
@@ -508,6 +661,7 @@ export function Settings({ api, view }) {
           {needsConfig ? <p className="muted">{t('这个窗口没有从配置文件启动，不能在这里修改。')}</p> : (
             <>
               {cur[0] === 'services' && <Services api={api} s={s} act={act} ask={setDialog} />}
+              {cur[0] === 'generation' && <Generation api={api} s={s} act={act} ask={setDialog} />}
               {cur[0] === 'agent_models' && <Agents s={s} act={act} />}
               {cur[0] === 'memory' && <Memory api={api} s={s} act={act} go={go} />}
               {cur[0] === 'appearance' && <Appearance api={api} s={s} act={act} ask={setDialog} />}

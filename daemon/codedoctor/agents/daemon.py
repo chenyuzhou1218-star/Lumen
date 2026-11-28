@@ -82,14 +82,29 @@ def with_context(instructions: str, note: str) -> str:
     return f"{instructions}\n{note}" if HIDDEN in instructions else f"{instructions}{HIDDEN}{note}"
 
 
+def generation_lines(config) -> list[str]:
+    """The user's generation services (codedoctor/generation), one line each, for the guide below."""
+    tool = {"video": "generate_video", "image": "generate_image", "audio": "generate_audio"}
+    return [f"- {g.name} (id {g.id}): makes {g.kind} with {tool[g.kind]}" for g in getattr(config, "generation", ())]
+
+
 def tools_guide(found: list[str], config) -> str:
     hands = next((a for a in ("spark",) if a in config.agents), None)
-    lines = "\n".join(f"- {TOOL_KINDS.get(t, t)}" for t in found)
-    return ("Lumen's own tools on this computer (the user named none; pick yourself whether the work needs one):\n" + lines +
-            "\nWhen the work fits one of them, hand it to " + (hands.capitalize() if hands else "the member who has these tools") +
-            " and name the tool in the job (\"use CodePDF to ...\"). A member uses the tool for that work rather than writing a "
-            "script of its own for the same thing; the tool opens on the right for the user to watch. When none fits, work as "
-            "usual.")
+    who = hands.capitalize() if hands else "the member who has these tools"
+    out = []
+    if found:
+        lines = "\n".join(f"- {TOOL_KINDS.get(t, t)}" for t in found)
+        out.append("Lumen's own tools on this computer (the user named none; pick yourself whether the work needs one):\n" + lines +
+                   "\nWhen the work fits one of them, hand it to " + who +
+                   " and name the tool in the job (\"use CodePDF to ...\"). A member uses the tool for that work rather than writing a "
+                   "script of its own for the same thing; the tool opens on the right for the user to watch. When none fits, work as "
+                   "usual.")
+    gen = generation_lines(config)
+    if gen:  # the user's generation services (2026-11-27): tools, not chat models
+        out.append("The user's generation services (videos, pictures, audio made by a model; they are tools, not chat models):\n" +
+                   "\n".join(gen) + "\nWhen the user wants such a file made, hand it to " + who + " with the prompt worth sending. "
+                   "Each call spends the user's credit there and they approve it first; the file lands in generated/ in the project.")
+    return "\n\n".join(out)
 
 
 class Daemon:
@@ -256,6 +271,7 @@ class Daemon:
             found = self.installed_tools()
             if found:
                 body["toolsets"], body["called"] = found, []
+            if found or generation_lines(self.s.config):
                 # said to Lumen behind the message (the window shows the text before the marker only): a real run made a PDF
                 # with a 200-line script of its own, CodePDF unused, because nobody named the tool to the member
                 if not chat_of:  # once, with a conversation's first message: the later ones have it in the conversation

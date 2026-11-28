@@ -24,7 +24,7 @@ Sotto la casella scegli la modalità di approvazione di questa conversazione. St
 | Modalità di approvazione | Quando ti chiede |
 |---|---|
 | Completamente libero | Mai, fa direttamente |
-| Verifica per me | Solo prima di eliminare file e prima di usare mouse e tastiera sul computer |
+| Verifica per me | Solo prima di eliminare file, prima di usare mouse e tastiera sul computer e prima di creare video, immagini o suoni con un servizio di generazione |
 | Chiedi a me per tutto | Prima di ogni operazione che modifica qualcosa |
 
 Quando serve la tua conferma, sopra la casella in basso a destra compare una piccola scheda: una riga che descrive cosa sta per fare, accanto ai pulsanti **Consenti** e **Non consentire**. Con **Non consentire** salti solo quell'operazione, e il resto continua normalmente. A parte questo, Lumen non ha altri limiti di permesso: ogni cartella e ogni disco del computer è accessibile.
@@ -66,6 +66,16 @@ Puoi anche scrivere @ nella casella per indicare uno strumento preciso: in quel 
 | CodeTools | Decine di piccoli strumenti: poster con logo, diagrammi di flusso, codici QR, sottotitoli, doppiaggio, ritocco fotografico in serie, organizzazione dei file e altro |
 | CodeFilm | Un cortometraggio da una sola frase |
 | CodePDF | Da immagini a PDF, unione, divisione, compressione, rotazione, selezione di pagine |
+
+### Creare video, immagini e suoni
+
+Se hai una chiave API per un modello di video, immagini o voce (testo in video, immagine in video, testo in immagine, sintesi vocale, musica), aggiungilo in «Impostazioni → Servizi di generazione». Non sono modelli di chat e non vanno in «Modelli IA»; la squadra li usa come strumenti:
+
+- Di' «fai un video di 5 secondi di un tramonto sulla spiaggia» e Lumen lo affida a Spark, che lo crea con il tuo servizio; il file finisce nella cartella `generated` del progetto. Il video è un normale file video che puoi montare subito in CodeCut.
+- **Ti viene chiesto prima di ogni generazione**: la scheda dice cosa verrà creato, con quale servizio e modello, quanto dura e qual è il prompt. Poiché usa il tuo credito su quel servizio, ti viene chiesto anche con «Verifica per me»; solo «Completamente libero» non chiede.
+- Quando lo aggiungi, scegli il fornitore e indirizzo e formato delle richieste vengono compilati; scegli il modello tra quelli elencati dal servizio, o scrivilo. «Prova connessione» legge solo l'elenco dei modelli e non crea nulla.
+- Le solite API a lavori (inviare un lavoro, controllarne lo stato, scaricare il risultato) funzionano; se un servizio cambia la sua API, modifica percorsi e posizioni dei campi in «Dettagli API».
+- Generare richiede un po' di tempo, un video spesso qualche minuto. Premi stop e Lumen si ferma subito e chiede al servizio di annullare il lavoro (se il servizio lo consente).
 
 ## 6. Pannello destro
 
@@ -110,6 +120,7 @@ Sono disponibili 7 lingue: English、Français、Español、Deutsch、Italiano�
 ## 13. Panoramica delle impostazioni
 
 - **Servizi e chiavi**: collega quanti servizi IA vuoi. Le chiavi sono conservate solo in Gestione credenziali di Windows, mai nel file di configurazione.
+- **Servizi di generazione**: servizi che creano video, immagini e suoni; la squadra li usa come strumenti e ti chiede prima di ogni generazione (vedi sezione 5).
 - **Modelli IA**: quale modello di quale servizio usa ogni membro, quanto a fondo deve ragionare e quale modello di riserva usare in caso di errore.
 - **Memoria a lungo termine**: interruttore del richiamo, «Cosa l'IA ricorda di te», richiamo per significato.
 - **Test automatici** e **Uso del computer**: vedi sopra.

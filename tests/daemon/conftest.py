@@ -109,7 +109,7 @@ def make_config(project: Path, tmp_path: Path):
     """make_config(scripts={model: turns}, agents=[...], endpoints=[...], **overrides) -> ProjectConfig"""
 
     def make(scripts: dict[str, list[dict]] | None = None, *, agents=None, endpoints=None, permissions=None,
-             defaults=None, code_data_class=None, memory=None, computer=None):
+             defaults=None, code_data_class=None, memory=None, computer=None, generation=None):
         for model, turns in (scripts or {}).items():
             scripted.register(model, turns)
         first_model = next(iter(scripts)) if scripts else "none"
@@ -128,6 +128,8 @@ def make_config(project: Path, tmp_path: Path):
             raw["computer"] = computer
         if memory:
             raw["memory"] = memory
+        if generation:
+            raw["generation"] = generation
         return config_mod.parse(raw, base_dir=tmp_path)
 
     return make

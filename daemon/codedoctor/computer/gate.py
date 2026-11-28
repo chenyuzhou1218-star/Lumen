@@ -85,7 +85,7 @@ def asks_user(tier: str, kind: str, args: dict | None = None) -> bool:
     # else, the project's or not, just goes ahead
     if tier == "ask":
         return True
-    if kind == "delete" or kind in MOUSE_KEYBOARD:
+    if kind == "delete" or kind == "generate" or kind in MOUSE_KEYBOARD:  # generate: it spends the user's credit (agents/tools_generate.py)
         return True
     return kind in ("terminal", "command") and is_delete_command((args or {}).get("command", ""))
 
@@ -528,12 +528,12 @@ class ComputerGate:
         tier = orch.body_of(root).get("approval")
         return tier if tier in ("ask", "auto", "full") else "auto"
 
-    async def ask_plain(self, ctx, kind: str, args: dict, intent: str) -> bool:
+    async def ask_plain(self, ctx, kind: str, args: dict, intent: str, reason: str | None = None) -> bool:
         """The user decides one action that is not a computer action: a file change (edit, create), a command, a deletion.
         Shown in the window like a computer action; True when approved."""
         rec = {"id": ids.new_id("act"), "task_id": ctx.task_id, "agent": ctx.agent_id, "kind": kind, "args": args,
                "intent": intent[:2000], "agent_says_irreversible": False, "status": "pending_user", "created_at": ids.now(), "mode": "ask",
-               "user_reason": "你选的批准方式要你确认这类动作" if self.tier_of(ctx.task_id) == "ask" else "删除文件要你确认"}
+               "user_reason": reason or ("你选的批准方式要你确认这类动作" if self.tier_of(ctx.task_id) == "ask" else "删除文件要你确认")}
         self._event(rec, "asked_user", by="system", note=rec["user_reason"])
         self._save(rec)
         msg = orch.task_row(self.s, ctx.task_id) or {}
@@ -835,4 +835,7 @@ def describe(rec: dict) -> str:
         return f"start program {a['app']!r}"
     if k == "close":
         return f"{'force-' if a.get('force') else ''}close process {a['pid']}"
+    if k == "generate":
+        extra = "".join(f", {n} {a[n]}" for n in ("duration", "aspect_ratio", "image", "voice") if a.get(n))
+        return f"make a {a.get('what', '')} with {a.get('service', '')}{extra}: {str(a.get('prompt', ''))[:300]}"
     return f"run in the terminal: {a['command'][:500]}"

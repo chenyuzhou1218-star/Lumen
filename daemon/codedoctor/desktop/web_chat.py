@@ -201,8 +201,14 @@ def asks_json(win) -> dict:
     if gate is not None:
         for rec in reversed(gate.actions(statuses=("pending_user",))):  # oldest first
             m = team.member(rec["agent"])
-            approvals.append({"id": rec["id"], "who": rec["agent"], "name": m.name if m else rec["agent"],
-                              "text": _t(describe_cn(rec))[:160], "why": _t(rec.get("user_reason") or "")})
+            item = {"id": rec["id"], "who": rec["agent"], "name": m.name if m else rec["agent"],
+                    "text": _t(describe_cn(rec))[:160], "why": _t(rec.get("user_reason") or "")}
+            if rec["kind"] == "generate":  # what will be made, with which service, how long: every line on the card
+                from codedoctor.desktop.computer_view import generate_lines
+
+                first, *rest = generate_lines(rec["args"])
+                item.update(text=_t(first), more=[_t(x) for x in rest])
+            approvals.append(item)
 
     def named(q: dict) -> dict:  # "lumen" -> "Lumen": the member's own name in the panel's title
         m = team.member(q.get("agent", ""))

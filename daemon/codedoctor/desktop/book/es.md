@@ -24,7 +24,7 @@ Debajo del cuadro de entrada eliges la forma de aprobación de esta conversació
 | Aprobaciones | Cuándo te pregunta |
 |---|---|
 | Totalmente abierto | Nunca pregunta; lo hace directamente |
-| Revisar por mí | Solo antes de borrar archivos y antes de usar el ratón o el teclado en el equipo |
+| Revisar por mí | Solo antes de borrar archivos, antes de usar el ratón o el teclado en el equipo y antes de crear vídeos, imágenes o sonido con un servicio de generación |
 | Preguntar siempre | Antes de cada acción que modifique algo |
 
 Cuando tenga que preguntarte, aparecerá una pequeña tarjeta encima del cuadro de entrada, abajo a la derecha: una línea que explica lo que quiere hacer, junto a **Permitir** y **No permitir**. Si pulsas **No permitir**, solo se omite esa acción y las demás siguen. Fuera de esto, Lumen no tiene más restricciones de permisos: puede usar cada carpeta y cada unidad del equipo.
@@ -66,6 +66,16 @@ También puedes escribir @ en el cuadro de entrada para nombrar una herramienta 
 | CodeTools | Decenas de utilidades: pósteres de marca, diagramas de flujo, códigos QR, subtítulos, doblaje, retoque por lotes, organización de archivos y más |
 | CodeFilm | Un cortometraje a partir de una sola frase |
 | CodePDF | Imagen a PDF, unir, dividir, comprimir, rotar y seleccionar páginas |
+
+### Crear vídeos, imágenes y sonido
+
+Si tienes una clave de API de un modelo de vídeo, imagen o voz (texto a vídeo, imagen a vídeo, texto a imagen, síntesis de voz, música), añádelo en «Ajustes → Servicios de generación». No son modelos de chat y no se ponen en «Modelos de IA»; el equipo los usa como herramientas:
+
+- Di «haz un vídeo de 5 segundos de una puesta de sol en la playa» y Lumen se lo pasa a Spark, que lo crea con tu servicio; el archivo va a la carpeta `generated` del proyecto. El vídeo es un archivo de vídeo normal que puedes editar directamente en CodeCut.
+- **Se te pregunta antes de cada generación**: la tarjeta dice qué se va a crear, con qué servicio y modelo, cuánto dura y cuál es la indicación. Como usa tu crédito en ese servicio, también se pregunta con «Revisar por mí»; solo «Totalmente abierto» no pregunta.
+- Al añadirlo, elige el proveedor y se rellenan la dirección y el formato de las peticiones; elige el modelo entre los que lista el servicio o escríbelo. «Probar conexión» solo lee la lista de modelos y no crea nada.
+- Las API habituales por tareas (enviar una tarea, consultar su estado, descargar el resultado) funcionan; si un servicio cambia su API, cambia las rutas y posiciones de los campos en «Detalles de la API».
+- Generar lleva un rato; un vídeo suele tardar unos minutos. Pulsa detener y Lumen para enseguida y pide al servicio que cancele la tarea (si el servicio lo permite).
 
 ## 6. Panel derecho
 
@@ -110,6 +120,7 @@ English、Français、Español、Deutsch、Italiano、Português、简体中文,
 ## 13. Resumen de ajustes
 
 - **Servicios y claves**: conecta tantos servicios de IA como quieras. Las claves se guardan solo en el Administrador de credenciales de Windows, nunca en un archivo de configuración.
+- **Servicios de generación**: servicios que crean vídeos, imágenes y sonido; el equipo los usa como herramientas y te pregunta antes de cada generación (ver sección 5).
 - **Modelos de IA**: qué servicio y qué modelo usa cada miembro, cuánto debe pensar y qué modelo de reserva usar si hay un error.
 - **Memoria a largo plazo**: el interruptor de recuerdo, **Lo que la IA recuerda de ti** y el recuerdo por significado.
 - **Pruebas automáticas** y **Uso del equipo**: ver más arriba.

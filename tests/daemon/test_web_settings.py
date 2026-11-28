@@ -72,9 +72,9 @@ def test_settings_open_in_the_page_with_every_section(qapp, window):  # noqa: F8
     assert pump(qapp, 5, until=lambda: js(qapp, win, "(document.querySelector('.settings .page-title') || {}).textContent", 1) == "服务与密钥")
     assert win.web.last["page"] == "settings" and not win.pages.isVisible()  # nothing Qt over it
     assert js(qapp, win, "[...document.querySelectorAll('.settings-nav .nav span')].map(s => s.textContent)") == \
-        ["服务与密钥", "AI 模型", "长期记忆", "自动测试", "电脑操作", "外观", "用量", "功能手册"]
+        ["服务与密钥", "生成服务", "AI 模型", "长期记忆", "自动测试", "电脑操作", "外观", "用量", "功能手册"]
     assert js(qapp, win, "document.querySelectorAll('.card').length") == 2
-    for i, title in ((3, "AI 模型"), (4, "长期记忆"), (5, "自动测试"), (6, "电脑操作"), (7, "外观"), (8, "用量")):
+    for i, title in ((3, "生成服务"), (4, "AI 模型"), (5, "长期记忆"), (6, "自动测试"), (7, "电脑操作"), (8, "外观"), (9, "用量")):
         assert click(qapp, win, f".settings-nav .nav:nth-child({i})")
         assert pump(qapp, 3, until=lambda t=title: js(qapp, win, "document.querySelector('.settings .page-title').textContent", 1) == t)
     win.navigate("knowledge")  # 结论与记忆 is drawn in React too: nothing Qt comes up over the page
@@ -158,3 +158,60 @@ def test_findings_memories_and_the_book_are_pages_of_settings(qapp, window):  # 
     win.navigate("book")  # F1
     assert pump(qapp, 5, until=lambda: js(qapp, win, "(document.querySelector('.book .md h1') || {}).textContent || ''", 1) != "")
     assert json.loads(win.web.bridge.book("en"))["text"].lstrip().startswith("#")
+
+
+def test_a_generation_service_is_added_tested_and_saved_with_its_key_apart(qapp, window, keys):  # noqa: F811
+    """设置 → 生成服务: a video service from a preset, its key waiting for 保存 under its own account (never a chat endpoint's),
+    shown as a card; the test only lists models. No model names come from the program, and no prices are shown."""
+    from codedoctor import config as config_mod
+
+    win = window
+    s = json.loads(win.web.bridge.settings())
+    pre = {p["id"]: p for p in s["generation"]["presets"]}
+    assert {"openai-video", "dashscope-video", "ark-video", "openai-image", "openai-speech"} <= set(pre)
+    ark = pre["ark-video"]
+    s = act(win, "generation", provider="ark-video", id="ark", name=ark["name"], kind="video", base_url=ark["base_url"], key_mode="keyring",
+            key="ark-secret-9", model="my-endpoint-id", models="", timeout_s=900, api=ark["api"])
+    g = s["generation"]["services"][0]
+    assert g["id"] == "ark" and g["kind"] == "video" and g["pending"] == "typed" and g["model"] == "my-endpoint-id"
+    assert "ark-secret-9" not in json.dumps(s) and keys == {} and s["dirty"]
+    assert "error" in act(win, "generation", provider="custom-video", id="x", kind="video", base_url="https://x", key_mode="none", api="{not json")
+    assert "error" in act(win, "generation", provider="custom-video", id="y", kind="video", base_url="https://x", key_mode="none", api='{"auth": "basic"}')
+    win.navigate("generation")
+    assert pump(qapp, 5, until=lambda: js(qapp, win, "(document.querySelector('.settings .page-title') || {}).textContent", 1) == "生成服务")
+    assert pump(qapp, 3, until=lambda: js(qapp, win, "document.querySelectorAll('.cards .card').length", 1) == 1)
+    page = js(qapp, win, "document.querySelector('.settings-page').innerText")
+    assert "豆包视频" in page and "my-endpoint-id" in page and "默认" not in page and "价格" not in page
+    saved = json.loads(win.web.bridge.settings_save())
+    assert saved["ok"], saved
+    assert keys == {"generation/ark": "ark-secret-9"}  # its own account in the credential store
+    raw = config_mod.load_raw(win.cfg.source)
+    assert raw["generation"][0]["api"]["submit_path"] == "/contents/generations/tasks" and "ark-secret" not in win.cfg.source.read_text(encoding="utf-8")
+    assert win.d.s.config.generation[0].model == "my-endpoint-id"  # the running window has it
+    got = []
+    win.web.bridge.probed.connect(lambda text: got.append(json.loads(text)))
+    win.web.bridge.settings_probe("generation", json.dumps({"form": {"base_url": "not a url", "api": "{", "key_mode": "none"}}), "g1")
+    assert pump(qapp, 5, until=lambda: got) and not got[0]["ok"] and "JSON" in got[0]["text"]
+    s = act(win, "remove_generation", id="ark")
+    assert s["generation"]["services"] == []
+    assert json.loads(win.web.bridge.settings_save())["ok"] and keys == {}
+
+
+def test_the_generation_section_in_every_language(qapp, window):  # noqa: F811
+    from codedoctor.desktop import locale
+    from codedoctor.desktop import web_settings
+
+    win = window
+    try:
+        for lang, title in (("en", "Generation services"), ("fr", "Services de génération"), ("es", "Servicios de generación"),
+                            ("de", "Generierungsdienste"), ("it", "Servizi di generazione"), ("pt", "Serviços de geração")):
+            cat = locale.catalog(lang)
+            assert cat["exact"]["生成服务"] == title
+            locale.load(lang)
+            names = [p["name"] for p in web_settings.state(win)["generation"]["presets"]]
+            assert not [n for n in names if any("一" <= c <= "鿿" for c in n)], (lang, names)  # every preset name translated
+            for k in ("用 {0} 生成一段视频", "提示词：{0}", "时长：{0} 秒", "已接入 {0} 个生成服务"):
+                assert cat["templates"].get(k), (lang, k)
+            assert "{prompt}" in cat["exact"]["模板里可以用 {prompt} {model} {image} {duration} {aspect_ratio} {size} {voice}；AI 没给的值，所在的那一项会被去掉。"]
+    finally:
+        locale.load("zh")

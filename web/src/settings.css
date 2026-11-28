@@ -34,6 +34,7 @@
 .input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--paper); color: var(--ink);
   font-size: 0.8438rem; transition: border-color .15s, box-shadow .15s; }
 textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.55; }
+textarea.gen-api { font-size: 0.75rem; line-height: 1.45; min-height: 220px; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
 .input:hover { border-color: var(--edge2); }
 .input:focus { border-color: var(--ink3); box-shadow: 0 0 0 3px var(--hover); }
 .input:disabled { background: var(--tint); color: var(--ink2); }

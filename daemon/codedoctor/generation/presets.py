@@ -1,0 +1,126 @@
+"""Generation service presets: where a service lives and how its jobs are asked for, polled and fetched.
+
+Like codedoctor/providers.py, a preset only pre-fills a service (address, usual key variable, the request shape of its API).
+No model names are written here (the user's rule: such a list goes stale the day a model comes out): the model is what the
+service itself lists (models_path), or what the user types. Every field stays editable in 设置 → 生成服务, because services
+change their APIs; the shapes below follow each service's public documentation as of 2026-11.
+
+Template fields (adapter.fill): {prompt} {model} {image} {duration} {duration:str} {aspect_ratio} {size} {size_star}
+{width} {height} {voice}; in poll and download paths {id}; in retrieve_path {result}.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class GenPreset:
+    id: str
+    name: str
+    kind: str  # video | image | audio
+    base_url: str
+    key_env: str | None
+    api: dict = field(default_factory=dict, hash=False, compare=False)
+    note: str = ""
+
+
+OPENAI_IMAGES = {"submit_path": "/images/generations", "body": {"model": "{model}", "prompt": "{prompt}", "n": 1, "size": "{size}"},
+                 "poll_path": "", "result_path": "data.0.url", "result_b64_path": "data.0.b64_json", "error_path": "error.message",
+                 "models_path": "/models"}
+OPENAI_SPEECH = {"submit_path": "/audio/speech",
+                 "body": {"model": "{model}", "input": "{prompt}", "voice": "{voice}", "response_format": "mp3"},
+                 "poll_path": "", "result_path": "@body", "error_path": "error.message", "models_path": "/models"}
+JOB = {"submit_path": "/tasks", "body": {"model": "{model}", "prompt": "{prompt}", "image": "{image}", "duration": "{duration}",
+                                         "aspect_ratio": "{aspect_ratio}"},
+       "id_path": "id", "poll_path": "/tasks/{id}", "status_path": "status", "done": ["succeeded", "completed", "success"],
+       "failed": ["failed", "error", "cancelled", "canceled"], "result_path": "output.url|output.0|output|url", "error_path": "error.message|error",
+       "models_path": ""}
+DASHSCOPE_TASK = {"headers": {"X-DashScope-Async": "enable"}, "id_path": "output.task_id", "poll_path": "/tasks/{id}",
+                  "status_path": "output.task_status", "done": ["SUCCEEDED"], "failed": ["FAILED", "CANCELED", "UNKNOWN"],
+                  "error_path": "output.message|message", "models_path": ""}
+REPLICATE = {"submit_path": "/models/{model}/predictions",
+             "body": {"input": {"prompt": "{prompt}", "image": "{image}", "duration": "{duration}", "aspect_ratio": "{aspect_ratio}"}},
+             "id_path": "id", "poll_path": "/predictions/{id}", "status_path": "status", "done": ["succeeded"], "failed": ["failed", "canceled"],
+             "result_path": "output.0|output", "error_path": "error", "cancel_path": "/predictions/{id}/cancel", "cancel_method": "POST",
+             "models_path": ""}
+
+PRESETS: tuple[GenPreset, ...] = (
+    # --- video: jobs that are submitted, polled and fetched -------------------------------------------------------------------
+    GenPreset("openai-video", "OpenAI 视频 (Sora)", "video", "https://api.openai.com/v1", "OPENAI_API_KEY", {
+        "submit_path": "/videos", "body": {"model": "{model}", "prompt": "{prompt}", "seconds": "{duration:str}", "size": "{size}"},
+        "id_path": "id", "poll_path": "/videos/{id}", "status_path": "status", "done": ["completed"], "failed": ["failed"],
+        "download_path": "/videos/{id}/content", "error_path": "error.message", "models_path": "/models"}),
+    GenPreset("dashscope-video", "通义万相视频 (阿里云百炼)", "video", "https://dashscope.aliyuncs.com/api/v1", "DASHSCOPE_API_KEY", {
+        **DASHSCOPE_TASK, "submit_path": "/services/aigc/video-generation/video-synthesis",
+        "body": {"model": "{model}", "input": {"prompt": "{prompt}", "img_url": "{image}"}, "parameters": {"duration": "{duration}", "size": "{size_star}"}},
+        "result_path": "output.video_url"}),
+    GenPreset("ark-video", "豆包视频 (火山方舟)", "video", "https://ark.cn-beijing.volces.com/api/v3", "ARK_API_KEY", {
+        "submit_path": "/contents/generations/tasks",
+        "body": {"model": "{model}", "content": [{"type": "text", "text": "{prompt}[[ --ratio {aspect_ratio}]][[ --duration {duration}]]"},
+                                                 {"type": "image_url", "image_url": {"url": "{image}"}}]},
+        "id_path": "id", "poll_path": "/contents/generations/tasks/{id}", "status_path": "status", "done": ["succeeded"],
+        "failed": ["failed", "cancelled", "expired"], "result_path": "content.video_url", "error_path": "error.message", "models_path": ""},
+        note="模型名填推理接入点 ID 或模型 ID"),
+    GenPreset("zhipu-video", "智谱清影 (CogVideoX)", "video", "https://open.bigmodel.cn/api/paas/v4", "ZHIPUAI_API_KEY", {
+        "submit_path": "/videos/generations", "body": {"model": "{model}", "prompt": "{prompt}", "image_url": "{image}", "duration": "{duration}"},
+        "id_path": "id", "poll_path": "/async-result/{id}", "status_path": "task_status", "done": ["SUCCESS"], "failed": ["FAIL"],
+        "result_path": "video_result.0.url", "error_path": "error.message", "models_path": ""}),
+    GenPreset("minimax-video", "MiniMax 海螺视频", "video", "https://api.minimaxi.com/v1", "MINIMAX_API_KEY", {
+        "submit_path": "/video_generation",
+        "body": {"model": "{model}", "prompt": "{prompt}", "first_frame_image": "{image}", "duration": "{duration}"},
+        "id_path": "task_id", "poll_path": "/query/video_generation?task_id={id}", "status_path": "status", "done": ["Success"],
+        "failed": ["Fail"], "result_path": "file_id", "retrieve_path": "/files/retrieve?file_id={result}",
+        "retrieve_url_path": "file.download_url", "error_path": "base_resp.status_msg", "models_path": ""},
+        note="海外账号用 https://api.minimax.io/v1"),
+    GenPreset("siliconflow-video", "硅基流动视频", "video", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", {
+        "submit_path": "/video/submit", "body": {"model": "{model}", "prompt": "{prompt}", "image_size": "{size}", "image": "{image}"},
+        "id_path": "requestId", "poll_path": "/video/status", "poll_method": "POST", "poll_body": {"requestId": "{id}"},
+        "status_path": "status", "done": ["Succeed"], "failed": ["Failed"], "result_path": "results.videos.0.url", "error_path": "reason",
+        "models_path": "/models"}),
+    GenPreset("google-veo", "Google Veo (Gemini API)", "video", "https://generativelanguage.googleapis.com/v1beta", "GEMINI_API_KEY", {
+        "auth": "header:x-goog-api-key", "submit_path": "/models/{model}:predictLongRunning",
+        "body": {"instances": [{"prompt": "{prompt}"}], "parameters": {"aspectRatio": "{aspect_ratio}", "durationSeconds": "{duration}"}},
+        "id_path": "name", "poll_path": "/{id}", "status_path": "done", "done": ["true"], "failed": [],
+        "result_path": "response.generateVideoResponse.generatedSamples.0.video.uri", "download_auth": True, "error_path": "error.message",
+        "models_path": "/models"}),
+    GenPreset("replicate-video", "Replicate (视频)", "video", "https://api.replicate.com/v1", "REPLICATE_API_TOKEN", REPLICATE,
+              note="模型名写成 作者/模型"),
+    GenPreset("custom-video", "自定义 (任务式视频接口)", "video", "", None, JOB,
+              note="提交任务、查询状态、下载结果：在“接口细节”里填写这个服务的路径和字段位置"),
+    # --- image -------------------------------------------------------------------------------------------------------------------
+    GenPreset("openai-image", "OpenAI 图片", "image", "https://api.openai.com/v1", "OPENAI_API_KEY", OPENAI_IMAGES),
+    GenPreset("dashscope-image", "通义万相图片 (阿里云百炼)", "image", "https://dashscope.aliyuncs.com/api/v1", "DASHSCOPE_API_KEY", {
+        **DASHSCOPE_TASK, "submit_path": "/services/aigc/text2image/image-synthesis",
+        "body": {"model": "{model}", "input": {"prompt": "{prompt}"}, "parameters": {"size": "{size_star}", "n": 1}},
+        "result_path": "output.results.0.url"}),
+    GenPreset("ark-image", "豆包图片 (火山方舟)", "image", "https://ark.cn-beijing.volces.com/api/v3", "ARK_API_KEY", {
+        **OPENAI_IMAGES, "body": {"model": "{model}", "prompt": "{prompt}", "size": "{size}", "image": "{image}", "response_format": "url"},
+        "models_path": ""}, note="模型名填推理接入点 ID 或模型 ID"),
+    GenPreset("zhipu-image", "智谱 CogView", "image", "https://open.bigmodel.cn/api/paas/v4", "ZHIPUAI_API_KEY", {
+        **OPENAI_IMAGES, "body": {"model": "{model}", "prompt": "{prompt}", "size": "{size}"}, "models_path": ""}),
+    GenPreset("siliconflow-image", "硅基流动图片", "image", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", {
+        **OPENAI_IMAGES, "body": {"model": "{model}", "prompt": "{prompt}", "image_size": "{size}", "image": "{image}"},
+        "result_path": "images.0.url|data.0.url"}),
+    GenPreset("replicate-image", "Replicate (图片)", "image", "https://api.replicate.com/v1", "REPLICATE_API_TOKEN", REPLICATE,
+              note="模型名写成 作者/模型"),
+    GenPreset("custom-image", "自定义 (OpenAI 兼容图片接口)", "image", "", None, OPENAI_IMAGES,
+              note="任何兼容 /images/generations 的服务：填地址，需要密钥就填密钥"),
+    # --- audio: speech and music ---------------------------------------------------------------------------------------------------
+    GenPreset("openai-speech", "OpenAI 语音合成", "audio", "https://api.openai.com/v1", "OPENAI_API_KEY", OPENAI_SPEECH,
+              note="在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它"),
+    GenPreset("siliconflow-speech", "硅基流动语音合成", "audio", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", OPENAI_SPEECH,
+              note="在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它"),
+    GenPreset("replicate-audio", "Replicate (音乐和声音)", "audio", "https://api.replicate.com/v1", "REPLICATE_API_TOKEN", REPLICATE,
+              note="模型名写成 作者/模型"),
+    GenPreset("custom-speech", "自定义 (OpenAI 兼容语音接口)", "audio", "", None, OPENAI_SPEECH,
+              note="任何兼容 /audio/speech 的服务"),
+    GenPreset("custom-audio", "自定义 (任务式音频接口)", "audio", "", None, JOB,
+              note="提交任务、查询状态、下载结果：在“接口细节”里填写这个服务的路径和字段位置"),
+)
+BY_ID = {p.id: p for p in PRESETS}
+KINDS = ("video", "image", "audio")
+
+
+def preset(pid: str, kind: str = "video") -> GenPreset:
+    return BY_ID.get(pid) or BY_ID[{"video": "custom-video", "image": "custom-image", "audio": "custom-audio"}.get(kind, "custom-video")]

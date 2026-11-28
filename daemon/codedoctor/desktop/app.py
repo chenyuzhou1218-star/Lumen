@@ -831,7 +831,8 @@ class MainWindow(QMainWindow):
                  Item(t("打开别的文件夹"), act, self.open_folder, "open folder dakai"),
                  Item(t("放回收起的聊天"), act, self.bring_chats_back, "hidden restore shouqi"),
                  Item(t("快捷键一览"), act, self.show_keys, "keys shortcuts kuaijiejian", "Ctrl+/")]
-        for key, title, words in (("services", "服务", "api key fuwu miyao"), ("agent_models", "AI 模型", "model moxing"), ("memory", "长期记忆", "memory jiyi"),
+        for key, title, words in (("services", "服务", "api key fuwu miyao"), ("generation", "生成服务", "generation video image audio shengcheng"),
+                                  ("agent_models", "AI 模型", "model moxing"), ("memory", "长期记忆", "memory jiyi"),
                                   ("appearance", "外观", "look theme waiguan zhuti"), ("usage", "用量", "usage token yongliang"), ("book", "功能手册", "manual help shouce")):
             items.append(Item(t(title), page, lambda k=key: self.navigate(k), words, "F1" if key == "book" else ""))
         for c in self.sidebar.listed()[:300]:

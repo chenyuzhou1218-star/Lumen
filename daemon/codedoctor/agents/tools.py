@@ -560,6 +560,9 @@ MAKERS = ("maker_read", "maker_run")  # the other making tools (codedoctor/maker
 for _role in ("general", "worker", "investigator"):
     DEFAULT_TOOLS[_role] = [*DEFAULT_TOOLS[_role], *MAKERS]
 DEFAULT_TOOLS["guardian"] = [*DEFAULT_TOOLS["guardian"], "maker_read"]
+GENERATE = ("generate_video", "generate_image", "generate_audio")  # the user's generation services (agents/tools_generate.py)
+for _role in ("general", "worker", "investigator"):
+    DEFAULT_TOOLS[_role] = [*DEFAULT_TOOLS[_role], *GENERATE]
 
 
 NEEDS_INVESTIGATION = ("cluster_open", "cluster_dispatch", "cluster_run", "cluster_status")  # opened by a head
@@ -568,7 +571,7 @@ NEEDS_INVESTIGATION = ("cluster_open", "cluster_dispatch", "cluster_run", "clust
 # ADR 0016 (user's design): when the project allows changing files a worker is a pair of hands - it reads, changes
 # code and runs tests, nothing else. Its supervisor (the guardian) checks every change and does all the reporting.
 HANDS_TOOLS = {"list_dir", "read_file", "search_text", "read_evidence", "graph_find", "graph_neighbors", "graph_impact",
-               "edit_file", "create_file", "run_command", *VIDEO, *MODEL3D, *MAKERS, *COMPUTER_ACTOR}  # the hands also drive the screen (computer use is offered only when on)
+               "edit_file", "create_file", "run_command", *VIDEO, *MODEL3D, *MAKERS, *GENERATE, *COMPUTER_ACTOR}  # the hands also drive the screen (computer use is offered only when on)
 
 
 SUPERVISOR_SPARE = {"cluster_candidates", "cluster_impact", "cluster_run", "cluster_status", "remember", "recall",
@@ -581,6 +584,10 @@ def usable(name: str, config, role: str | None = None, team: bool = False) -> bo
     """Offer only tools that can work in this project: every description costs tokens on every request, and in the
     first real run a model spent five calls on a denied run_command and on business-investigation tools without heads.
     team: a Lumen team member - only what the project allows counts, not the cluster roles' divisions of labour."""
+    if name in GENERATE:  # only a kind the user set up a service for: a description is no use without one
+        from codedoctor import generation
+
+        return bool(generation.services_of(config, generation.TOOL_KIND[name]))
     if name in MODEL3D:
         from codedoctor import model3d
 
@@ -683,4 +690,5 @@ from codedoctor.cluster import tools as business_tools  # noqa: E402,F401
 from codedoctor import makers, model3d, video  # noqa: E402,F401
 from codedoctor.agents import team as _team  # noqa: E402,F401
 from codedoctor.agents import tools_browser as _browser  # noqa: E402,F401
+from codedoctor.agents import tools_generate as _generate  # noqa: E402,F401
 from codedoctor.agents import ask_user as _ask_user  # noqa: E402,F401 (the question panel's tool)
