@@ -5,6 +5,10 @@ right member, picks the right tool by itself, and you watch it work on the right
 
 **装在你 Windows 电脑上的一队 AI。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
 
+**[Download for Windows / 下载 Windows 版](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)**
+(361 MB) · unzip, double-click `Lumen.cmd` - its own Python is inside, nothing to install · 解压后双击 `Lumen.cmd`，自带 Python，无需安装 ·
+[Website / 网站](https://chenyuzhou1218-star.github.io/Lumen/)
+
 [English](#english) · [中文](#中文)
 
 ---
@@ -33,6 +37,10 @@ right member, picks the right tool by itself, and you watch it work on the right
   Ollama, LM Studio ...). Lumen never switches models on its own. Keys stay in the Windows Credential Manager.
 
 ### Install (Windows 10 / 11)
+
+**The easy way:** download [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip),
+unzip it into a folder of its own and double-click `Lumen.cmd`. Python and every library are inside the folder; you only
+need an AI (Claude Code, Codex or an API key, see below). To run from the source code instead:
 
 | You need | For | Required? |
 |---|---|---|
@@ -92,6 +100,9 @@ Python and JavaScript libraries Lumen installs come under their own licenses.
 - **模型你来选**：Claude Code、Codex，或任何兼容 OpenAI / Anthropic 接口的服务（DeepSeek、Gemini、通义千问、Kimi、智谱、Ollama、LM Studio 等）。Lumen 从不自己换模型；密钥只存在 Windows 凭据管理器里。
 
 ### 安装（Windows 10 / 11）
+
+**最简单的办法**：下载 [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)，
+解压到一个单独的文件夹，双击 `Lumen.cmd`。Python 和所有库都在文件夹里，你只需要一个 AI（Claude Code、Codex 或 API key，见下表）。想从源代码运行的话：
 
 | 需要 | 用途 | 必需吗 |
 |---|---|---|

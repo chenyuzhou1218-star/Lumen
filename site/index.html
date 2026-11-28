@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen — an AI team on your desktop</title>
+<meta name="description" content="Lumen is a free, open-source AI team for Windows. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
+<meta property="og:title" content="Lumen — an AI team on your desktop">
+<meta property="og:description" content="Free and open source. Download for Windows, unzip and start.">
+<meta property="og:image" content="assets/intro-poster.jpg">
+<link rel="icon" href="assets/favicon.png">
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f7f7f8;
+  --line: #e9e9ec;
+  --text: #16161a;
+  --muted: #5f6068;
+  --faint: #8b8c94;
+  --accent: #f5a524;
+  --accent-deep: #d9860b;
+  --accent-soft: #fff6e6;
+  --shadow: 0 1px 2px rgba(16,16,24,.05), 0 12px 40px rgba(16,16,24,.08);
+  --radius: 16px;
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
+    --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f0f12; --bg-soft: #17171c; --line: #26262d; --text: #f2f2f4; --muted: #a7a8b1; --faint: #7c7d86;
+  --accent-soft: #2a2010; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 40px rgba(0,0,0,.45);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 17px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+a { color: inherit; }
+img, video { display: block; max-width: 100%; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+@media (max-width: 600px) { .wrap { padding: 0 16px; } body { font-size: 16px; } }
+
+/* nav */
+header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+header.scrolled { border-bottom-color: var(--line); }
+.nav { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; text-decoration: none; letter-spacing: -.01em; }
+.brand img { width: 28px; height: 28px; }
+.nav-links { display: flex; gap: 22px; margin-left: auto; align-items: center; }
+.nav-links a { text-decoration: none; color: var(--muted); font-size: 15px; }
+.nav-links a:hover { color: var(--text); }
+select.lang { font: inherit; font-size: 14px; color: var(--text); background: var(--bg-soft); border: 1px solid var(--line);
+  border-radius: 10px; padding: 6px 28px 6px 10px; appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b8c94' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; }
+@media (max-width: 760px) { .nav-links a.hide-sm { display: none; } .nav { gap: 12px; } }
+
+/* hero */
+.hero { padding: 88px 0 40px; text-align: center; }
+.eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent-deep); background: var(--accent-soft); padding: 6px 14px; border-radius: 999px; }
+h1 { font-size: clamp(40px, 7vw, 76px); line-height: 1.04; letter-spacing: -.035em; margin: 22px auto 18px; max-width: 15ch; font-weight: 750;
+  text-wrap: balance; }
+:lang(zh) h1 { max-width: none; letter-spacing: -.01em; line-height: 1.15; }
+h2, .lead, .head p { text-wrap: balance; }
+.lead { font-size: clamp(17px, 2vw, 21px); color: var(--muted); max-width: 640px; margin: 0 auto; }
+.cta { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 36px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 650; font-size: 17px;
+  padding: 15px 28px; border-radius: 14px; transition: transform .15s ease, box-shadow .15s ease, background .15s; }
+.btn-primary { background: var(--text); color: var(--bg); box-shadow: var(--shadow); }
+.btn-primary:hover { transform: translateY(-1px); }
+.btn-primary svg { width: 20px; height: 20px; }
+.meta { font-size: 14px; color: var(--faint); }
+.ghost { color: var(--muted); font-size: 15px; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+.ghost:hover { color: var(--text); border-color: var(--text); }
+.shot { margin: 56px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--bg-soft); }
+.shot img { width: 100%; height: auto; }
+
+/* sections */
+section.wrap { margin: 112px auto 0; scroll-margin-top: 80px; }
+@media (max-width: 600px) { section.wrap { margin-top: 80px; } }
+.head { text-align: center; max-width: 720px; margin: 0 auto 44px; }
+h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 14px; font-weight: 720; }
+.head p { color: var(--muted); margin: 0; font-size: 18px; }
+
+.video { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #fff; aspect-ratio: 16/9; }
+.video video { width: 100%; height: 100%; object-fit: cover; }
+
+.team { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 900px) { .team { grid-template-columns: repeat(2, 1fr); } }
+.member { display: flex; gap: 14px; align-items: center; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-soft); }
+.member img { width: 52px; height: 52px; flex: none; }
+.member b { display: block; font-size: 17px; }
+.member span { color: var(--muted); font-size: 14px; line-height: 1.4; display: block; }
+
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+@media (max-width: 900px) { .features { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .features, .team { grid-template-columns: 1fr; } }
+.feature { padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.feature .icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-deep);
+  display: grid; place-items: center; margin-bottom: 16px; }
+.feature .icon svg { width: 22px; height: 22px; }
+.feature h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -.01em; }
+.feature p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+.gallery { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
+@media (max-width: 800px) { .gallery { grid-template-columns: 1fr; } }
+.tabs { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 800px) { .tabs { flex-direction: row; overflow-x: auto; padding-bottom: 4px; } }
+.tab { font: inherit; text-align: left; background: none; border: 1px solid transparent; border-radius: 12px; padding: 12px 14px;
+  color: var(--muted); cursor: pointer; font-size: 15px; white-space: nowrap; }
+.tab:hover { background: var(--bg-soft); color: var(--text); }
+.tab[aria-selected="true"] { background: var(--bg-soft); border-color: var(--line); color: var(--text); font-weight: 600; }
+.frame { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--bg-soft); }
+.frame img { width: 100%; height: auto; }
+
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+@media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
+.step { padding: 26px; border-radius: var(--radius); background: var(--bg-soft); border: 1px solid var(--line); }
+.step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px;
+  border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; margin-bottom: 14px; }
+.step h3 { margin: 0 0 8px; font-size: 18px; }
+.step p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.step code, .req code { font-family: "Cascadia Code", Consolas, monospace; font-size: .92em; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 1px 6px; }
+.req { margin: 22px auto 0; max-width: 820px; text-align: center; color: var(--muted); font-size: 15px; }
+
+.faq { max-width: 820px; margin: 0 auto; }
+details { border-bottom: 1px solid var(--line); padding: 4px 0; }
+summary { cursor: pointer; list-style: none; padding: 18px 36px 18px 0; font-weight: 600; font-size: 17px; position: relative; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; position: absolute; right: 4px; top: 14px; font-size: 24px; color: var(--faint); font-weight: 400; transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: 0 0 20px; color: var(--muted); }
+
+.final { margin-top: 96px; padding: 72px 24px; text-align: center; border-radius: 24px; background: var(--bg-soft); border: 1px solid var(--line); }
+.final h2 { margin-bottom: 10px; }
+.final p { color: var(--muted); margin: 0 0 28px; }
+
+footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
+.foot { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 28px; }
+.foot a { color: var(--muted); text-decoration: none; }
+.foot a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="wrap nav">
+    <a class="brand" href="#"><img src="assets/team-lumen.png" alt="">Lumen</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="#features" data-i="nav_features"></a>
+      <a class="hide-sm" href="#start" data-i="nav_start"></a>
+      <a class="hide-sm" href="#faq" data-i="nav_faq"></a>
+      <a class="hide-sm" href="https://github.com/chenyuzhou1218-star/Lumen">GitHub</a>
+      <select class="lang" id="lang" aria-label="Language">
+        <option value="en">English</option>
+        <option value="zh">简体中文</option>
+        <option value="fr">Français</option>
+        <option value="es">Español</option>
+        <option value="de">Deutsch</option>
+        <option value="it">Italiano</option>
+        <option value="pt">Português</option>
+      </select>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="eyebrow" data-i="eyebrow"></span>
+    <h1 data-i="h1"></h1>
+    <p class="lead" data-i="lead"></p>
+    <div class="cta">
+      <a class="btn btn-primary dl" href="https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span data-i="download"></span>
+      </a>
+      <span class="meta" data-i="meta"></span>
+      <a class="ghost" href="https://github.com/chenyuzhou1218-star/Lumen" data-i="source"></a>
+    </div>
+    <div class="shot"><img src="assets/02-working.jpg" width="1600" height="900" alt="" data-alt="alt_working"></div>
+  </div>
+
+  <section class="wrap" id="video">
+    <div class="head"><h2 data-i="video_title"></h2><p data-i="video_sub"></p></div>
+    <div class="video"><video controls preload="none" playsinline poster="assets/intro-poster.jpg" src="assets/lumen-intro.mp4"></video></div>
+  </section>
+
+  <section class="wrap" id="team">
+    <div class="head"><h2 data-i="team_title"></h2><p data-i="team_sub"></p></div>
+    <div class="team">
+      <div class="member"><img src="assets/team-lumen.png" alt=""><div><b>Lumen</b><span data-i="m_lumen"></span></div></div>
+      <div class="member"><img src="assets/team-spark.png" alt=""><div><b>Spark</b><span data-i="m_spark"></span></div></div>
+      <div class="member"><img src="assets/team-prism.png" alt=""><div><b>Prism</b><span data-i="m_prism"></span></div></div>
+      <div class="member"><img src="assets/team-torch.png" alt=""><div><b>Torch</b><span data-i="m_torch"></span></div></div>
+      <div class="member"><img src="assets/team-ray.png" alt=""><div><b>Ray</b><span data-i="m_ray"></span></div></div>
+      <div class="member"><img src="assets/team-lantern.png" alt=""><div><b>Lantern</b><span data-i="m_lantern"></span></div></div>
+      <div class="member"><img src="assets/team-beacon.png" alt=""><div><b>Beacon</b><span data-i="m_beacon"></span></div></div>
+      <div class="member"><img src="assets/team-iris.png" alt=""><div><b>Iris</b><span data-i="m_iris"></span></div></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="features">
+    <div class="head"><h2 data-i="feat_title"></h2><p data-i="feat_sub"></p></div>
+    <div class="features">
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div><h3 data-i="f1_t"></h3><p data-i="f1_d"></p></div>
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z"/><path d="M9.5 21h5"/></svg></div><h3 data-i="f2_t"></h3><p data-i="f2_d"></p></div>
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></div><h3 data-i="f3_t"></h3><p data-i="f3_d"></p></div>
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10 9 4 2-4 2z"/></svg></div><h3 data-i="f4_t"></h3><p data-i="f4_d"></p></div>
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div><h3 data-i="f5_t"></h3><p data-i="f5_d"></p></div>
+      <div class="feature"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div><h3 data-i="f6_t"></h3><p data-i="f6_d"></p></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="look">
+    <div class="head"><h2 data-i="look_title"></h2></div>
+    <div class="gallery">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-img="04-approval" data-i="t_approval"></button>
+        <button class="tab" role="tab" data-img="06-memory" data-i="t_memory"></button>
+        <button class="tab" role="tab" data-img="07-appearance" data-i="t_appearance"></button>
+        <button class="tab" role="tab" data-img="08-home-zh" data-i="t_lang"></button>
+        <button class="tab" role="tab" data-img="01-home" data-i="t_home"></button>
+      </div>
+      <div class="frame"><img id="look-img" src="assets/04-approval.jpg" width="1600" height="900" alt=""></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="start">
+    <div class="head"><h2 data-i="start_title"></h2></div>
+    <div class="steps">
+      <div class="step"><h3 data-i="s1_t"></h3><p data-i="s1_d"></p></div>
+      <div class="step"><h3 data-i="s2_t"></h3><p data-i="s2_d"></p></div>
+      <div class="step"><h3 data-i="s3_t"></h3><p data-i="s3_d"></p></div>
+    </div>
+    <p class="req" data-i="req"></p>
+  </section>
+
+  <section class="wrap" id="faq">
+    <div class="head"><h2 data-i="faq_title"></h2></div>
+    <div class="faq">
+      <details><summary data-i="q1"></summary><p data-i="a1"></p></details>
+      <details><summary data-i="q2"></summary><p data-i="a2"></p></details>
+      <details><summary data-i="q3"></summary><p data-i="a3"></p></details>
+      <details><summary data-i="q4"></summary><p data-i="a4"></p></details>
+      <details><summary data-i="q5"></summary><p data-i="a5"></p></details>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="final">
+      <h2 data-i="final_title"></h2>
+      <p data-i="final_sub"></p>
+      <a class="btn btn-primary dl" href="https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span data-i="download"></span>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span data-i="license"></span>
+    <span><a href="https://github.com/chenyuzhou1218-star/Lumen">GitHub</a> · <a href="https://github.com/chenyuzhou1218-star/Lumen/releases" data-i="all_versions"></a> · <a href="https://github.com/chenyuzhou1218-star/Lumen/issues" data-i="report"></a></span>
+  </div>
+</footer>
+
+<script>
+const T = {
+en: {
+  nav_features: "Features", nav_start: "Get started", nav_faq: "Questions",
+  eyebrow: "Free · Open source · Windows",
+  h1: "You talk. The team works.",
+  lead: "Lumen is an AI team on your desktop. Say what you want in plain words: it plans, writes code, changes files, makes videos and PDFs, uses the browser, and checks its own work before it tells you it is done.",
+  download: "Download for Windows",
+  meta: "Windows 10 / 11 · 64-bit · 361 MB · nothing to install",
+  source: "Source code on GitHub",
+  alt_working: "Lumen at work: the lead hands a job to Spark",
+  video_title: "See it in 72 seconds", video_sub: "A short tour of Lumen, recorded from the real app.",
+  team_title: "One conversation. A whole team.", team_sub: "Lumen leads, and hands each part to the member who does it best.",
+  m_lumen: "Leads the work", m_spark: "Writes the code", m_prism: "Checks the details", m_torch: "Runs it for real",
+  m_ray: "Searches the web", m_lantern: "Looks after files", m_beacon: "Reviews the result", m_iris: "Uses the computer",
+  feat_title: "What it does", feat_sub: "Everything runs on your own computer. Lumen has no server of its own.",
+  f1_t: "Many chats at once", f1_d: "Start as many conversations as you like. Each one works on its own and none waits for another.",
+  f2_t: "Remembers you", f2_d: "Before every new chat, an AI goes over the earlier ones and keeps what matters. You can read, edit or clear that memory in Settings.",
+  f3_t: "Picks up its tools", f3_d: "CodeCut for video, CodePDF, Code3D and more: the team uses them by itself when the work needs them. No @ needed.",
+  f4_t: "Browser and computer", f4_d: "It can open web pages, click, type and use other programs for you, and shows you what it sees.",
+  f5_t: "You stay in charge", f5_d: "Choose how much it may do alone: Fully open, Review for me, or Ask me for everything. With Review for me, deleting files and other risky steps wait for your Allow.",
+  f6_t: "Any model, seven languages", f6_d: "Use Claude Code, Codex, or an API key from OpenAI-compatible services (DeepSeek, Qwen, local Ollama …) or Anthropic. In English, 中文, Français, Español, Deutsch, Italiano and Português.",
+  look_title: "A closer look",
+  t_approval: "Asking before risky steps", t_memory: "Long-term memory", t_appearance: "Appearance", t_lang: "In your language", t_home: "Home",
+  start_title: "Start in three steps",
+  s1_t: "Download and unzip", s1_d: "Unzip Lumen-windows.zip into a folder of its own, for example <code>D:\\Lumen</code>. Do not run it from inside the zip.",
+  s2_t: "Double-click Lumen.cmd", s2_d: "Lumen opens. Its own Python is inside the folder, so there is nothing else to install. If Windows warns that the file came from the internet, choose Run.",
+  s3_t: "Pick an AI and talk", s3_d: "Sign in to Claude Code or Codex, or paste an API key. Then tell Lumen what you want done.",
+  req: "You need Windows 10 or 11 (64-bit), about 1 GB of free space, and an AI to work with: Claude Code or Codex installed and signed in, or an API key.",
+  faq_title: "Questions",
+  q1: "Is it really free?", a1: "Yes. Lumen is open source under the MIT license: free to use, change and share. There are no paid tiers and no account with us. You only pay the AI service you choose, if it charges.",
+  q2: "Where does my data go?", a2: "Your files stay on your computer. What the AI needs to read is sent only to the AI service you picked. Lumen itself has no server and collects nothing.",
+  q3: "Windows says the file is from the internet. Is that safe?", a3: "Windows says this about every downloaded program that is not signed with a paid certificate. All of Lumen's source code is public on GitHub, so anyone can check what it does. To skip the warning, right-click the zip before unzipping, open Properties and tick Unblock.",
+  q4: "Does it run on Mac or Linux?", a4: "Not yet. Lumen is made for Windows 10 and 11 for now.",
+  q5: "How do I update?", a5: "Download the new zip and unzip it over the old folder, or into a new one. Your settings, chats and memory are kept in your user folder, so nothing is lost.",
+  final_title: "Ready when you are.", final_sub: "Free, open source, and on your desktop in a minute.",
+  license: "MIT License · free to use, change and share", all_versions: "All versions", report: "Report a problem"
+},
+zh: {
+  nav_features: "功能", nav_start: "开始使用", nav_faq: "常见问题",
+  eyebrow: "免费 · 开源 · Windows",
+  h1: "你说一句，团队去做。",
+  lead: "Lumen 是装在你电脑上的 AI 团队。用平常的话告诉它你要什么：它会规划、写代码、改文件、做视频和 PDF、操作浏览器，并在告诉你“做完了”之前自己检查一遍。",
+  download: "下载 Windows 版",
+  meta: "Windows 10 / 11 · 64 位 · 361 MB · 无需安装",
+  source: "在 GitHub 上查看源代码",
+  alt_working: "Lumen 正在工作：把任务交给 Spark",
+  video_title: "72 秒看懂 Lumen", video_sub: "用真实软件录制的简短介绍（英文）。",
+  team_title: "一个对话，一整个团队。", team_sub: "Lumen 负责统筹，把每一部分交给最擅长的成员。",
+  m_lumen: "统筹全局", m_spark: "写代码", m_prism: "检查细节", m_torch: "实际跑一遍",
+  m_ray: "上网查资料", m_lantern: "管理文件", m_beacon: "复查结果", m_iris: "操作电脑",
+  feat_title: "它能做什么", feat_sub: "一切都在你自己的电脑上运行，Lumen 没有自己的服务器。",
+  f1_t: "多个对话同时进行", f1_d: "想开几个对话就开几个，每个对话各干各的，谁也不用等谁。",
+  f2_t: "记得你", f2_d: "每次新建对话前，AI 会回顾以前的对话，留下重要的内容。你可以在设置里查看、修改或清空这份记忆。",
+  f3_t: "自己会用工具", f3_d: "剪视频的 CodeCut、CodePDF、Code3D 等等：工作需要时，团队会自己拿来用，不用你 @。",
+  f4_t: "浏览器和电脑", f4_d: "它能替你打开网页、点击、打字、使用其他程序，并把它看到的画面给你看。",
+  f5_t: "决定权在你", f5_d: "你来选它能自己做多少：完全放开、帮我审查，或者全部问我。选“帮我审查”时，删除文件等有风险的操作要等你点“允许”。",
+  f6_t: "任意模型，七种语言", f6_d: "可以用 Claude Code、Codex，也可以填 OpenAI 兼容服务（DeepSeek、通义千问、本地 Ollama……）或 Anthropic 的 API key。支持中文、English、Français、Español、Deutsch、Italiano、Português。",
+  look_title: "细看一下",
+  t_approval: "有风险时先问你", t_memory: "长期记忆", t_appearance: "外观", t_lang: "说你的语言", t_home: "首页",
+  start_title: "三步开始使用",
+  s1_t: "下载并解压", s1_d: "把 Lumen-windows.zip 解压到一个单独的文件夹，比如 <code>D:\\Lumen</code>。不要直接在压缩包里运行。",
+  s2_t: "双击 Lumen.cmd", s2_d: "Lumen 就会打开。它自带 Python，不用再装别的。如果 Windows 提示文件来自网络，选“运行”。",
+  s3_t: "选一个 AI，开始说话", s3_d: "登录 Claude Code 或 Codex，或者粘贴一个 API key，然后告诉 Lumen 你想做什么。",
+  req: "需要 Windows 10 或 11（64 位）、约 1 GB 空闲空间，以及一个能用的 AI：装好并登录的 Claude Code 或 Codex，或者一个 API key。",
+  faq_title: "常见问题",
+  q1: "真的免费吗？", a1: "是的。Lumen 以 MIT 许可证开源：可以免费使用、修改和分享。没有付费版本，也不需要在我们这里注册账号。只有你选用的 AI 服务如果收费，才需要付给它。",
+  q2: "我的数据会去哪里？", a2: "你的文件留在你自己的电脑上。AI 需要读的内容，只会发给你选的那个 AI 服务。Lumen 本身没有服务器，不收集任何东西。",
+  q3: "Windows 提示文件来自网络，安全吗？", a3: "凡是没有用付费证书签名的下载程序，Windows 都会这样提示。Lumen 的全部源代码都公开在 GitHub 上，任何人都可以检查它做了什么。想跳过提示：解压前右键压缩包 → 属性 → 勾选“解除锁定”。",
+  q4: "能在 Mac 或 Linux 上用吗？", a4: "暂时不能。目前 Lumen 只支持 Windows 10 和 11。",
+  q5: "怎么更新？", a5: "下载新的压缩包，解压覆盖旧文件夹，或者解压到新文件夹都可以。你的设置、对话和记忆保存在你的用户文件夹里，不会丢。",
+  final_title: "随时可以开始。", final_sub: "免费、开源，一分钟就能在你的电脑上用起来。",
+  license: "MIT 许可证 · 可免费使用、修改和分享", all_versions: "所有版本", report: "反馈问题"
+},
+fr: {
+  nav_features: "Fonctions", nav_start: "Démarrer", nav_faq: "Questions",
+  eyebrow: "Gratuit · Open source · Windows",
+  h1: "Vous parlez. L'équipe travaille.",
+  lead: "Lumen est une équipe d'IA sur votre ordinateur. Dites ce que vous voulez avec vos mots : elle planifie, écrit du code, modifie des fichiers, crée des vidéos et des PDF, utilise le navigateur, et vérifie son travail avant de vous dire que c'est fini.",
+  download: "Télécharger pour Windows",
+  meta: "Windows 10 / 11 · 64 bits · 361 Mo · rien à installer",
+  source: "Code source sur GitHub",
+  alt_working: "Lumen au travail : la tâche est confiée à Spark",
+  video_title: "Lumen en 72 secondes", video_sub: "Une courte visite, enregistrée dans la vraie application (en anglais).",
+  team_title: "Une conversation. Toute une équipe.", team_sub: "Lumen mène le travail et confie chaque partie au membre le plus doué pour elle.",
+  m_lumen: "Mène le travail", m_spark: "Écrit le code", m_prism: "Vérifie les détails", m_torch: "Le fait tourner pour de vrai",
+  m_ray: "Cherche sur le web", m_lantern: "S'occupe des fichiers", m_beacon: "Relit le résultat", m_iris: "Utilise l'ordinateur",
+  feat_title: "Ce qu'elle fait", feat_sub: "Tout tourne sur votre propre ordinateur. Lumen n'a aucun serveur à lui.",
+  f1_t: "Plusieurs discussions à la fois", f1_d: "Lancez autant de conversations que vous voulez. Chacune avance seule, aucune n'attend une autre.",
+  f2_t: "Elle se souvient de vous", f2_d: "Avant chaque nouvelle discussion, une IA relit les précédentes et garde l'essentiel. Vous pouvez lire, modifier ou effacer cette mémoire dans les Paramètres.",
+  f3_t: "Elle prend ses outils", f3_d: "CodeCut pour la vidéo, CodePDF, Code3D et d'autres : l'équipe s'en sert d'elle-même quand le travail le demande. Pas besoin de @.",
+  f4_t: "Navigateur et ordinateur", f4_d: "Elle peut ouvrir des pages, cliquer, taper et utiliser d'autres programmes pour vous, et vous montre ce qu'elle voit.",
+  f5_t: "Vous gardez la main", f5_d: "Choisissez ce qu'elle peut faire seule : Entièrement ouvert, Vérifier à ma place ou Tout me demander. Avec Vérifier à ma place, supprimer des fichiers et les autres étapes risquées attendent votre Autoriser.",
+  f6_t: "Tout modèle, sept langues", f6_d: "Claude Code, Codex, ou une clé API d'un service compatible OpenAI (DeepSeek, Qwen, Ollama en local …) ou d'Anthropic. En Français, English, 中文, Español, Deutsch, Italiano et Português.",
+  look_title: "De plus près",
+  t_approval: "Demander avant un risque", t_memory: "Mémoire à long terme", t_appearance: "Apparence", t_lang: "Dans votre langue", t_home: "Accueil",
+  start_title: "Démarrer en trois étapes",
+  s1_t: "Télécharger et décompresser", s1_d: "Décompressez Lumen-windows.zip dans un dossier à part, par exemple <code>D:\\Lumen</code>. Ne le lancez pas depuis l'intérieur du zip.",
+  s2_t: "Double-cliquer sur Lumen.cmd", s2_d: "Lumen s'ouvre. Son propre Python est dans le dossier : rien d'autre à installer. Si Windows signale que le fichier vient d'Internet, choisissez Exécuter.",
+  s3_t: "Choisir une IA et parler", s3_d: "Connectez-vous à Claude Code ou Codex, ou collez une clé API. Puis dites à Lumen ce que vous voulez.",
+  req: "Il faut Windows 10 ou 11 (64 bits), environ 1 Go d'espace libre et une IA : Claude Code ou Codex installé et connecté, ou une clé API.",
+  faq_title: "Questions",
+  q1: "C'est vraiment gratuit ?", a1: "Oui. Lumen est open source sous licence MIT : libre d'utiliser, de modifier et de partager. Pas d'offre payante, pas de compte chez nous. Vous ne payez que le service d'IA choisi, s'il est payant.",
+  q2: "Où vont mes données ?", a2: "Vos fichiers restent sur votre ordinateur. Ce que l'IA doit lire part seulement vers le service d'IA que vous avez choisi. Lumen n'a pas de serveur et ne collecte rien.",
+  q3: "Windows dit que le fichier vient d'Internet. Est-ce sûr ?", a3: "Windows le dit de tout programme téléchargé qui n'est pas signé par un certificat payant. Tout le code de Lumen est public sur GitHub : chacun peut vérifier ce qu'il fait. Pour éviter l'avertissement : clic droit sur le zip avant de le décompresser, Propriétés, cochez Débloquer.",
+  q4: "Fonctionne-t-il sur Mac ou Linux ?", a4: "Pas encore. Lumen est fait pour Windows 10 et 11 pour l'instant.",
+  q5: "Comment mettre à jour ?", a5: "Téléchargez le nouveau zip et décompressez-le par-dessus l'ancien dossier, ou dans un nouveau. Vos réglages, discussions et mémoire sont dans votre dossier utilisateur : rien n'est perdu.",
+  final_title: "Prête quand vous l'êtes.", final_sub: "Gratuite, open source, et sur votre bureau en une minute.",
+  license: "Licence MIT · libre d'utiliser, de modifier et de partager", all_versions: "Toutes les versions", report: "Signaler un problème"
+},
+es: {
+  nav_features: "Funciones", nav_start: "Empezar", nav_faq: "Preguntas",
+  eyebrow: "Gratis · Código abierto · Windows",
+  h1: "Tú hablas. El equipo trabaja.",
+  lead: "Lumen es un equipo de IA en tu ordenador. Di lo que quieres con tus palabras: planifica, escribe código, cambia archivos, hace vídeos y PDF, usa el navegador y revisa su trabajo antes de decirte que ha terminado.",
+  download: "Descargar para Windows",
+  meta: "Windows 10 / 11 · 64 bits · 361 MB · nada que instalar",
+  source: "Código fuente en GitHub",
+  alt_working: "Lumen trabajando: el encargo pasa a Spark",
+  video_title: "Lumen en 72 segundos", video_sub: "Un breve recorrido grabado en la aplicación real (en inglés).",
+  team_title: "Una conversación. Todo un equipo.", team_sub: "Lumen dirige y entrega cada parte al miembro que mejor la hace.",
+  m_lumen: "Dirige el trabajo", m_spark: "Escribe el código", m_prism: "Revisa los detalles", m_torch: "Lo prueba de verdad",
+  m_ray: "Busca en la web", m_lantern: "Cuida los archivos", m_beacon: "Revisa el resultado", m_iris: "Usa el ordenador",
+  feat_title: "Qué hace", feat_sub: "Todo funciona en tu propio ordenador. Lumen no tiene servidor propio.",
+  f1_t: "Varios chats a la vez", f1_d: "Abre todas las conversaciones que quieras. Cada una trabaja por su cuenta y ninguna espera a otra.",
+  f2_t: "Te recuerda", f2_d: "Antes de cada chat nuevo, una IA repasa los anteriores y guarda lo importante. Puedes leer, editar o borrar esa memoria en Ajustes.",
+  f3_t: "Usa sus herramientas", f3_d: "CodeCut para vídeo, CodePDF, Code3D y más: el equipo las usa por sí mismo cuando el trabajo lo pide. Sin necesidad de @.",
+  f4_t: "Navegador y ordenador", f4_d: "Puede abrir páginas, hacer clic, escribir y usar otros programas por ti, y te enseña lo que ve.",
+  f5_t: "Tú decides", f5_d: "Elige cuánto puede hacer solo: Totalmente abierto, Revisar por mí o Preguntar siempre. Con Revisar por mí, borrar archivos y otros pasos arriesgados esperan tu Permitir.",
+  f6_t: "Cualquier modelo, siete idiomas", f6_d: "Usa Claude Code, Codex o una clave API de servicios compatibles con OpenAI (DeepSeek, Qwen, Ollama local …) o de Anthropic. En Español, English, 中文, Français, Deutsch, Italiano y Português.",
+  look_title: "Más de cerca",
+  t_approval: "Pregunta antes de arriesgar", t_memory: "Memoria a largo plazo", t_appearance: "Apariencia", t_lang: "En tu idioma", t_home: "Inicio",
+  start_title: "Empieza en tres pasos",
+  s1_t: "Descarga y descomprime", s1_d: "Descomprime Lumen-windows.zip en una carpeta propia, por ejemplo <code>D:\\Lumen</code>. No lo ejecutes desde dentro del zip.",
+  s2_t: "Doble clic en Lumen.cmd", s2_d: "Lumen se abre. Su propio Python está en la carpeta, así que no hay nada más que instalar. Si Windows avisa de que el archivo viene de Internet, elige Ejecutar.",
+  s3_t: "Elige una IA y habla", s3_d: "Inicia sesión en Claude Code o Codex, o pega una clave API. Luego dile a Lumen qué quieres hacer.",
+  req: "Necesitas Windows 10 u 11 (64 bits), alrededor de 1 GB libre y una IA: Claude Code o Codex instalado y con sesión iniciada, o una clave API.",
+  faq_title: "Preguntas",
+  q1: "¿De verdad es gratis?", a1: "Sí. Lumen es de código abierto con licencia MIT: libre para usar, cambiar y compartir. No hay planes de pago ni cuenta con nosotros. Solo pagas al servicio de IA que elijas, si cobra.",
+  q2: "¿Adónde van mis datos?", a2: "Tus archivos se quedan en tu ordenador. Lo que la IA necesita leer se envía solo al servicio de IA que elegiste. Lumen no tiene servidor y no recoge nada.",
+  q3: "Windows dice que el archivo viene de Internet. ¿Es seguro?", a3: "Windows lo dice de cualquier programa descargado que no esté firmado con un certificado de pago. Todo el código de Lumen es público en GitHub, cualquiera puede comprobar lo que hace. Para evitar el aviso: clic derecho en el zip antes de descomprimir, Propiedades, marca Desbloquear.",
+  q4: "¿Funciona en Mac o Linux?", a4: "Todavía no. Por ahora Lumen está hecho para Windows 10 y 11.",
+  q5: "¿Cómo lo actualizo?", a5: "Descarga el zip nuevo y descomprímelo sobre la carpeta antigua o en una nueva. Tus ajustes, chats y memoria se guardan en tu carpeta de usuario, así que no se pierde nada.",
+  final_title: "Listo cuando tú lo estés.", final_sub: "Gratis, de código abierto y en tu escritorio en un minuto.",
+  license: "Licencia MIT · libre para usar, cambiar y compartir", all_versions: "Todas las versiones", report: "Informar de un problema"
+},
+de: {
+  nav_features: "Funktionen", nav_start: "Loslegen", nav_faq: "Fragen",
+  eyebrow: "Kostenlos · Open Source · Windows",
+  h1: "Du sprichst. Das Team arbeitet.",
+  lead: "Lumen ist ein KI-Team auf deinem Rechner. Sag in einfachen Worten, was du willst: Es plant, schreibt Code, ändert Dateien, macht Videos und PDFs, nutzt den Browser und prüft seine Arbeit, bevor es dir sagt, dass es fertig ist.",
+  download: "Für Windows herunterladen",
+  meta: "Windows 10 / 11 · 64 Bit · 361 MB · keine Installation",
+  source: "Quellcode auf GitHub",
+  alt_working: "Lumen bei der Arbeit: der Auftrag geht an Spark",
+  video_title: "Lumen in 72 Sekunden", video_sub: "Ein kurzer Rundgang, aufgenommen in der echten App (auf Englisch).",
+  team_title: "Ein Gespräch. Ein ganzes Team.", team_sub: "Lumen leitet und gibt jeden Teil an das Mitglied, das ihn am besten kann.",
+  m_lumen: "Leitet die Arbeit", m_spark: "Schreibt den Code", m_prism: "Prüft die Details", m_torch: "Lässt es echt laufen",
+  m_ray: "Sucht im Web", m_lantern: "Kümmert sich um Dateien", m_beacon: "Prüft das Ergebnis", m_iris: "Bedient den Computer",
+  feat_title: "Was es kann", feat_sub: "Alles läuft auf deinem eigenen Rechner. Lumen hat keinen eigenen Server.",
+  f1_t: "Viele Chats gleichzeitig", f1_d: "Starte so viele Gespräche, wie du willst. Jedes arbeitet für sich, keines wartet auf ein anderes.",
+  f2_t: "Es merkt sich dich", f2_d: "Vor jedem neuen Chat geht eine KI die früheren durch und behält das Wichtige. In den Einstellungen kannst du dieses Gedächtnis lesen, ändern oder löschen.",
+  f3_t: "Greift zu seinen Werkzeugen", f3_d: "CodeCut für Video, CodePDF, Code3D und mehr: Das Team nutzt sie von selbst, wenn die Arbeit sie braucht. Kein @ nötig.",
+  f4_t: "Browser und Computer", f4_d: "Es kann Seiten öffnen, klicken, tippen und andere Programme für dich bedienen und zeigt dir, was es sieht.",
+  f5_t: "Du behältst die Kontrolle", f5_d: "Wähle, wie viel es allein tun darf: Vollständig freigeben, Für mich prüfen oder Alles bei mir abfragen. Mit Für mich prüfen warten das Löschen von Dateien und andere riskante Schritte auf dein Zulassen.",
+  f6_t: "Jedes Modell, sieben Sprachen", f6_d: "Claude Code, Codex oder ein API-Schlüssel von OpenAI-kompatiblen Diensten (DeepSeek, Qwen, lokales Ollama …) oder Anthropic. Auf Deutsch, English, 中文, Français, Español, Italiano und Português.",
+  look_title: "Genauer hingeschaut",
+  t_approval: "Fragt vor Risiken", t_memory: "Langzeitgedächtnis", t_appearance: "Darstellung", t_lang: "In deiner Sprache", t_home: "Startseite",
+  start_title: "In drei Schritten loslegen",
+  s1_t: "Herunterladen und entpacken", s1_d: "Entpacke Lumen-windows.zip in einen eigenen Ordner, zum Beispiel <code>D:\\Lumen</code>. Nicht aus dem Zip heraus starten.",
+  s2_t: "Lumen.cmd doppelklicken", s2_d: "Lumen öffnet sich. Sein eigenes Python liegt im Ordner, sonst ist nichts zu installieren. Warnt Windows, dass die Datei aus dem Internet stammt, wähle Ausführen.",
+  s3_t: "KI wählen und loslegen", s3_d: "Melde dich bei Claude Code oder Codex an oder füge einen API-Schlüssel ein. Dann sag Lumen, was du erledigt haben willst.",
+  req: "Du brauchst Windows 10 oder 11 (64 Bit), etwa 1 GB freien Platz und eine KI: Claude Code oder Codex installiert und angemeldet, oder einen API-Schlüssel.",
+  faq_title: "Fragen",
+  q1: "Ist es wirklich kostenlos?", a1: "Ja. Lumen ist Open Source unter der MIT-Lizenz: frei zu nutzen, zu ändern und weiterzugeben. Keine Bezahlstufen, kein Konto bei uns. Du zahlst nur den KI-Dienst deiner Wahl, falls er etwas kostet.",
+  q2: "Wohin gehen meine Daten?", a2: "Deine Dateien bleiben auf deinem Rechner. Was die KI lesen muss, geht nur an den KI-Dienst, den du gewählt hast. Lumen selbst hat keinen Server und sammelt nichts.",
+  q3: "Windows sagt, die Datei stammt aus dem Internet. Ist das sicher?", a3: "Das sagt Windows bei jedem heruntergeladenen Programm, das nicht mit einem kostenpflichtigen Zertifikat signiert ist. Der gesamte Code von Lumen ist öffentlich auf GitHub, jeder kann prüfen, was er tut. Um die Warnung zu vermeiden: vor dem Entpacken Rechtsklick auf das Zip, Eigenschaften, Zulassen ankreuzen.",
+  q4: "Läuft es auf Mac oder Linux?", a4: "Noch nicht. Lumen ist vorerst für Windows 10 und 11 gemacht.",
+  q5: "Wie aktualisiere ich?", a5: "Lade das neue Zip herunter und entpacke es über den alten Ordner oder in einen neuen. Einstellungen, Chats und Gedächtnis liegen in deinem Benutzerordner, es geht nichts verloren.",
+  final_title: "Bereit, wenn du es bist.", final_sub: "Kostenlos, Open Source und in einer Minute auf deinem Desktop.",
+  license: "MIT-Lizenz · frei zu nutzen, zu ändern und weiterzugeben", all_versions: "Alle Versionen", report: "Problem melden"
+},
+it: {
+  nav_features: "Funzioni", nav_start: "Inizia", nav_faq: "Domande",
+  eyebrow: "Gratis · Open source · Windows",
+  h1: "Tu parli. Il team lavora.",
+  lead: "Lumen è un team di IA sul tuo computer. Di' cosa vuoi con parole semplici: pianifica, scrive codice, modifica file, crea video e PDF, usa il browser e controlla il proprio lavoro prima di dirti che ha finito.",
+  download: "Scarica per Windows",
+  meta: "Windows 10 / 11 · 64 bit · 361 MB · niente da installare",
+  source: "Codice sorgente su GitHub",
+  alt_working: "Lumen al lavoro: il compito passa a Spark",
+  video_title: "Lumen in 72 secondi", video_sub: "Un breve giro, registrato nell'app vera (in inglese).",
+  team_title: "Una conversazione. Un intero team.", team_sub: "Lumen guida e affida ogni parte al membro che la fa meglio.",
+  m_lumen: "Guida il lavoro", m_spark: "Scrive il codice", m_prism: "Controlla i dettagli", m_torch: "Lo prova davvero",
+  m_ray: "Cerca sul web", m_lantern: "Si occupa dei file", m_beacon: "Rivede il risultato", m_iris: "Usa il computer",
+  feat_title: "Cosa fa", feat_sub: "Tutto gira sul tuo computer. Lumen non ha un server suo.",
+  f1_t: "Più chat insieme", f1_d: "Apri tutte le conversazioni che vuoi. Ognuna lavora per conto suo e nessuna aspetta l'altra.",
+  f2_t: "Si ricorda di te", f2_d: "Prima di ogni nuova chat, un'IA ripassa le precedenti e tiene ciò che conta. Puoi leggere, modificare o cancellare questa memoria nelle Impostazioni.",
+  f3_t: "Prende i suoi strumenti", f3_d: "CodeCut per i video, CodePDF, Code3D e altri: il team li usa da sé quando il lavoro lo richiede. Niente @.",
+  f4_t: "Browser e computer", f4_d: "Può aprire pagine, cliccare, scrivere e usare altri programmi per te, e ti mostra ciò che vede.",
+  f5_t: "Decidi tu", f5_d: "Scegli quanto può fare da solo: Completamente libero, Verifica per me o Chiedi a me per tutto. Con Verifica per me, eliminare file e altri passi rischiosi aspettano il tuo Consenti.",
+  f6_t: "Qualsiasi modello, sette lingue", f6_d: "Usa Claude Code, Codex o una chiave API di servizi compatibili con OpenAI (DeepSeek, Qwen, Ollama locale …) o di Anthropic. In Italiano, English, 中文, Français, Español, Deutsch e Português.",
+  look_title: "Da vicino",
+  t_approval: "Chiede prima dei rischi", t_memory: "Memoria a lungo termine", t_appearance: "Aspetto", t_lang: "Nella tua lingua", t_home: "Home",
+  start_title: "Inizia in tre passi",
+  s1_t: "Scarica ed estrai", s1_d: "Estrai Lumen-windows.zip in una cartella a sé, per esempio <code>D:\\Lumen</code>. Non avviarlo dall'interno dello zip.",
+  s2_t: "Doppio clic su Lumen.cmd", s2_d: "Lumen si apre. Il suo Python è nella cartella, quindi non c'è altro da installare. Se Windows avvisa che il file viene da Internet, scegli Esegui.",
+  s3_t: "Scegli un'IA e parla", s3_d: "Accedi a Claude Code o Codex, oppure incolla una chiave API. Poi di' a Lumen cosa vuoi fare.",
+  req: "Servono Windows 10 o 11 (64 bit), circa 1 GB libero e un'IA: Claude Code o Codex installato e con accesso, oppure una chiave API.",
+  faq_title: "Domande",
+  q1: "È davvero gratis?", a1: "Sì. Lumen è open source con licenza MIT: libero da usare, modificare e condividere. Nessun piano a pagamento, nessun account da noi. Paghi solo il servizio di IA che scegli, se è a pagamento.",
+  q2: "Dove vanno i miei dati?", a2: "I tuoi file restano sul tuo computer. Ciò che l'IA deve leggere va solo al servizio di IA che hai scelto. Lumen non ha server e non raccoglie nulla.",
+  q3: "Windows dice che il file viene da Internet. È sicuro?", a3: "Windows lo dice di ogni programma scaricato non firmato con un certificato a pagamento. Tutto il codice di Lumen è pubblico su GitHub, chiunque può verificare cosa fa. Per evitare l'avviso: clic destro sullo zip prima di estrarlo, Proprietà, spunta Annulla blocco.",
+  q4: "Funziona su Mac o Linux?", a4: "Non ancora. Per ora Lumen è fatto per Windows 10 e 11.",
+  q5: "Come si aggiorna?", a5: "Scarica il nuovo zip ed estrailo sopra la vecchia cartella o in una nuova. Impostazioni, chat e memoria stanno nella tua cartella utente, quindi non si perde nulla.",
+  final_title: "Pronto quando lo sei tu.", final_sub: "Gratis, open source e sul tuo desktop in un minuto.",
+  license: "Licenza MIT · libero da usare, modificare e condividere", all_versions: "Tutte le versioni", report: "Segnala un problema"
+},
+pt: {
+  nav_features: "Funções", nav_start: "Começar", nav_faq: "Perguntas",
+  eyebrow: "Grátis · Código aberto · Windows",
+  h1: "Você fala. A equipe trabalha.",
+  lead: "Lumen é uma equipe de IA no seu computador. Diga o que quer com palavras simples: ela planeja, escreve código, altera arquivos, faz vídeos e PDFs, usa o navegador e confere o próprio trabalho antes de dizer que terminou.",
+  download: "Baixar para Windows",
+  meta: "Windows 10 / 11 · 64 bits · 361 MB · nada para instalar",
+  source: "Código-fonte no GitHub",
+  alt_working: "Lumen trabalhando: a tarefa vai para Spark",
+  video_title: "Lumen em 72 segundos", video_sub: "Um passeio rápido, gravado no aplicativo real (em inglês).",
+  team_title: "Uma conversa. Uma equipe inteira.", team_sub: "Lumen lidera e entrega cada parte ao membro que a faz melhor.",
+  m_lumen: "Lidera o trabalho", m_spark: "Escreve o código", m_prism: "Confere os detalhes", m_torch: "Roda de verdade",
+  m_ray: "Pesquisa na web", m_lantern: "Cuida dos arquivos", m_beacon: "Revisa o resultado", m_iris: "Usa o computador",
+  feat_title: "O que ela faz", feat_sub: "Tudo roda no seu próprio computador. Lumen não tem servidor próprio.",
+  f1_t: "Vários chats ao mesmo tempo", f1_d: "Abra quantas conversas quiser. Cada uma trabalha sozinha e nenhuma espera pela outra.",
+  f2_t: "Lembra de você", f2_d: "Antes de cada chat novo, uma IA revê os anteriores e guarda o que importa. Você pode ler, editar ou apagar essa memória nas Configurações.",
+  f3_t: "Usa suas ferramentas", f3_d: "CodeCut para vídeo, CodePDF, Code3D e outras: a equipe as usa sozinha quando o trabalho pede. Sem precisar de @.",
+  f4_t: "Navegador e computador", f4_d: "Ela pode abrir páginas, clicar, digitar e usar outros programas por você, e mostra o que está vendo.",
+  f5_t: "Você no comando", f5_d: "Escolha quanto ela pode fazer sozinha: Totalmente liberado, Revisar para mim ou Perguntar para mim em tudo. Com Revisar para mim, apagar arquivos e outros passos arriscados esperam o seu Permitir.",
+  f6_t: "Qualquer modelo, sete idiomas", f6_d: "Use Claude Code, Codex ou uma chave de API de serviços compatíveis com OpenAI (DeepSeek, Qwen, Ollama local …) ou da Anthropic. Em Português, English, 中文, Français, Español, Deutsch e Italiano.",
+  look_title: "Mais de perto",
+  t_approval: "Pergunta antes do risco", t_memory: "Memória de longo prazo", t_appearance: "Aparência", t_lang: "No seu idioma", t_home: "Início",
+  start_title: "Comece em três passos",
+  s1_t: "Baixe e descompacte", s1_d: "Descompacte Lumen-windows.zip numa pasta própria, por exemplo <code>D:\\Lumen</code>. Não execute de dentro do zip.",
+  s2_t: "Clique duas vezes em Lumen.cmd", s2_d: "Lumen abre. O próprio Python dele está na pasta, então não há mais nada para instalar. Se o Windows avisar que o arquivo veio da internet, escolha Executar.",
+  s3_t: "Escolha uma IA e converse", s3_d: "Entre no Claude Code ou no Codex, ou cole uma chave de API. Depois diga ao Lumen o que você quer.",
+  req: "Você precisa de Windows 10 ou 11 (64 bits), cerca de 1 GB livre e uma IA: Claude Code ou Codex instalado e conectado, ou uma chave de API.",
+  faq_title: "Perguntas",
+  q1: "É grátis mesmo?", a1: "Sim. Lumen é de código aberto sob a licença MIT: livre para usar, alterar e compartilhar. Não há planos pagos nem conta conosco. Você só paga o serviço de IA que escolher, se ele cobrar.",
+  q2: "Para onde vão meus dados?", a2: "Seus arquivos ficam no seu computador. O que a IA precisa ler vai só para o serviço de IA que você escolheu. Lumen não tem servidor e não coleta nada.",
+  q3: "O Windows diz que o arquivo veio da internet. É seguro?", a3: "O Windows diz isso de todo programa baixado que não é assinado com um certificado pago. Todo o código do Lumen é público no GitHub, qualquer um pode conferir o que ele faz. Para evitar o aviso: clique com o botão direito no zip antes de descompactar, Propriedades, marque Desbloquear.",
+  q4: "Funciona no Mac ou no Linux?", a4: "Ainda não. Por enquanto o Lumen é feito para Windows 10 e 11.",
+  q5: "Como atualizo?", a5: "Baixe o zip novo e descompacte por cima da pasta antiga ou numa nova. Suas configurações, chats e memória ficam na sua pasta de usuário, então nada se perde.",
+  final_title: "Pronta quando você estiver.", final_sub: "Grátis, de código aberto e na sua área de trabalho em um minuto.",
+  license: "Licença MIT · livre para usar, alterar e compartilhar", all_versions: "Todas as versões", report: "Relatar um problema"
+}
+};
+const HTML_KEYS = new Set(["s1_d"]);
+const LANGS = Object.keys(T);
+const HTML_LANG = {en: "en", zh: "zh-CN", fr: "fr", es: "es", de: "de", it: "it", pt: "pt"};
+
+function pick() {
+  try { const saved = localStorage.getItem("lumen-site-lang"); if (LANGS.includes(saved)) return saved; } catch (e) {}
+  for (const l of navigator.languages || [navigator.language || "en"]) {
+    const code = String(l).toLowerCase().slice(0, 2);
+    if (LANGS.includes(code)) return code;
+  }
+  return "en";
+}
+
+function apply(lang) {
+  const t = T[lang];
+  document.documentElement.lang = HTML_LANG[lang];
+  document.querySelectorAll("[data-i]").forEach(el => {
+    const key = el.dataset.i, text = t[key] ?? T.en[key];
+    if (HTML_KEYS.has(key)) el.innerHTML = text; else el.textContent = text;
+  });
+  document.querySelectorAll("[data-alt]").forEach(el => { el.alt = t[el.dataset.alt]; });
+  document.title = "Lumen — " + t.h1;
+  document.getElementById("lang").value = lang;
+}
+
+let lang = pick();
+apply(lang);
+document.getElementById("lang").addEventListener("change", e => {
+  lang = e.target.value;
+  try { localStorage.setItem("lumen-site-lang", lang); } catch (err) {}
+  apply(lang);
+});
+
+const tabs = [...document.querySelectorAll(".tab")], look = document.getElementById("look-img");
+function choose(tab) {
+  tabs.forEach(x => x.setAttribute("aria-selected", x === tab ? "true" : "false"));
+  look.src = "assets/" + tab.dataset.img + ".jpg";
+  look.alt = tab.textContent;
+}
+tabs.forEach(tab => tab.addEventListener("click", () => choose(tab)));
+choose(tabs[0]);
+
+const header = document.getElementById("top");
+addEventListener("scroll", () => header.classList.toggle("scrolled", scrollY > 8), {passive: true});
+</script>
+</body>
+</html>
