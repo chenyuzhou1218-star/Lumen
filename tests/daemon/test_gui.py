@@ -52,7 +52,9 @@ def test_window_runs_a_task_and_shows_progress_and_report(make_config, tk_root):
             tk_root.update()
             app.refresh_tasks()
             app.refresh_selected()
-            if "根因" in app.report.get("1.0", "end"):
+            # the report and the task list are refreshed apart: on a busy machine the report came first (2026-11-28)
+            rows = app.tasks.get_children()
+            if "根因" in app.report.get("1.0", "end") and rows and app.tasks.item(rows[0])["values"][2] == "完成":
                 break
             time.sleep(0.05)
         report = app.report.get("1.0", "end")

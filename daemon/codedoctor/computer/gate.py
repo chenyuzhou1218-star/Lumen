@@ -65,10 +65,14 @@ _DANGEROUS = re.compile(
 TERMINAL_STATUSES = {"refused", "denied", "executed", "failed"}
 # 批准方式 (the user's choice in the message box, per chat): "ask" 全部问我, "auto" 帮我审查, "full" 完全放开.
 MOUSE_KEYBOARD = (*POINTED, *KEYBOARD_LIKE, "move", "click")
+# The verb may stand right after a quote or a brace: powershell -Command "Remove-Item ...", cmd /c "del ...",
+# & { rm x }. A real run (2026-11-28, 帮我审查): `powershell.exe -NoProfile -Command "Remove-Item -LiteralPath ..."`
+# deleted a file without asking, because only spaces and ; & | ( counted as the start of a command.
 _DELETE_COMMAND = re.compile(
-    r"(?i)(^|[\s;&|(])(rm|rmdir|del|erase|rd|remove-item|ri|unlink|rimraf)(\s|$)|git\s+clean|make\s+clean|"
+    r"(?i)(^|[\s;&|(){}'\"`])(rm|rmdir|del|erase|rd|remove-item|ri|unlink|rimraf)(\s|$|['\"`;)}])|git\s+clean|make\s+clean|"
     r"shutil\.rmtree|os\.(remove|unlink|rmdir|removedirs)\b|\b(rm|rmdir|unlink)Sync\b|fs\.(rm|rmdir|unlink)\b|\.unlink\(|"
-    r"send2trash|Path\([^)]*\)\.(rmdir|unlink)")
+    r"send2trash|Path\([^)]*\)\.(rmdir|unlink)|\[(system\.)?io\.(file|directory)\]::delete\b|\bfind\b.*\s-delete\b|"
+    r"\bfs\.rm(dir)?Sync\b|\bdeletefile[aw]?\b")
 
 
 def is_delete_command(command: str) -> bool:
