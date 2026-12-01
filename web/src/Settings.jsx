@@ -360,7 +360,7 @@ function AgentRow({ a, s, act }) {
         {a.avatar ? <img src={a.avatar} alt="" /> : <span className="letter" style={{ background: a.colour || 'var(--ink3)' }}>{a.name[0].toUpperCase()}</span>}
         <span className="two"><b>{a.name}{a.cn && chinese() && <i style={{ color: a.colour }}> {t(a.cn)}</i>}</b><small title={a.meaning}>{a.job}</small></span>
       </div>
-      <Select className="ep" value={a.endpoint} options={s.endpoints.map((e) => ({ value: e.id, label: e.name }))} onChange={(v) => act('agent', { id: a.id, field: 'endpoint', value: v })} />
+      <Select className="ep" value={a.endpoint} options={s.endpoints.filter((e) => !a.team || e.kind === 'engine' || e.id === a.endpoint).map((e) => ({ value: e.id, label: e.name }))} onChange={(v) => act('agent', { id: a.id, field: 'endpoint', value: v })} />
       <Combo className={`model${a.model ? '' : ' empty'}`} value={a.model} options={ep ? ep.models : []} placeholder={t('选择模型')}
         onCommit={(v) => act('agent', { id: a.id, field: 'model', value: v })} />
       <Select className="think" value={a.think} options={s.levels} onChange={(v) => act('agent', { id: a.id, field: 'think', value: v })} />
@@ -461,7 +461,7 @@ function Agents({ s, act }) {
           </div>
           <div className="section-bar"><b>{t('综合模式的分工')}</b><span className="grow" />
             <button className="btn" onClick={() => act('mix_auto', {})}>{t('让 Lumen 分配')}</button></div>
-          <p className="muted">{t('在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省 token。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改。Lumen 干活时也可以把单个活儿交给你接的另一个模型。')}</p>
+          <p className="muted">{t('综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。')}</p>
           {table(team)}
         </>
       )}

@@ -397,7 +397,10 @@ async def ask_team(ctx: ToolContext, args: dict) -> ToolResult:
             eid, _, model = str(j["model"]).partition("/")
             if not root_body.get("mix"):
                 return _err("model is for mixed mode (综合模式) only; the user chose one model for this whole task")
-            if eid not in s.config.endpoints or not model or f"- {eid}/{model} (" not in str(root_body.get("instructions", "")):
+            from codedoctor.agents import mix
+
+            known = eid in s.config.endpoints or eid in mix.ENGINES  # Claude Code and Codex need no service entry here
+            if not known or not model or f"- {eid}/{model} (" not in str(root_body.get("instructions", "")):
                 return _err(f"{j['model']!r} is not one of the user's models listed for this task; use one of those, as endpoint/model")
     started, out = [], []
     for j in jobs:

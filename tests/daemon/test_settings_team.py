@@ -78,8 +78,16 @@ def test_a_member_is_made_and_joins_the_running_team(qapp, window):
         win.grab().save(os.path.join(os.environ["SHOTS"], "7-settings-team.png"))
 
 
-def test_mixed_mode_models_are_assigned_and_used_without_a_restart(qapp, window):
+def test_mixed_mode_models_are_assigned_and_used_without_a_restart(qapp, window, monkeypatch):
+    from codedoctor import engines
+    from codedoctor.agents import mix
+
     win = window
+    listed = {"claude_code": [{"id": "claude-opus-5-5", "name": "Opus", "efforts": [], "yours": True},
+                              {"id": "claude-haiku-5-5", "name": "Haiku", "efforts": [], "yours": False}]}
+    monkeypatch.setattr(engines, "models", lambda name: listed.get(name, []))
+    monkeypatch.setattr(mix, "options", lambda: [("Claude Code · Opus", "claude-code", "claude-opus-5-5"),
+                                                 ("Claude Code · Haiku", "claude-code", "claude-haiku-5-5")])
     s = act(win, "agent", id="ray", field="endpoint", value="ollama")
     s = act(win, "agent", id="ray", field="model", value="qwen3:8b")
     assert json.loads(win.web.bridge.settings_save())["ok"]
@@ -88,7 +96,14 @@ def test_mixed_mode_models_are_assigned_and_used_without_a_restart(qapp, window)
     assert win.d.agents["ray"].cfg.primary.endpoint == "ollama"
     s = act(win, "mix_auto")
     rows = {a["id"]: (a["endpoint"], a["model"]) for a in s["agents"]}
-    assert rows["lumen"] == rows["spark"] == ("fake", "team-demo")  # the strongest there is for the thinking work
+    # Claude Code only, no API (2026-12-01): the strong model for the thinking work, the cheap one for the legwork
+    assert rows["lumen"] == rows["spark"] == ("claude-code", "claude-opus-5-5")
+    assert rows["ray"] == ("claude-code", "claude-haiku-5-5")
+    assert any(e["id"] == "claude-code" and e["kind"] == "engine" for e in s["endpoints"])  # it went in as a service
+    assert json.loads(win.web.bridge.settings_save())["ok"]
+    assert win.d.s.config.agents["ray"].primary.endpoint == "claude-code"
+    monkeypatch.setattr(mix, "options", lambda: [])
+    assert "Claude Code" in act(win, "mix_auto")["error"]  # neither installed: nothing to assign, said so
 
 
 def test_a_removed_member_leaves_the_running_team(qapp, window):

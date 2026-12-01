@@ -1543,13 +1543,11 @@
     "你只跟 Lumen 说话；专门的活它会交给最合适的成员，几个人可以同时干。整个团队用你在输入框旁边选的模型和思考强度，在那里一换，全队一起换。": "Solo hablas con Lumen; el trabajo especializado va al miembro más adecuado, y varios pueden trabajar a la vez. Todo el equipo usa el modelo y la intensidad de razonamiento que eliges junto al cuadro de mensaje: cámbialos ahí y cambia todo el equipo.",
     "综合模式": "Modo mixto",
     "按分工用不同的模型": "Modelos distintos según la tarea",
-    "每个成员用设置里分给它的模型，Lumen 也可以按活儿换，省 token": "Cada miembro usa el modelo que tiene asignado en Ajustes, y Lumen puede cambiarlo por tarea: ahorra tokens",
     "这张图片不在项目里了。": "Esta imagen ya no está en el proyecto.",
     "这张图片太大，窗口里编辑不了。": "Esta imagen es demasiado grande para editarla en la ventana.",
     "没能保存。": "No se pudo guardar.",
     "编辑过的": "Editada",
     "没能保存：{0}": "No se pudo guardar: {0}",
-    "还没有可以分配的模型：先在“模型服务”里接一个 API 服务。": "Aún no hay modelos que asignar: primero conecta un servicio de API en «Servicios de modelos».",
     "给这个成员起个名字。": "Ponle un nombre a este miembro.",
     "已经有叫这个名字的成员了。": "Ya hay un miembro con este nombre.",
     "打不开这张图片。": "No se pudo abrir esta imagen.",
@@ -1628,7 +1626,6 @@
     "起个名字、选个 emoji，专门负责生成图片和视频": "Ponle un nombre y un emoji; crea imágenes y vídeos",
     "综合模式的分工": "Tareas en modo mixto",
     "让 Lumen 分配": "Que Lumen asigne",
-    "在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省 token。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改。Lumen 干活时也可以把单个活儿交给你接的另一个模型。": "Cuando eliges «Modo mixto» en el menú de modelos junto al cuadro de mensaje, cada miembro usa el modelo que tiene aquí: el trabajo de pensar (dirigir, escribir código, revisar) con uno potente, el trabajo de a pie (buscar, ordenar archivos, supervisar) con uno barato, para ahorrar tokens. «Que Lumen asigne» lo rellena según los nombres de los modelos; cambia lo que quieras. Mientras trabaja, Lumen también puede pasar una tarea suelta a otro modelo que hayas conectado.",
     "移动画面": "Mover vista",
     "拖动画面；任何工具下按住空格也可以拖": "Arrastra la vista; con cualquier herramienta, mantén Espacio",
     "画笔": "Pincel",
@@ -1673,7 +1670,10 @@
     "色温": "Temperatura",
     "黑体": "Sans",
     "宋体": "Serif",
-    "等宽": "Monoespaciada"
+    "等宽": "Monoespaciada",
+    "只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型": "Solo tus suscripciones de Claude Code y Codex, sin llamadas a API; cada miembro usa el modelo que se le asignó",
+    "综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "El modo mixto solo usa tu propio Claude Code o Codex (con tu suscripción, sin llamadas a API): primero instala uno de ellos en este equipo e inicia sesión.",
+    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "El modo mixto solo usa tu propio Claude Code y Codex, con tus suscripciones, y no llama a ninguna API. Cuando eliges «Modo mixto» en el menú de modelos junto al cuadro de mensaje, cada miembro usa el modelo que se le asigna aquí: los potentes para el trabajo de pensar (dirigir, escribir código, revisar) y los baratos para el trabajo de campo (buscar información, ordenar archivos, supervisar), para ahorrar cuota. «Que Lumen asigne» los reparte una vez por el nombre del modelo; cambia lo que quieras. Un miembro con un modelo de API aquí pasa a Claude Code o Codex en modo mixto."
   },
   "templates": {
     "浏览器打开 {0}": "Navegador: abrir {0}",

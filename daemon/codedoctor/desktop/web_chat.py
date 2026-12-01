@@ -413,10 +413,10 @@ class Bridge(QObject):
 
         keys, name = c._levels()
         models = []
-        if c.choices:  # 综合模式: each member on the model it was given in 设置 (agents/mix.py)
-            from codedoctor.agents import mix
+        from codedoctor.agents import mix
 
-            models.append({"group": "综合模式", "label": _t("按分工用不同的模型"), "note": _t("每个成员用设置里分给它的模型，Lumen 也可以按活儿换，省 token"),
+        if mix.options():  # 综合模式: each member on its own Claude Code or Codex model, no API (agents/mix.py)
+            models.append({"group": "综合模式", "label": _t("按分工用不同的模型"), "note": _t("只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型"),
                            "pick": dict(mix.PICK)})
         for e in engines.NAMES:
             if not engines.get(e).executable():
@@ -498,8 +498,8 @@ class Bridge(QObject):
             from codedoctor.agents import mix
 
             conf = self.win.cfg
-            plan = {aid: (a.primary.endpoint, a.primary.model) for aid, a in conf.agents.items() if a.team}
-            text += HIDDEN + mix.brief(conf.endpoints, self.win._model_choices(), plan)
+            choices = mix.options()  # Claude Code and Codex only: no API in this mode
+            text += HIDDEN + mix.brief(conf.endpoints, choices, mix.plan_of(conf, choices))
         c.edit.setPlainText(text)
         self.win.last_submit_ok = False
         c._send()  # the same path as the old box: @ tools named, files fenced as data, then MainWindow.submit

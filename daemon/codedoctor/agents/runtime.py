@@ -423,12 +423,35 @@ class AgentRuntime:
         endpoint, model = (chosen["endpoint"], chosen["model"]) if chosen.get("endpoint") else \
             (self.cfg.primary.endpoint, self.cfg.primary.model)
         ep = self.s.config.endpoints.get(endpoint)
-        if ep is None or ep.kind != "engine":
+        if ep is not None and ep.kind == "engine":
+            name = ep.base_url.split(":", 1)[1]
+        elif self._mixed(body):  # 综合模式 calls no API (the user, 2026-12-01): the engine model the plan gives (agents/mix.py)
+            from codedoctor.agents import mix
+
+            got = mix.engine_for(self.s.config.endpoints, self.id, endpoint, model)
+            if got is None:
+                return body
+            name, model = got
+        else:
             return body
         out = {k: v for k, v in body.items() if k != "model"}
-        out["engine"] = ep.base_url.split(":", 1)[1]
+        out["engine"] = name
         out.setdefault("engine_model", model)
         return out
+
+    def _mixed(self, body: dict) -> bool:
+        """This task belongs to a message sent in 综合模式."""
+        if body.get("mix"):
+            return True
+        if not body.get("task_id"):
+            return False
+        from codedoctor.agents import orchestration as orch
+
+        try:
+            root = orch.task_row(self.s, orch.root_of(self.s, body["task_id"]))
+        except Exception:
+            return False
+        return bool(orch.body_of(root or {}).get("mix"))
 
     async def _chat(self, msg: dict, body: dict) -> None:
         """Small talk (agents/smalltalk.py): the model answers - no snapshot, no investigation, no review, no memory."""

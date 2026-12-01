@@ -444,8 +444,10 @@ class MainWindow(QMainWindow):
                 return False
         if pick.get("own"):
             return False  # "each agent's own" is never remembered: it is the project's model, not one the user chose
-        if pick.get("mix"):  # 综合模式: the user's choice, as long as there are API models to spread the work over
-            return bool(self._model_choices())
+        if pick.get("mix"):  # 综合模式: the user's choice, as long as Claude Code or Codex is there to spread the work over
+            from codedoctor.agents import mix
+
+            return bool(mix.options())
         return bool(pick.get("endpoint")) and pick["endpoint"] in self.cfg.endpoints and bool(pick.get("model"))
 
     def remembered_pick(self) -> tuple[dict | None, str | None]:

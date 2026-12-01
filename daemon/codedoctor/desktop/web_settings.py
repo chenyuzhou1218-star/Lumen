@@ -553,13 +553,19 @@ def act(win, action: str, data: dict) -> dict:
         elif action == "mix_auto":  # 综合模式: Lumen spreads the user's models over the team (agents/mix.py); the user changes any
             from codedoctor.agents import mix
 
-            choices = win._model_choices()
+            from codedoctor import engines
+
+            choices = mix.options()  # Claude Code and Codex only: this mode calls no API (the user, 2026-12-01)
             if not choices:
-                raise Refused(t("还没有可以分配的模型：先在“模型服务”里接一个 API 服务。"))
-            team_ids = [a["id"] for a in raw["agents"] if a.get("team")]
-            plan = mix.auto_plan(win.cfg.endpoints, choices, [("ray" if a.get("member") else a["id"]) for a in raw["agents"] if a.get("team")])
-            for a, key in zip([a for a in raw["agents"] if a.get("team")], team_ids):
-                pick = plan.get("ray" if a.get("member") else key)
+                raise Refused(t("综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。"))
+            have = {e["id"] for e in raw["endpoints"]}
+            for eid in dict.fromkeys(c[1] for c in choices):  # the engines go in as services, so the table can show them
+                if eid not in have:
+                    raw["endpoints"].append(engines.endpoint(mix.ENGINES[eid]))
+            team = [a for a in raw["agents"] if a.get("team")]
+            plan = mix.auto_plan({}, choices, [mix.role(a["id"]) for a in team])
+            for a in team:
+                pick = plan.get(mix.role(a["id"]))
                 if pick:
                     a["endpoint"], a["model"] = pick
                     a.pop("fallbacks", None)  # fallbacks of the old model would not fit the new one

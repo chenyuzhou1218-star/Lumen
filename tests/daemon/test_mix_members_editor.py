@@ -36,6 +36,46 @@ def test_lumen_gives_the_thinking_work_to_the_strong_model_and_the_legwork_to_th
     assert "- oa/gpt-5-mini (" in text and "- ol/qwen3:0.6b (" in text and "local, free" in text and "lumen: ds/deepseek-reasoner" in text
 
 
+ENGINE_MODELS = [("Claude Code · Opus", "claude-code", "claude-opus-5-5"), ("Claude Code · Haiku", "claude-code", "claude-haiku-5-5"),
+                 ("Codex · GPT-6.1-Sol", "codex", "gpt-6.1-sol")]
+
+
+def test_mixed_mode_runs_only_on_claude_code_and_codex_never_an_api(monkeypatch):
+    """"那个综合模式就最好不要再调用 API 了" (2026-12-01): the plan, the brief and every task of a mixed-mode message are on
+    the user's own Claude Code or Codex, even for a member set to an API model."""
+    from codedoctor.agents.runtime import AgentRuntime
+    from codedoctor.config import ModelChoice
+
+    monkeypatch.setattr(mix, "options", lambda: list(ENGINE_MODELS))
+    plan = mix.auto_plan({}, ENGINE_MODELS, ["lumen", "spark", "ray", "beacon"])
+    assert plan["lumen"] == plan["spark"] == ("claude-code", "claude-opus-5-5")
+    assert plan["ray"] == plan["beacon"] == ("claude-code", "claude-haiku-5-5")
+    eps = {"ds": _ep("ds")}
+    # a member on an API model works on the engine model its share of the work gets; one given an engine model keeps it
+    assert mix.engine_for(eps, "ray", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5")
+    assert mix.engine_for(eps, "spark-h2", "ds", "deepseek-chat") == ("claude_code", "claude-opus-5-5")
+    assert mix.engine_for(eps, "made1", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5")
+    assert mix.engine_for(eps, "ray", "codex", "gpt-6.1-sol") == ("codex", "gpt-6.1-sol")
+    assert mix.engine_for(eps, "ray", "ds", "x", choices=[]) is None  # neither installed: nothing to move it to
+    conf = SimpleNamespace(endpoints=eps, agents={
+        "lumen": SimpleNamespace(team=True, primary=ModelChoice("ds", "deepseek-reasoner")),
+        "ray": SimpleNamespace(team=True, primary=ModelChoice("codex", "gpt-6.1-sol")),
+        "doctor": SimpleNamespace(team=False, primary=ModelChoice("ds", "deepseek-chat"))})
+    assert mix.plan_of(conf) == {"lumen": ("claude-code", "claude-opus-5-5"), "ray": ("codex", "gpt-6.1-sol")}
+    text = mix.brief(eps, ENGINE_MODELS, mix.plan_of(conf))
+    assert "no API service is used" in text and "- claude-code/claude-haiku-5-5 (" in text and "ds/" not in text
+
+    # the runtime: a task of a mixed-mode message goes to the engine, the same task outside it to the API model
+    rt = SimpleNamespace(id="ray", s=SimpleNamespace(config=SimpleNamespace(endpoints=eps)),
+                         cfg=SimpleNamespace(primary=ModelChoice("ds", "deepseek-chat")))
+    rt._mixed = lambda body: bool(body.get("mix"))
+    got = AgentRuntime._engine_body(rt, {"task_id": "t", "mix": True})
+    assert got["engine"] == "claude_code" and got["engine_model"] == "claude-haiku-5-5" and "model" not in got
+    picked = AgentRuntime._engine_body(rt, {"task_id": "t", "mix": True, "model": {"endpoint": "codex", "model": "gpt-6.1-sol"}})
+    assert (picked["engine"], picked["engine_model"]) == ("codex", "gpt-6.1-sol")  # Lumen gave this one job to Codex
+    assert "engine" not in AgentRuntime._engine_body(rt, {"task_id": "t"})
+
+
 def test_a_member_the_user_made_is_known_by_its_name_and_emoji():
     from codedoctor.config import AgentConfig, ModelChoice
 
@@ -88,6 +128,9 @@ def test_a_job_names_only_a_model_lumen_was_told_of_and_only_in_mixed_mode(monke
     ctx = SimpleNamespace(services=s, task_id="t", agent_id="lumen", data_class="internal")
     import asyncio
 
+    bodies["root"]["instructions"] += "\n- codex/gpt-6.1-sol (Codex · GPT-6.1-Sol)"
+    eng = asyncio.run(team.ask_team(ctx, {"jobs": [{"member": "ray", "task": "look", "model": "codex/gpt-6.1-sol"}]}))
+    assert eng.ok and made.pop()["extra"] == {"model": {"endpoint": "codex", "model": "gpt-6.1-sol"}}  # no service entry needed
     bad = asyncio.run(team.ask_team(ctx, {"jobs": [{"member": "ray", "task": "look", "model": "fake/strong"}]}))
     assert not bad.ok and "not one of the user's models" in bad.content and not made
     good = asyncio.run(team.ask_team(ctx, {"jobs": [{"member": "ray", "task": "look", "model": "fake/cheap"}]}))
@@ -152,8 +195,10 @@ def qapp():
     return make_app()
 
 
-def test_mixed_mode_is_in_the_model_menu_and_goes_with_the_message(qapp, window):
+def test_mixed_mode_is_in_the_model_menu_and_goes_with_the_message(qapp, window, monkeypatch):
     win = window
+    monkeypatch.setattr(mix, "options", lambda: list(ENGINE_MODELS))  # as if Claude Code and Codex were installed
+    monkeypatch.setattr(mix, "engine_for", lambda *a, **k: None)  # the test's scripted model answers, not a real Claude Code
     box = json.loads(win.web.bridge.set_model("home", json.dumps(mix.PICK)))
     assert box["model"] == "综合模式" and any(m["pick"] == mix.PICK for m in box["models"])
     assert win.valid_pick(mix.PICK)
@@ -163,7 +208,8 @@ def test_mixed_mode_is_in_the_model_menu_and_goes_with_the_message(qapp, window)
 
     body = orch.body_of(orch.task_row(win.d.s, tid))
     assert body.get("mix") is True and "model" not in body
-    assert f"- fake/{win._test_model} (" in body["instructions"]  # Lumen is told which models there are
+    assert "- claude-code/claude-haiku-5-5 (" in body["instructions"]  # Lumen is told which models there are
+    assert f"- fake/{win._test_model} (" not in body["instructions"]  # and no API model among them
     assert win.pick_of_turn(orch.task_row(win.d.s, tid))[0] == mix.PICK
 
 
