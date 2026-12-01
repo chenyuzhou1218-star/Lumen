@@ -318,6 +318,7 @@ class RayPanel(QFrame):
 
     def follow(self, task_id: str) -> None:
         self.task, self.shown = task_id, False
+        self.doing = ""
         self.state.setText(locale.t("Ray 正在查……"))
         self.answer_text = ""
         self.answer.hide()
@@ -326,7 +327,8 @@ class RayPanel(QFrame):
         self.changed.emit()
 
     def as_json(self) -> dict:
-        return {"task": self.task, "state": self.state.text(), "answer": getattr(self, "answer_text", ""), "done": bool(getattr(self, "shown", False))}
+        return {"task": self.task, "state": self.state.text(), "answer": getattr(self, "answer_text", ""), "done": bool(getattr(self, "shown", False)),
+                "doing": getattr(self, "doing", "")}
 
     def refresh(self, daemon) -> None:
         if not self.task or getattr(self, "shown", False):
@@ -874,7 +876,7 @@ class BrowserPage(QWidget):
         """Call done once the page has loaded (timed out: it reads what is there)."""
         state = {"over": False}
 
-        def finish(_ok=True):
+        def finish(_ok=True, timed_out=False):
             if state["over"]:
                 return
             state["over"] = True
@@ -882,26 +884,44 @@ class BrowserPage(QWidget):
                 view.loadFinished.disconnect(finish)
             except (RuntimeError, TypeError):
                 pass
-            self._read(view, done)
+            slow = timed_out and started and bool(getattr(view, "_loading", False))
+            if slow:
+                # a page still loading after the wait is stopped: the spinner ended and what had appeared stays (the user
+                # watched one spin for ten minutes, 2026-12-01; sites that wait on blocked fonts or scripts never finish)
+                view.stop()
+                view._loading = False
+                self._doing(locale.t("这个网页太慢：等了 {0} 秒还没加载完，已停止加载，读取已经显示出来的部分").replace(
+                    "{0}", str(LOAD_TIMEOUT_MS // 1000)))
+            self._read(view, (lambda info: done({**info, "slow": True}) if isinstance(info, dict) else done(info)) if slow else done)
 
         view.loadFinished.connect(finish)
-        QTimer.singleShot(LOAD_TIMEOUT_MS if started else SETTLE_MS, finish)
+        QTimer.singleShot(LOAD_TIMEOUT_MS if started else SETTLE_MS, lambda: finish(timed_out=True))
+
+    def _doing(self, text: str) -> None:
+        """What Ray is doing right now, in words, on its panel under the page: the user saw only a spinner (2026-12-01)."""
+        self.panel.doing = text
+        self.changed.emit()
 
     def agent_open(self, url: str, done) -> None:
         view = self._agent()
-        self._after_load(view, done, started=True)
+        self._doing(locale.t("正在打开 {0}").replace("{0}", QUrl(url).host() or url))
+        self._after_load(view, lambda info: (self._doing(locale.t("已打开 {0}").replace("{0}", QUrl(url).host() or url))
+                                             if not (isinstance(info, dict) and info.get("slow")) else None, done(info)),
+                         started=True)
         view.setUrl(QUrl(url))
 
     def agent_read(self, done) -> None:
         if self.agent_view is None:
             done({"error": "no page is open; use browser_open first"})
             return
+        self._doing(locale.t("正在读这个网页"))
         self._read(self.agent_view, done)
 
     def agent_back(self, done) -> None:
         if self.agent_view is None:
             done({"error": "no page is open; use browser_open first"})
             return
+        self._doing(locale.t("正在返回上一页"))
         self._after_load(self.agent_view, done, started=False)
         self.agent_view.back()
 
@@ -919,6 +939,7 @@ class BrowserPage(QWidget):
 
     def agent_click(self, ref: int, done) -> None:
         view = self.agent_view
+        self._doing(locale.t("正在点网页上的第 {0} 项").replace("{0}", str(ref)))
 
         def clicked(ok):
             if ok:
@@ -937,6 +958,7 @@ class BrowserPage(QWidget):
 
     def agent_type(self, ref: int, text: str, submit: bool, done) -> None:
         view = self.agent_view
+        self._doing(locale.t("正在网页上输入文字"))
 
         def typed(ok):
             if ok:

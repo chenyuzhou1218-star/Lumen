@@ -360,6 +360,10 @@ class Composer(QFrame):
         if (self.model_choice or {}).get("own"):  # the lead's own model, shown so that nobody has to guess
             if self.level:
                 out["reasoning"] = self.level
+        elif (self.model_choice or {}).get("mix"):  # 综合模式 (agents/mix.py): each member on its own model
+            out["mix"] = True
+            if self.level:
+                out["reasoning"] = self.level
         elif self.model_choice and self.model_choice.get("engine"):
             out["engine"] = self.model_choice["engine"]  # Claude Code / Codex on the user's subscription,
             if self.model_choice.get("id"):              # with its own model and level

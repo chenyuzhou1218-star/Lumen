@@ -115,6 +115,9 @@ class Daemon:
         self.s = Services.open(config, transport, desktop)
         self.s.daemon = self  # one-off helpers (agents/team.py, subagents.py) are added and retired while it runs
         names = set(config.agents)
+        from codedoctor.agents import team as _team
+
+        _team.adopt(config.agents)  # members the user made (agents/team.py)
         self.agents = {aid: AgentRuntime(cfg, self.s, names) for aid, cfg in config.agents.items()}
         self.poll_s = poll_s
         self._loops: list[asyncio.Task] = []
@@ -213,7 +216,7 @@ class Daemon:
                     budget: dict | None = None, data_class: str | None = None, reasoning: str | None = None,
                     model: dict | None = None, approval: str | None = None, tools: list[str] | None = None,
                     engine: str | None = None, engine_model: str | None = None,
-                    engine_effort: str | None = None, chat_of: str | None = None) -> dict:
+                    engine_effort: str | None = None, chat_of: str | None = None, mix: bool = False) -> dict:
         """reasoning / model: the user's choice for this whole investigation (every agent of it). approval: "auto"
         (帮我批准) or "full" (完全访问权限) - only from the window (computer/gate.py; never over HTTP). tools: toolsets
         the user called in with @ (["codecut"]: video, codedoctor/video.py; ["code3d"]: 3D, model3d.py); their tools exist only in this
@@ -242,6 +245,8 @@ class Daemon:
             body["budget"] = budget
         if reasoning:
             body["reasoning"] = reasoning
+        if mix:  # 综合模式 (agents/mix.py): each member on the model it was given, not one model for all
+            body["mix"] = True
         if approval in ("ask", "auto", "full"):
             body["approval"] = approval
         if tools:

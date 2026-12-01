@@ -116,6 +116,20 @@ class ModelPool:
     def limit(self, endpoint_id: str) -> asyncio.Semaphore:
         return self._limits[endpoint_id]
 
+    def update(self, endpoints: dict[str, Endpoint]) -> None:
+        """The services as saved in 设置, without a restart: a new one gets a client, a changed one a new client (the old one
+        is closed in aclose(), a request may still be using it). A user added DeepSeek and found it nowhere until a restart
+        (2026-12-01)."""
+        for eid, ep in endpoints.items():
+            if eid not in self.clients or self.endpoints.get(eid) != ep:
+                if eid in self.clients:
+                    self._stale.append(self.clients[eid])
+                self.clients[eid] = build_client(ep, self._transport)
+                self._keys[eid] = self._key(ep)
+            if eid not in self._limits:
+                self._limits[eid] = asyncio.Semaphore(ep.max_concurrency)
+        self.endpoints = endpoints
+
     async def aclose(self) -> None:
         for c in [*self.clients.values(), *self._stale]:
             await c.aclose()

@@ -85,6 +85,7 @@ class AgentConfig:
     supervises: str | None = None
     supervises_workers: tuple[str, ...] = ()  # small squad: one guardian re-checks two workers (ChatGPT's field name)
     team: bool = False  # a member of the Lumen team (agents/team.py); not part of the cluster modes
+    member: tuple[tuple[str, str], ...] = ()  # a member the user made: (name, emoji, colour, job) as pairs (agents/team.py)
 
     @property
     def watched(self) -> tuple[str, ...]:
@@ -323,6 +324,7 @@ def parse(raw: dict, base_dir: Path | None = None, source: Path | None = None) -
             supervises=a.get("supervises"),
             supervises_workers=tuple(a.get("supervises_workers", ())),
             team=bool(a.get("team", False)),
+            member=tuple(sorted((str(k), str(v)) for k, v in (a.get("member") or {}).items())),
         )
 
     for a in agents.values():

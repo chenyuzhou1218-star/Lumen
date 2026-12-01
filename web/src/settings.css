@@ -257,3 +257,34 @@ textarea.gen-api { font-size: 0.75rem; line-height: 1.45; min-height: 220px; whi
 .input:focus, .combo input:focus, .composer:focus-within, .select.open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .settings-nav .nav { flex: none; }
+
+/* the Lumen team in 设置 → AI 模型: who they are, not a table of models (the model is chosen next to the message box) */
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+.crew-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); }
+.crew-card img, .crew-card .letter { width: 40px; height: 40px; flex: none; border-radius: 12px; }
+.crew-card .letter { display: grid; place-items: center; color: #fff; font-weight: 700; }
+.crew-card b { display: block; font-size: 14.5px; }
+.crew-card b i { font-style: normal; font-weight: 600; }
+.crew-card .job { display: block; color: var(--ink2); font-size: 13px; margin-top: 1px; }
+.crew-card small { display: block; color: var(--ink3); font-size: 12px; line-height: 1.45; margin-top: 6px; }
+.crew-card.made { border-style: solid; }
+.crew-acts { display: flex; gap: 6px; margin-top: 10px; }
+.crew-new { text-align: left; border-style: dashed; color: var(--ink2); cursor: pointer; transition: border-color .15s, background .15s; font: inherit; }
+.crew-new:hover { border-color: var(--edge2); background: var(--tint); }
+.crew-new .letter { background: var(--tint2); color: var(--ink2); }
+.member-form .muted { margin: 0 0 14px; }
+.member-preview { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--tint); }
+.member-preview b { display: block; font-size: 14.5px; }
+.member-preview small { display: block; color: var(--ink2); font-size: 12.5px; margin-top: 1px; }
+.member-face { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 24px; line-height: 1;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; transition: background .2s, box-shadow .2s; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
+.emoji-grid button { height: 34px; border-radius: 9px; font-size: 19px; line-height: 1; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  transition: background .12s, transform .12s; }
+.emoji-grid button:hover { background: var(--hover); transform: scale(1.08); }
+.emoji-grid button.on { background: var(--tint2); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.emoji-grid .emoji-own { grid-column: span 3; height: 34px; text-align: center; font-size: 17px; }
+.tint-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.tint-row button { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(13,13,15,.12); transition: transform .12s; }
+.tint-row button:hover { transform: scale(1.1); }
+.tint-row button.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); }

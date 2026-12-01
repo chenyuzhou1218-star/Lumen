@@ -12,7 +12,7 @@ import { CodePerms, ComputerPerms } from './Pages.jsx';
 const SECTIONS = () => [
   ['services', t('服务与密钥'), 'key', t('可以接入任意多个服务：只要兼容 OpenAI 接口或 Anthropic 接口就行。密钥只保存在 Windows 凭据管理器，不写进配置文件。')],
   ['generation', t('生成服务'), 'film', t('做视频、图片和声音的服务。它们不是聊天模型：AI 需要时把它们当工具用，做好的文件放在项目的 generated 文件夹。每次生成前都会问你，选了“完全放开”时不问。')],
-  ['agent_models', t('AI 模型'), 'grid', t('每个 AI 用哪个服务的哪个模型、想得多深，出错时换用哪些备用模型。模型完全由你决定。')],
+  ['agent_models', t('AI 模型'), 'grid', t('Lumen 团队的成员、分工和综合模式下各自用的模型；也可以新建专门做图片和视频的成员。模型完全由你决定。')],
   ['memory', t('长期记忆'), 'think', t('每个成员都有自己的记忆。这里的设置作用于这个项目的所有 AI。')],
   ['appearance', t('外观'), 'edit', t('只属于你自己的偏好，改了立刻生效，不用保存。')],
   ['usage', t('用量'), 'info', t('这个项目里所有 AI 的回答加起来。新用量是真正新产生的；缓存重读约为新用量价格的十分之一。')],
@@ -373,9 +373,57 @@ function AgentRow({ a, s, act }) {
   );
 }
 
+const EMOJIS = ['🎨', '🖌️', '🎬', '📷', '🎞️', '🖼️', '✨', '🌈', '🦄', '🐙', '🦊', '🐼', '🐱', '🐧', '🦉', '🐝',
+  '🌸', '🌙', '⭐', '🔥', '💡', '🎵', '🎧', '🎤', '🧩', '🪄', '🍀', '🍊', '🚀', '🤖', '👾', '💎'];
+const TINTS = ['#E879F9', '#F472B6', '#FB7185', '#F97316', '#F59E0B', '#22C55E', '#14B8A6', '#0EA5E9', '#6366F1', '#8B5CF6', '#64748B', '#0D0D0F'];
+
+/* A member the user makes for pictures, videos and audio (agents/team.py custom members): any name, an emoji, a colour. */
+function MemberForm({ start, act, close }) {
+  const [f, setF] = useState(() => ({ name: '', emoji: '🎨', colour: TINTS[0], job: '', ...(start ? start.look : {}) }));
+  const [why, setWhy] = useState('');
+  const set = (k, v) => setF({ ...f, [k]: v });
+  const done = async () => {
+    const r = await act('member', { ...f, existing: start ? start.id : '' }, true);
+    if (r && r.error) setWhy(r.error); else close();
+  };
+  return (
+    <Modal title={start ? t('编辑成员') : t('新建成员')} close={close} width={540} footer={<>
+      <button type="button" className="btn" onClick={close}>{t('取消')}</button>
+      <button type="button" className="btn primary" onClick={done} disabled={!f.name.trim()}>{start ? t('完成') : t('添加')}</button>
+    </>}>
+      <div className="member-form">
+        <p className="muted">{t('这个成员专门用你接的生成服务做图片、视频和音频。Lumen 遇到这类活会交给它。')}</p>
+        <div className="member-preview">
+          <span className="member-face" style={{ background: `${f.colour}29`, boxShadow: `inset 0 0 0 1.5px ${f.colour}59` }}>{f.emoji || '·'}</span>
+          <div><b>{f.name || t('名字')}</b><small>{f.job || t('生成图片和视频')}</small></div>
+        </div>
+        <Field label={t('名字')} note={t('随便起，中文、英文都行')}>
+          <input className="input" value={f.name} maxLength={40} onChange={(e) => set('name', e.target.value)} placeholder={t('例如：小画')} />
+        </Field>
+        <Field label={t('头像')} note={t('点一个，或者自己输入任意 emoji')}>
+          <div className="emoji-grid">
+            {EMOJIS.map((e) => <button key={e} className={f.emoji === e ? 'on' : ''} onClick={() => set('emoji', e)} aria-label={e}>{e}</button>)}
+            <input className="input emoji-own" value={f.emoji} maxLength={16} onChange={(e) => set('emoji', e.target.value)} aria-label={t('自己输入 emoji')} />
+          </div>
+        </Field>
+        <Field label={t('颜色')}>
+          <div className="tint-row">
+            {TINTS.map((c) => <button key={c} className={f.colour === c ? 'on' : ''} style={{ background: c }} onClick={() => set('colour', c)} aria-label={c} />)}
+          </div>
+        </Field>
+        <Field label={t('它负责什么')} note={t('可以不写；写了 Lumen 分活时会参考，比如“产品海报和配图”')}>
+          <input className="input" value={f.job} maxLength={200} onChange={(e) => set('job', e.target.value)} placeholder={t('生成图片和视频')} />
+        </Field>
+        {why && <p className="result bad"><Icon name="warn" size={14} /><span>{why}</span></p>}
+      </div>
+    </Modal>
+  );
+}
+
 function Agents({ s, act }) {
   const team = s.agents.filter((a) => a.team);
   const others = s.agents.filter((a) => !a.team);
+  const [form, setForm] = useState(null); // null | {} (new) | the member
   const table = (rows) => (
     <div className="agents">
       <div className="agent head"><span>{t('AI')}</span><span>{t('服务')}</span><span>{t('模型')}</span><span>{t('思考')}</span><span>{t('备用模型')}</span><span /></div>
@@ -386,8 +434,34 @@ function Agents({ s, act }) {
     <>
       {team.length > 0 && (
         <>
-          <div className="section-bar"><b>{t('Lumen 团队')}</b></div>
-          <p className="muted">{t('你只跟 Lumen 说话；专门的活它会交给最合适的成员，几个人可以同时干。每个成员用你选的模型，可以在下面单独换。')}</p>
+          <div className="section-bar"><b>{t('Lumen 团队')}</b><span className="grow" />
+            <button className="btn" onClick={() => setForm({})}><Icon name="plus" size={14} />{t('新建成员')}</button></div>
+          <p className="muted">{t('你只跟 Lumen 说话；专门的活它会交给最合适的成员，几个人可以同时干。平时整个团队用输入框旁边选的模型；在那里选“综合模式”，每个成员就用下面分给它的模型。')}</p>
+          <div className="crew">
+            {team.map((a) => (
+              <div className={`crew-card${a.made ? ' made' : ''}`} key={a.id}>
+                {a.avatar ? <img src={a.avatar} alt="" /> : <span className="letter" style={{ background: a.colour || 'var(--ink3)' }}>{a.name[0].toUpperCase()}</span>}
+                <div>
+                  <b>{a.name}{a.cn && chinese() && <i style={{ color: a.colour }}> {t(a.cn)}</i>}</b>
+                  <span className="job">{a.job}</span>
+                  {a.meaning && <small>{a.meaning}</small>}
+                  {a.made && (
+                    <span className="crew-acts">
+                      <button className="btn small" onClick={() => setForm(a)}>{t('编辑')}</button>
+                      <button className="btn small ghost danger" onClick={() => act('remove_agent', { id: a.id }, false, t('移除 {0}？它的历史记忆会保留。', a.name))}>{t('移除')}</button>
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+            <button className="crew-card crew-new" onClick={() => setForm({})}>
+              <span className="letter"><Icon name="plus" size={18} /></span>
+              <div><b>{t('新建成员')}</b><span className="job">{t('起个名字、选个 emoji，专门负责生成图片和视频')}</span></div>
+            </button>
+          </div>
+          <div className="section-bar"><b>{t('综合模式的分工')}</b><span className="grow" />
+            <button className="btn" onClick={() => act('mix_auto', {})}>{t('让 Lumen 分配')}</button></div>
+          <p className="muted">{t('在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省 token。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改。Lumen 干活时也可以把单个活儿交给你接的另一个模型。')}</p>
           {table(team)}
         </>
       )}
@@ -398,8 +472,10 @@ function Agents({ s, act }) {
           {table(others)}
         </>
       )}
+      {form && <MemberForm start={form.id ? form : null} act={act} close={() => setForm(null)} />}
     </>
   );
+
 }
 
 /* ---- 长期记忆 ---------------------------------------------------------------------------------------------------- */
@@ -614,7 +690,9 @@ export function Settings({ api, view }) {
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.settings().then(setS); if (view.section) setSection(view.section); }, [api, view]); // what Python holds now
+  useEffect(() => { api.settings().then(setS); }, [api, view]); // what Python holds now
+  // the section only when one is asked for: a refresh of the window (new models listed) left the page on its first section
+  useEffect(() => { if (view.section) setSection(view.section); }, [view.section]);
   const go = (key) => { setSection(key); api.settingsSection(key); api.settings().then(setS); };
   const say = (text) => { setToast(text); setTimeout(() => setToast(''), 3200); };
   // one change; with confirm, asked first. A refusal is shown and nothing changes.

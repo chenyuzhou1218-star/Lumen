@@ -80,7 +80,11 @@ function Turn({ t: turn, api, last, chat, opened }) {
   const [kept, setKept] = useState('');
   const [sendErr, setSendErr] = useState('');
   // 省略: a finished turn with a long process can be folded to its answer; what the user chose is kept for this turn for good
-  const process = !turn.chat && (turn.steps.length > 0 || turn.members.length > 0);
+  // A turn is shown as work only once there is work: a tool used, a member sent, a test run. A question answered in words is
+  // a chat - no "working" panel, just the answer (the user, 2026-12-01: asked to explain something, it looked like it set to work)
+  const worked = turn.members.length > 0 || turn.steps.some((s) => s.kind === 'tool' || s.kind === 'test' || s.kind === 'error');
+  const chatty = turn.chat || !worked;
+  const process = !chatty && (turn.steps.length > 0 || turn.members.length > 0);
   const long = turn.steps.length >= 8 || turn.members.length >= 2;
   const [choice, setChoice] = useState(turn.fold === undefined ? null : turn.fold);
   const folded = !running && process && (choice !== null ? choice : prefs.auto_fold !== false && long);
@@ -109,7 +113,7 @@ function Turn({ t: turn, api, last, chat, opened }) {
               {t('已用 {0} / 上限 {1}', turn.tokens.toLocaleString(), prefs.spend_limit.toLocaleString())}</em>
           )}
         </div>
-        {!turn.chat && !folded && <Steps steps={turn.steps} running={running} elapsed={turn.elapsed} open={running && prefs.expand_steps !== false} />}
+        {!chatty && !folded && <Steps steps={turn.steps} running={running} elapsed={turn.elapsed} open={running && prefs.expand_steps !== false} />}
         {turn.members.length > 0 && !folded && <div className="team">{turn.members.map((m) => <Member key={m.id} m={m} api={api} />)}</div>}
         {turn.needs.length > 0 && <div className="need"><Icon name="warn" size={14} />{t('需要你处理：')}{turn.needs.join('、')}</div>}
         {turn.over && (
@@ -132,7 +136,7 @@ function Turn({ t: turn, api, last, chat, opened }) {
             <button onClick={remember} disabled={kept === 'ok'} title={kept && kept !== 'ok' ? kept : t('存进这个项目的长期记忆，以后的 AI 都会看到')}>
               <Icon name={kept === 'ok' ? 'check' : 'think'} size={14} />{kept === 'ok' ? t('已记住') : kept ? t('没有记住') : t('记住')}
             </button>
-            {!turn.chat && <button className={details ? 'on' : ''} onClick={() => setDetails(!details)} title={t('结论、改动清单和完整记录')}>
+            {(!chatty || details) && <button className={details ? 'on' : ''} onClick={() => setDetails(!details)} title={t('结论、改动清单和完整记录')}>
               <Icon name="expand" size={14} />{t('详细')}</button>}
             {last && <button onClick={() => again(turn.question)} title={t('同一个问题再问一次')}><Icon name="redo" size={14} />{t('再答一次')}</button>}
             {last && <button onClick={putBack} title={t('把问题放回输入框，改一改再发')}><Icon name="edit" size={14} />{t('改一改再问')}</button>}
@@ -141,7 +145,7 @@ function Turn({ t: turn, api, last, chat, opened }) {
             <span className="meta">{turn.status}{prefs.show_tokens && turn.tokens ? ` · token ${turn.tokens.toLocaleString()}` : ''}</span>
           </div>
         )}
-        {details && !turn.chat && <Details api={api} taskId={turn.id} running={running} />}
+        {details && <Details api={api} taskId={turn.id} running={running} />}
       </div>
     </section>
   );

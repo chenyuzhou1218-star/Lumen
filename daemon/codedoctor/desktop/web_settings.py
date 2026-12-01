@@ -191,16 +191,17 @@ def _generation_value(page, data: dict, existing: dict | None) -> dict:
 
 def _agent(a: dict, mode: str, workers: set[str]) -> dict:
     from codedoctor.agents import team
-    from codedoctor.desktop.web_chat import _avatar
+    from codedoctor.desktop.web_chat import _avatar, emoji_avatar
     from codedoctor.ui_text import ROLE_CN
 
-    m = team.BY_ID.get(a["id"]) if a.get("team") else None
+    m = (team.custom_member(a["id"], a["member"]) if a.get("member") else team.BY_ID.get(a["id"])) if a.get("team") else None
     watched = watched_ids(a)
-    removable = not a.get("team") and mode == "advanced" and a["role"] in ("worker", "investigator", "guardian") and \
+    removable = bool(a.get("member")) or not a.get("team") and mode == "advanced" and a["role"] in ("worker", "investigator", "guardian") and \
         (a["role"] == "guardian" or len(workers) > 1)
     return {"id": a["id"], "team": bool(m), "name": m.name if m else ("Lumen" if a["id"] == "doctor" else a["id"]), "cn": m.cn if m else "", "colour": m.colour if m else "",
             "job": t(m.job) if m else t(ROLE_CN.get(a["role"], a["role"])) + (t(" · 监督 ") + "、".join(watched) if watched else ""),
-            "meaning": t(m.meaning) if m else "", "avatar": _avatar(a["id"]) if m else "", "role": a["role"],
+            "meaning": t(m.meaning) if m and m.meaning else "", "avatar": (emoji_avatar(m.emoji, m.colour) if m.emoji else _avatar(a["id"])) if m else "",
+            "made": bool(a.get("member")), "look": dict(a.get("member") or {}), "role": a["role"],
             "endpoint": a["endpoint"], "model": a.get("model", ""), "think": (a.get("params") or {}).get("reasoning") or "medium",
             "fallbacks": fallbacks_text(a), "removable": removable}
 
@@ -280,6 +281,10 @@ def apply_now(win, saved) -> None:
         object.__setattr__(conf, "permissions", saved.permissions)
         object.__setattr__(conf, "computer", saved.computer)
         object.__setattr__(conf, "generation", saved.generation)  # a changed model or address is used at once; new kinds of tools after a restart
+        object.__setattr__(conf, "endpoints", saved.endpoints)  # a service added or changed: in the model menu and usable at once
+    win.d.s.models.update(saved.endpoints)
+    if hasattr(win, "refresh_models"):
+        win.refresh_models()
     gate = getattr(win.d.s, "computer", None)
     if gate is not None:
         gate.policy = saved.computer
@@ -287,9 +292,40 @@ def apply_now(win, saved) -> None:
             from codedoctor.computer.desktop import default_desktop
 
             gate.desktop = default_desktop()
-    for aid, agent in win.d.s.config.agents.items():  # the long-term memory switch
+    for aid, agent in win.d.s.config.agents.items():  # the long-term memory switch, and each one's models (综合模式 uses them)
         if aid in saved.agents:
-            object.__setattr__(agent, "recall_k", saved.agents[aid].recall_k)
+            new = saved.agents[aid]
+            for field in ("recall_k", "primary", "fallbacks", "reasoning"):
+                object.__setattr__(agent, field, getattr(new, field))
+    if win.cfg is not win.d.s.config:
+        for aid, agent in win.cfg.agents.items():
+            if aid in saved.agents:
+                for field in ("primary", "fallbacks", "reasoning"):
+                    object.__setattr__(agent, field, getattr(saved.agents[aid], field))
+    _join_new_members(win, saved)
+
+
+def _join_new_members(win, saved) -> None:
+    """A member the user made joins the running team at once: Lumen can give it work from the next message on."""
+    from codedoctor.agents import team
+
+    fresh = {aid: cfg for aid, cfg in saved.agents.items() if getattr(cfg, "member", ()) and aid not in win.d.agents}
+    team.adopt({aid: cfg for aid, cfg in saved.agents.items() if getattr(cfg, "member", ())})
+    for cfg in fresh.values():
+        try:
+            win.b.run(win.d.add_agent, cfg)
+        except Exception:
+            pass  # it joins at the next start
+    for aid, cfg in saved.agents.items():
+        if getattr(cfg, "member", ()) and aid in win.d.s.config.agents:
+            object.__setattr__(win.d.s.config.agents[aid], "member", cfg.member)
+    for aid in [aid for aid in team.CUSTOM if aid not in saved.agents]:
+        team.CUSTOM.pop(aid, None)
+        if aid in win.d.agents:
+            try:
+                win.b.run(win.d.retire_agent, aid)
+            except Exception:
+                pass  # gone at the next start
 
 
 def at_once(win) -> str:
@@ -514,6 +550,52 @@ def act(win, action: str, data: dict) -> dict:
                     if k in src:
                         dst[k] = copy.deepcopy(src[k])
             agents += [w, g]
+        elif action == "mix_auto":  # 综合模式: Lumen spreads the user's models over the team (agents/mix.py); the user changes any
+            from codedoctor.agents import mix
+
+            choices = win._model_choices()
+            if not choices:
+                raise Refused(t("还没有可以分配的模型：先在“模型服务”里接一个 API 服务。"))
+            team_ids = [a["id"] for a in raw["agents"] if a.get("team")]
+            plan = mix.auto_plan(win.cfg.endpoints, choices, [("ray" if a.get("member") else a["id"]) for a in raw["agents"] if a.get("team")])
+            for a, key in zip([a for a in raw["agents"] if a.get("team")], team_ids):
+                pick = plan.get("ray" if a.get("member") else key)
+                if pick:
+                    a["endpoint"], a["model"] = pick
+                    a.pop("fallbacks", None)  # fallbacks of the old model would not fit the new one
+        elif action == "member":  # a member the user makes (agents/team.py custom members), or changes
+            from codedoctor.agents import team
+
+            look = {"name": str(data.get("name", "")).strip()[:40], "emoji": str(data.get("emoji", "")).strip()[:16],
+                    "colour": str(data.get("colour") or team.MADE_COLOUR), "job": str(data.get("job", "")).strip()[:200]}
+            if not look["name"]:
+                raise Refused(t("给这个成员起个名字。"))
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", look["colour"]):
+                look["colour"] = team.MADE_COLOUR
+            look = {k: v for k, v in look.items() if v}
+            taken = {a.get("member", {}).get("name", a["id"]).lower() for a in raw["agents"] if a["id"] != data.get("existing")}
+            taken |= {m.name.lower() for m in team.MEMBERS}
+            if look["name"].lower() in taken:
+                raise Refused(t("已经有叫这个名字的成员了。"))
+            if data.get("existing"):
+                _agent_of(page, data["existing"])["member"] = look
+            else:
+                ids = {a["id"] for a in raw["agents"]}
+                n = 1
+                while f"made{n}" in ids:
+                    n += 1
+                base = next((a for a in raw["agents"] if a["id"] == "lumen"), raw["agents"][0])
+                a = {"id": f"made{n}", "role": "worker", "endpoint": base["endpoint"], "model": base.get("model", ""),
+                     "team": True, "tools": list(team.MADE_TOOLS), "member": look,
+                     "context_budget_tokens": team.CONTEXT_TOKENS, "memory": {"recall_k": team.RECALL_K}}
+                choices = win._model_choices()
+                if choices:  # it only writes prompts and calls the generation tools: a light model is enough (the user can change it)
+                    from codedoctor.agents import mix
+
+                    pick = mix.auto_plan(win.cfg.endpoints, choices, ["ray"]).get("ray")
+                    if pick:
+                        a["endpoint"], a["model"] = pick
+                raw["agents"].append(a)
         elif action == "remove_agent":
             guards = [a["id"] for a in raw["agents"] if data["id"] in watched_ids(a)]
             drop = {data["id"], *guards}
@@ -575,7 +657,8 @@ def save(win) -> dict:
     page = win.models_page
     if page.raw is None:
         return {"ok": False, "error": t("这个窗口没有从配置文件启动，不能在这里修改。")}
-    empty = [a["id"] for a in page.raw["agents"] if not a.get("model")]
+    # the Lumen team is not given models here any more (it uses the one chosen next to the message box): only the others
+    empty = [a["id"] for a in page.raw["agents"] if not a.get("model") and not a.get("team")]
     if empty:
         return {"ok": False, "error": t("有 {0} 个 Agent 还没有选模型，所以没有保存。在“AI 模型”里给它们选好，再点保存。").replace("{0}", str(len(empty))),
                 "agents": empty}

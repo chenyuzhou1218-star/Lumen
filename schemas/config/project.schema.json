@@ -293,6 +293,18 @@
           "additionalProperties": false
         },
         "system_prompt_extra": { "type": "string", "maxLength": 20000 },
+        "member": {
+          "description": "A member the user made (agents/team.py custom members): how it is called and shown. It makes pictures, videos and audio with the user's generation services.",
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "emoji": { "type": "string", "maxLength": 16 },
+            "colour": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "job": { "type": "string", "maxLength": 200 }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        },
         "team": {
           "description": "A member of the Lumen team (agents/team.py): its own name, job and memory; Lumen hands it work. Not part of the cluster modes.",
           "type": "boolean"

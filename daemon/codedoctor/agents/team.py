@@ -41,6 +41,7 @@ class Member:
     role: str        # the agent role it runs as (config roles)
     tools: tuple[str, ...]
     brief: str       # its job, for its system prompt and for Lumen's roster (English: the models' language)
+    emoji: str = ""  # a member the user made shows this on its avatar
 
 
 MEMORY = ("remember", "recall", "read_note")
@@ -90,6 +91,33 @@ MEMBERS = (
            "window stays behind others and greyed out: that is normal, it needs no bringing to the front)"),
 )
 BY_ID = {m.id: m for m in MEMBERS}
+
+# Members the user makes (设置 → Lumen 团队 → 新建成员), any name and an emoji (the user, 2026-12-01): they make pictures,
+# videos and audio with the user's generation services, so that work has a member of its own. Kept in the project
+# configuration as an agent with a "member" table; known here by id once the configuration is read (adopt).
+MADE_TOOLS = (*READ, *GENERATE, *MEMORY)
+CUSTOM: dict[str, Member] = {}
+MADE_COLOUR = "#E879F9"
+
+
+def custom_member(agent_id: str, look: dict) -> Member:
+    job = str(look.get("job") or "").strip()
+    brief = ("makes pictures, videos and audio with the user's generation services: writes a careful, detailed prompt "
+             "from the task, makes the file and reports where it is and what it shows (each one spends the user's credit, "
+             "so make what was asked, once)" + (f"; the user describes this member's job as: {job}" if job else ""))
+    return Member(agent_id, str(look.get("name") or agent_id), "", job or "生成图片和视频", "", str(look.get("colour") or MADE_COLOUR),
+                  "worker", MADE_TOOLS, brief, emoji=str(look.get("emoji") or ""))
+
+
+def adopt(agents: dict) -> None:
+    """The members the user made, from the agents of a configuration (AgentConfig.member)."""
+    for aid, cfg in agents.items():
+        if getattr(cfg, "member", ()):
+            CUSTOM[aid] = custom_member(aid, dict(cfg.member))
+
+
+def everyone() -> tuple[Member, ...]:
+    return (*MEMBERS, *CUSTOM.values())
 SUPERVISED = ("spark", "lantern", "iris")  # Beacon re-checks their work
 CONTEXT_TOKENS = 128000  # "the longest context": what today's models of the setup take (DeepSeek, GPT, Claude: 128k+)
 RECALL_K = 20
@@ -123,7 +151,10 @@ def out_of_action(services) -> dict[str, str]:
 
 def member(agent_id: str) -> Member | None:
     """The member an agent is (a one-off helper counts as the member that sent it)."""
-    return BY_ID.get(agent_id.split("-h", 1)[0]) if agent_id else None
+    if not agent_id:
+        return None
+    base = agent_id.split("-h", 1)[0]
+    return BY_ID.get(base) or CUSTOM.get(base)
 
 
 # --- configuration -----------------------------------------------------------------------------------------------
@@ -136,6 +167,10 @@ def add_to_raw(raw: dict) -> bool:
     for m in MEMBERS:  # a member's tools follow this file: a new tool reaches the projects that already have the team
         if m.id in have and have[m.id].get("team") and have[m.id].get("tools") != list(m.tools):
             have[m.id]["tools"] = list(m.tools)
+            changed = True
+    for a in raw.get("agents", []):  # the members the user made: the same
+        if a.get("member") and a.get("team") and a.get("tools") != list(MADE_TOOLS):
+            a["tools"] = list(MADE_TOOLS)
             changed = True
     if all(m.id in have for m in MEMBERS) or not raw.get("agents"):
         return changed
@@ -157,11 +192,12 @@ def add_to_raw(raw: dict) -> bool:
 def system_prompt(agent_id: str, project: str, others: list[str], helper_of: str | None = None,
                   missing: dict[str, str] | None = None) -> str:
     m = member(agent_id)
-    roster = "\n".join(f"- {o.id} ({o.name}): {o.brief}" for o in MEMBERS
+    made = [c for c in CUSTOM.values() if c.id in others and c.id not in (missing or {})]
+    roster = "\n".join(f"- {o.id} ({o.name}): {o.brief}" for o in everyone()
                        if o.id in others and o.id != m.id and o.id not in (missing or {}))
     if missing:
         roster += "\nNot available in this project, so give them no work: " + "; ".join(
-            f"{BY_ID[k].name} ({why})" for k, why in missing.items()) + "."
+            f"{member(k).name if member(k) else k} ({why})" for k, why in missing.items()) + "."
     if helper_of:
         head = (f"You are a one-off helper sent by {m.name} of the Lumen team ({m.brief}). Do the one job you are given, "
                 "then answer with what you found or did - concretely, with file paths and evidence ids. You exist for "
@@ -170,6 +206,10 @@ def system_prompt(agent_id: str, project: str, others: list[str], helper_of: str
         head = (
             "You are Lumen, the lead of a team of AI agents working on the user's computer and project. The user talks "
             "to you, like in a chat. Answer plainly and warmly, in the user's language.\n"
+            "A message that only needs an answer - small talk, a question, an explanation, an opinion, advice - you answer "
+            "at once in your own words: no tools, no members, no memory lookups, nothing to look up first unless the answer "
+            "really depends on this project or on facts you do not have. The user sees work being done only when there is "
+            "work to do (2026-12-01: asked to explain learning in plain words, you set the whole team to work).\n"
             "Small things (a question you can answer, a quick look at a file) you do yourself. Specialist work goes to "
             "the member whose job it is, with ask_team - several members at once when their jobs are independent. "
             "Give each one a complete, self-contained task: what to do, where, and what to report; they cannot see "
@@ -180,7 +220,9 @@ def system_prompt(agent_id: str, project: str, others: list[str], helper_of: str
             "file goes to spark (code) or lantern (other files); you never answer that files cannot be written - hand it on. "
             "Deleting or moving files and running any command go to spark or torch: they have a shell, lantern does not.\n"
             f"Your team:\n{roster}\n"
-            "spawn_helpers sends one-off copies of yourself for independent questions that would fill your own context."
+            + (f"Pictures, videos and audio from the generation services go to {', '.join(f'{c.id} ({c.name})' for c in made)}: "
+               "the member the user made for that work, not spark.\n" if made else "")
+            + "spawn_helpers sends one-off copies of yourself for independent questions that would fill your own context."
             + persona.lead_text())
     else:
         head = (
@@ -206,7 +248,7 @@ def step(tool: str, args: dict) -> dict | None:
     """A team tool's call as the task page shows it, for either engine (the tool's plain name); None for others."""
     if tool == "ask_team":
         jobs = [j for j in args.get("jobs") or [] if isinstance(j, dict)]
-        names = "、".join(BY_ID[j["member"]].name if j.get("member") in BY_ID else str(j.get("member")) for j in jobs)
+        names = "、".join(member(str(j.get("member") or "")).name if member(str(j.get("member") or "")) else str(j.get("member")) for j in jobs)
         return {"tool": tool, "description": f"{names}：{str(jobs[0].get('task', '')).splitlines()[0][:70]}" if jobs else ""}
     if tool == "spawn_helpers":
         jobs = [str(j) for j in args.get("jobs") or []]
@@ -344,18 +386,30 @@ async def ask_team(ctx: ToolContext, args: dict) -> ToolResult:
     interfaces.remember(s, orch.root_of(s, ctx.task_id))  # how the project is called, before anyone changes it
     names = set(s.config.agents)
     for j in jobs:
-        if j["member"] not in names or j["member"] == ctx.agent_id or j["member"] not in BY_ID:
-            return _err(f"unknown member {j['member']!r}; the team: {', '.join(m.id for m in MEMBERS if m.id in names)}")
+        if j["member"] not in names or j["member"] == ctx.agent_id or member(j["member"]) is None or "-h" in j["member"]:
+            return _err(f"unknown member {j['member']!r}; the team: {', '.join(m.id for m in everyone() if m.id in names and m.id != 'lumen')}")
         if j["member"] in out_of_action(s):
             return _err(f"{j['member']} cannot work here: {out_of_action(s)[j['member']]}. Do without it, and say what could "
                         "not be checked.")
+    root_body = orch.body_of(orch.task_row(s, orch.root_of(s, ctx.task_id)) or {})
+    for j in jobs:  # 综合模式 (agents/mix.py): a job may go to another of the user's models, only one Lumen was told of
+        if j.get("model"):
+            eid, _, model = str(j["model"]).partition("/")
+            if not root_body.get("mix"):
+                return _err("model is for mixed mode (综合模式) only; the user chose one model for this whole task")
+            if eid not in s.config.endpoints or not model or f"- {eid}/{model} (" not in str(root_body.get("instructions", "")):
+                return _err(f"{j['model']!r} is not one of the user's models listed for this task; use one of those, as endpoint/model")
     started, out = [], []
     for j in jobs:
         earlier = history(s, j["member"])
+        extra = {"history": earlier} if earlier else {}
+        if j.get("model"):
+            eid, _, model = str(j["model"]).partition("/")
+            extra["model"] = {"endpoint": eid, "model": model}
         try:
             sub = orch.create_subtask(s, sender=ctx.agent_id, recipient=j["member"], title=j["task"].splitlines()[0][:120],
                                       instructions=j["task"], parent_task_id=ctx.task_id, data_class=ctx.data_class,
-                                      extra={"history": earlier} if earlier else None)
+                                      extra=extra or None)
         except Exception as e:  # one job that cannot start must not lose the others (they would be sent twice)
             out.append({"member": j["member"], "state": "not started", "error": f"{type(e).__name__}: {str(e)[:300]}"})
             continue
@@ -567,8 +621,10 @@ TEAM_TOOLS = [
                      "complete task (they cannot see your chat). Jobs in one call run at the same time; give a member "
                      "a second job only after its first report.",
          _obj({"jobs": {"type": "array", "minItems": 1, "maxItems": 7, "items": _obj({
-             "member": {"type": "string", "enum": [m.id for m in MEMBERS if m.id != "lumen"]},
-             "task": {"type": "string", "minLength": 1, "maxLength": 20000}}, ["member", "task"])}}, ["jobs"]),
+             "member": {"type": "string", "minLength": 1, "maxLength": 64, "description": "a member's id from your team list"},
+             "task": {"type": "string", "minLength": 1, "maxLength": 20000},
+             "model": {"type": "string", "maxLength": 200, "description": "mixed mode (综合模式) only: which of the user's listed "
+                       "models does this job, as endpoint/model; leave out for the member's own"}}, ["member", "task"])}}, ["jobs"]),
          ask_team, effect_class="internal", retry_safe=False),
     Tool("spawn_helpers", f"Send one-off helpers: fresh copies of yourself, one per job, that work at the same time, "
                           f"report back and are gone (up to {HELPERS_PER_CALL} per call, as many calls as you need). "

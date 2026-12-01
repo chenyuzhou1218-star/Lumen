@@ -240,7 +240,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
                     const on = box.pick && JSON.stringify(m.pick) === JSON.stringify(box.pick);
                     return (
                       <button key={g + m.label} className={`item${on ? ' current' : ''}`} onClick={async () => { setBox(await api.setModel(where, m.pick)); close(); }}>
-                        <span>{m.label}</span>{on && <Icon name="check" className="ok" />}
+                        <span className={m.note ? 'two' : ''}><span>{m.label}</span>{m.note && <small>{m.note}</small>}</span>{on && <Icon name="check" className="ok" />}
                       </button>
                     );
                   })}

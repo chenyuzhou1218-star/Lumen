@@ -220,6 +220,8 @@ class MainWindow(QMainWindow):
             composer.team.connect(lambda: self.navigate("agent_models"))
             composer.set_models(self._model_choices())
             composer.fetch_models = self._fetch_models
+        QTimer.singleShot(1200, self.refresh_models)  # each service's own list of models, asked once the window is up
+        for composer in (self.home.composer, self.task_view.composer):
             if self.web is not None:  # the model the user chose last, or none: never one chosen for them (the user, 2026-11-12)
                 self.apply_pick(composer, *self.remembered_pick())
             else:
@@ -442,6 +444,8 @@ class MainWindow(QMainWindow):
                 return False
         if pick.get("own"):
             return False  # "each agent's own" is never remembered: it is the project's model, not one the user chose
+        if pick.get("mix"):  # 综合模式: the user's choice, as long as there are API models to spread the work over
+            return bool(self._model_choices())
         return bool(pick.get("endpoint")) and pick["endpoint"] in self.cfg.endpoints and bool(pick.get("model"))
 
     def remembered_pick(self) -> tuple[dict | None, str | None]:
@@ -477,6 +481,10 @@ class MainWindow(QMainWindow):
         if body.get("model"):
             m = body["model"]
             return {"endpoint": m["endpoint"], "model": m["model"]}, body.get("reasoning")
+        if body.get("mix"):
+            from codedoctor.agents import mix
+
+            return dict(mix.PICK), body.get("reasoning")
         return None, body.get("reasoning")  # it ran on the agent's own settings: nothing chosen to show
 
     # --- what a question may spend: the user's limit, watched for every AI working on it ---------------------------------
@@ -576,14 +584,43 @@ class MainWindow(QMainWindow):
         """Every model of the project's services the user listed or gave an agent: [(label, endpoint, model)]."""
         out, seen = [], set()
         used = [(c.endpoint, c.model) for a in self.cfg.agents.values() for c in (a.primary, *a.fallbacks)]
+        listed = getattr(self, "_listed", {})  # what each service said it offers (refresh_models)
         for ep in self.cfg.endpoints.values():
             if (ep.kind == "scripted" and not used) or ep.kind == "engine":  # engines list their models apart
                 continue
-            for model in list(dict.fromkeys([m for e, m in used if e == ep.id] + list(ep.models))):
+            offered = listed.get(ep.id)
+            # a model an agent was given is shown only while the service's own list is unknown, or when the list has it: a
+            # model typed for another service ("DeepSeek · gpt-6.1-sol", 2026-12-01) is not offered as if it were real
+            mine = [m for e, m in used if e == ep.id and (offered is None or m in offered)]
+            for model in list(dict.fromkeys(mine + list(ep.models) + list(offered or ()))):
                 if (ep.id, model) not in seen:
                     seen.add((ep.id, model))
                     out.append((f"{ep.name or ep.id} · {model}", ep.id, model))
         return out
+
+    def refresh_models(self, fetch: bool = True) -> None:
+        """The model menus follow the services: at the start and after 保存. Each API service (DeepSeek, a local Ollama ...) is
+        asked, in the background, which models it offers, and they go in the menu under its name: a service added in 设置
+        showed nothing there until the user typed its models by hand (2026-12-01). A service that does not answer keeps
+        what it had."""
+        self._listed = getattr(self, "_listed", {})
+
+        def show():
+            for composer in (self.home.composer, self.task_view.composer):
+                composer.set_models(self._model_choices())
+            if self.web is not None:
+                self.web.bridge.changed.emit("{}")
+
+        show()
+        if not fetch or not any(ep.kind not in ("scripted", "engine") for ep in self.cfg.endpoints.values()):
+            return
+
+        def done(rows):
+            for _name, eid, models in rows:
+                if eid and isinstance(models, list):
+                    self._listed[eid] = models[:60]
+            show()
+        self._fetch_models(done)
 
     def _fetch_models(self, done) -> None:
         """更多模型: ask every service with a key (or a local one) for the models it offers now, on the service loop;
@@ -601,6 +638,8 @@ class MainWindow(QMainWindow):
                     return (ep.name or ep.id, ep.id, f"{type(e).__name__}: {e}")
             return list(await asyncio.gather(*(one(ep) for ep in eps)))
 
+        if not self.b.loop.is_running():  # the window is closing: nobody to ask
+            return
         fut = asyncio.run_coroutine_threadsafe(ask_all(), self.b.loop)
         timer = QTimer(self)
 

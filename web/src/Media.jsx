@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { t } from './i18n.js';
+import { ImageEditor } from './ImageEditor.jsx';
 
 const KIND_ICON = { video: 'film', image: 'image', audio: 'wave' };
 
@@ -116,7 +117,7 @@ function Video({ m }) {
   );
 }
 
-function Picture({ m }) {
+function Picture({ m, edit }) {
   const [ratio, setRatio] = useState(4 / 3);
   const [big, setBig] = useState(false);
   const close = useCallback(() => setBig(false), []);
@@ -130,6 +131,8 @@ function Picture({ m }) {
           <img src={m.src} alt={m.name} onClick={() => setBig(!big)} title={big ? t('缩小') : t('放大')}
             onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setRatio(i.naturalWidth / i.naturalHeight); }} />
           {big && <button className="m-close" onClick={close} title={t('缩小')}><Icon name="close" size={18} /></button>}
+          <button className="m-edit" onClick={(e) => { e.stopPropagation(); close(); edit(); }} title={t('用画笔、颜色、文字、裁剪等修改这张图，另存为新文件')}>
+            <Icon name="edit" size={14} />{t('编辑')}</button>
         </div>
       </div>
     </div>
@@ -154,19 +157,22 @@ function Audio({ m }) {
 }
 
 function MediaCard({ m, api }) {
+  const [editing, setEditing] = useState(false);
   const Body = m.kind === 'image' ? Picture : m.kind === 'audio' ? Audio : Video;
   const kind = { video: t('视频'), image: t('图片'), audio: t('音频') }[m.kind] || '';
   return (
     <figure className={`mcard ${m.kind}`}>
-      <Body m={m} />
+      <Body m={m} edit={() => setEditing(true)} />
       <figcaption>
         <span className="m-kind"><Icon name={KIND_ICON[m.kind] || 'file'} size={14} /></span>
         <span className="m-name" title={m.file}>{m.name}</span>
         <span className="m-meta">{[kind, bytes(m.size), m.service].filter(Boolean).join(' · ')}</span>
         <span className="grow" />
+        {m.kind === 'image' && m.src && <button className="m-act" onClick={() => setEditing(true)} title={t('用画笔、颜色、文字、裁剪等修改这张图，另存为新文件')}><Icon name="edit" size={14} />{t('编辑')}</button>}
         <button className="m-act" onClick={() => api.revealFile(m.path)} title={m.file}><Icon name="folder" size={14} />{t('在文件夹中显示')}</button>
         <button className="m-act" onClick={() => api.openFile(m.path)} title={t('用电脑上的程序打开')}><Icon name="external" size={14} />{t('打开')}</button>
       </figcaption>
+      {editing && <ImageEditor m={m} api={api} close={() => setEditing(false)} />}
     </figure>
   );
 }

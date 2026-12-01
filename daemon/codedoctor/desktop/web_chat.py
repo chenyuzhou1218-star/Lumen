@@ -45,8 +45,22 @@ def _avatar(agent: str) -> str:
     from codedoctor.agents import team
 
     m = team.member(agent)
+    if m is not None and m.emoji:  # a member the user made: its emoji on a soft disc of its colour
+        return emoji_avatar(m.emoji, m.colour)
     path = ASSETS / f"{m.id if m else 'lumen'}.png"
     return QUrl.fromLocalFile(str(path)).toString() if path.is_file() else ""
+
+
+def emoji_avatar(emoji: str, colour: str) -> str:
+    from html import escape
+    from urllib.parse import quote
+
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+           f'<circle cx="32" cy="32" r="32" fill="{escape(colour)}" fill-opacity="0.16"/>'
+           f'<circle cx="32" cy="32" r="31" fill="none" stroke="{escape(colour)}" stroke-opacity="0.35" stroke-width="1.5"/>'
+           '<text x="32" y="34" font-size="34" text-anchor="middle" dominant-baseline="central" '
+           f'font-family="Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif">{escape(emoji)}</text></svg>')
+    return "data:image/svg+xml;charset=utf-8," + quote(svg)
 
 
 def _without_system_block(text: str) -> str:
@@ -67,7 +81,7 @@ def _media(daemon, task_id: str) -> list[dict]:
     if not ids:
         return []
     marks = ",".join("?" * len(ids))
-    rows = daemon.s.db.query(f"SELECT doc FROM journal WHERE type = 'state_change' AND task_id IN ({marks}) "
+    rows = daemon.s.db.query(f"SELECT task_id, doc FROM journal WHERE type = 'state_change' AND task_id IN ({marks}) "
                              "AND doc LIKE '%\"generated\"%' ORDER BY seq", tuple(ids))
     out = []
     for r in rows:
@@ -76,7 +90,7 @@ def _media(daemon, task_id: str) -> list[dict]:
             continue
         out.append({"kind": d.get("kind", ""), "name": Path(d["path"]).name, "file": d.get("file", ""), "path": d["path"],
                     "src": _file_url(d.get("preview")), "poster": _file_url(d.get("poster")), "size": d.get("size") or 0,
-                    "service": d.get("service", "")})
+                    "service": d.get("service") or (_t("编辑过的") if d.get("edited_from") else ""), "task": r["task_id"] or ""})
     return out
 
 
@@ -399,6 +413,11 @@ class Bridge(QObject):
 
         keys, name = c._levels()
         models = []
+        if c.choices:  # 综合模式: each member on the model it was given in 设置 (agents/mix.py)
+            from codedoctor.agents import mix
+
+            models.append({"group": "综合模式", "label": _t("按分工用不同的模型"), "note": _t("每个成员用设置里分给它的模型，Lumen 也可以按活儿换，省 token"),
+                           "pick": dict(mix.PICK)})
         for e in engines.NAMES:
             if not engines.get(e).executable():
                 continue
@@ -406,7 +425,10 @@ class Bridge(QObject):
                 models.append({"group": engines.TITLES[e], "label": m["name"], "pick": {"engine": e, "id": m["id"], "model": f"{engines.TITLES[e]} · {m['name']}"}})
         for title, endpoint, model in c.choices:
             models.append({"group": title.split(" · ")[0], "label": model, "pick": {"endpoint": endpoint, "model": model}})
-        return {"model": (c.model_choice or {}).get("model", ""), "pick": c.model_choice, "models": models,
+        shown = (c.model_choice or {}).get("model", "")
+        if (c.model_choice or {}).get("mix"):
+            shown = _t("综合模式")
+        return {"model": shown, "pick": c.model_choice, "models": models,
                 "levels": [{"key": k, "name": _t(name(k))} for k in keys], "level": c.level,
                 "approval": c.approval, "mentions": [{"key": k, "name": MENTIONS.get(k, k)} for k in c.mentions],
                 "files": [n for n, _ in c.attached], "running": False,
@@ -472,6 +494,12 @@ class Bridge(QObject):
                      + f"; the window shows each change at once. The computer-use member may also click and type in that window "
                      f"directly: it is listed as '{name} (Lumen)', nobody is asked, and the user watches it work. The user does "
                      "not need to upload anything.")
+        if (c.model_choice or {}).get("mix"):  # 综合模式: Lumen is told which model each member has, and what else it may give a job
+            from codedoctor.agents import mix
+
+            conf = self.win.cfg
+            plan = {aid: (a.primary.endpoint, a.primary.model) for aid, a in conf.agents.items() if a.team}
+            text += HIDDEN + mix.brief(conf.endpoints, self.win._model_choices(), plan)
         c.edit.setPlainText(text)
         self.win.last_submit_ok = False
         c._send()  # the same path as the old box: @ tools named, files fenced as data, then MainWindow.submit
@@ -944,6 +972,74 @@ class Bridge(QObject):
         p = self._made_file(path)
         if p is not None:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
+
+    # --- the picture editor (web/src/ImageEditor.jsx) ------------------------------------------------------------------
+
+    EDIT_MAX_BYTES = 60 * 1024 * 1024
+
+    @Slot(str, result=str)
+    def image_data(self, path: str) -> str:
+        """A picture the chat shows, as data the editor's canvas can read and save (a file:// picture would taint it)."""
+        import base64
+        import mimetypes
+
+        p = self._made_file(path)
+        if p is None:
+            return json.dumps({"ok": False, "why": _t("这张图片不在项目里了。")}, ensure_ascii=False)
+        if p.stat().st_size > self.EDIT_MAX_BYTES:
+            return json.dumps({"ok": False, "why": _t("这张图片太大，窗口里编辑不了。")}, ensure_ascii=False)
+        mime = mimetypes.guess_type(p.name)[0] or "image/png"
+        return json.dumps({"ok": True, "data": f"data:{mime};base64," + base64.b64encode(p.read_bytes()).decode("ascii")})
+
+    @Slot(str, str, str, result=str)
+    def save_image(self, task_id: str, path: str, data: str) -> str:
+        """The edited picture as a new file beside the original, which is never overwritten: name-edited.png, then
+        name-edited-2.png ... It is noted like a generated file, so it shows in the chat under the same answer."""
+        import base64
+        import re
+
+        p = self._made_file(path)
+        head, _, body = data.partition(",")
+        kind = re.fullmatch(r"data:image/(png|jpeg);base64", head)
+        if p is None or kind is None:
+            return json.dumps({"ok": False, "why": _t("没能保存。")}, ensure_ascii=False)
+        ext = ".jpg" if kind.group(1) == "jpeg" else ".png"
+        stem = re.sub(r"-edited(-\d+)?$", "", p.stem)
+        n, target = 1, p.with_name(f"{stem}-edited{ext}")
+        while target.exists():
+            n += 1
+            target = p.with_name(f"{stem}-edited-{n}{ext}")
+        try:
+            raw = base64.b64decode(body, validate=True)
+            target.write_bytes(raw)
+        except (ValueError, OSError) as e:
+            return json.dumps({"ok": False, "why": _t("没能保存：{0}").replace("{0}", str(e)[:200])}, ensure_ascii=False)
+        root = Path(self.win.cfg.root).resolve()
+        daemon = self.win.d
+        task = task_id if task_id and orch.task_row(daemon.s, task_id) else None
+        daemon.s.journal.append("user", "state_change", {
+            "state": "generated", "kind": "image", "file": target.relative_to(root).as_posix(), "path": str(target),
+            "mime": "image/jpeg" if ext == ".jpg" else "image/png", "size": len(raw), "service": "", "edited_from": p.name,
+            "preview": str(target), "poster": None}, task_id=task)
+        self.changed.emit("{}")  # the chat shows it under the same answer
+        return json.dumps({"ok": True, "name": target.name, "path": str(target)}, ensure_ascii=False)
+
+    @Slot(str, result=bool)
+    def copy_image(self, data: str) -> bool:
+        """The edited picture on the clipboard, to paste anywhere."""
+        import base64
+
+        from PySide6.QtGui import QImage
+        from PySide6.QtWidgets import QApplication
+
+        head, _, body = data.partition(",")
+        if not head.startswith("data:image/"):
+            return False
+        img = QImage()
+        if not img.loadFromData(base64.b64decode(body)):
+            return False
+        QApplication.clipboard().setImage(img)
+        return True
 
     @Slot(str)
     def copy(self, text: str) -> None:

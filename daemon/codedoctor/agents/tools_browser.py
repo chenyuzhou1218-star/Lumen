@@ -41,6 +41,9 @@ def _page(result: dict | None) -> ToolResult:
     if not result or result.get("error"):
         return _err((result or {}).get("error", "the page did not answer"))
     lines = [f"{result.get('title', '')}", f"{result.get('url', '')}", "", result.get("text", ""), "", "Elements (use their number):"]
+    if result.get("slow"):
+        lines.insert(0, "NOTE: the page was still loading after 25 s; loading was stopped and what had appeared is below. It may be "
+                        "incomplete: if what you need is missing, try another page or source rather than waiting on this one.")
     for e in (result.get("elements") or [])[:MAX_ELEMENTS_SHOWN]:
         kind = e["tag"] + (f":{e['type']}" if e.get("type") and e["tag"] == "input" else "")
         lines.append(f"[{e['ref']}] {kind} {e.get('label', '')!r}" + (f" -> {e['href'][:120]}" if e.get("href") else ""))

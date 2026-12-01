@@ -1025,6 +1025,8 @@ class AgentRuntime:
         choices = [self.cfg.primary, *self.cfg.fallbacks]
         root_body = orch.body_of(orch.task_row(self.s, orch.root_of(self.s, task_id)) or {})
         chosen = root_body.get("model")
+        if not chosen and root_body.get("mix"):  # 综合模式 (agents/mix.py): the model Lumen gave this one job, else the member's own
+            chosen = orch.body_of(orch.task_row(self.s, task_id) or {}).get("model")
         if chosen and chosen.get("endpoint") in self.s.config.endpoints:
             from codedoctor.config import ModelChoice
 

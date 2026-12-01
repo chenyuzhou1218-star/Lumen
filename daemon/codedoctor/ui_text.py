@@ -151,7 +151,7 @@ def describe_tool_call(tool: str, args: dict) -> str:
         from codedoctor.agents import team
 
         jobs = [j for j in a.get("jobs") or [] if isinstance(j, dict)]
-        names = "、".join(team.BY_ID[j["member"]].name if j.get("member") in team.BY_ID else str(j.get("member"))
+        names = "、".join(team.member(str(j.get("member") or "")).name if team.member(str(j.get("member") or "")) else str(j.get("member"))
                          for j in jobs)
         first = str(jobs[0].get("task", "")).splitlines()[0][:60] if jobs else ""
         return f"交给 {names}：{first}" + ("……" if len(jobs) > 1 else "")

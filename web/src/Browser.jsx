@@ -81,6 +81,13 @@ function StartPage({ api }) {
 }
 
 function Ray({ api, ray }) {
+  if (ray && !ray.task && ray.doing) {
+    return (
+      <section className="b-ray b-ray-doing" aria-live="polite">
+        <header><span className="b-ray-dot" /><b>{t('Ray')}</b><span className="b-ray-now">{ray.doing}</span></header>
+      </section>
+    );
+  }
   if (!ray || !ray.task) return null;
   return (
     <section className="b-ray">
@@ -89,6 +96,7 @@ function Ray({ api, ray }) {
         <button className="b-btn" onClick={() => api.browserAct('ray_chat')} title={t('在聊天里查看')} aria-label={t('在聊天里查看')}><Icon name="expand" size={14} /></button>
         <button className="b-btn" onClick={() => api.browserAct('ray_close')} title={t('关闭')} aria-label={t('关闭')}><Icon name="close" size={12} /></button>
       </header>
+      {!ray.done && ray.doing && <div className="b-ray-now">{ray.doing}</div>}
       {ray.answer && <div className="b-ray-answer"><Markdown text={ray.answer} api={api} /></div>}
     </section>
   );
