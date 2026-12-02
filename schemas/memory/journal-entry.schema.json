@@ -17,7 +17,7 @@
         "model_request", "model_response", "model_error", "model_switch",
         "tool_call", "tool_result",
         "memory_write", "claim_submit",
-        "state_change", "budget_stop", "stall_stop", "test_run", "spend_stop"
+        "state_change", "budget_stop", "stall_stop", "test_run", "spend_stop", "mix_switch"
       ]
     },
     "at": { "$ref": "../common/defs.schema.json#/$defs/timestamp" },

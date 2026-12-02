@@ -1673,7 +1673,23 @@
     "等宽": "Monospace",
     "只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型": "Nur deine Claude-Code- und Codex-Abos, keine API-Aufrufe; jedes Mitglied nutzt das ihm zugewiesene Modell",
     "综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "Der gemischte Modus nutzt nur dein eigenes Claude Code oder Codex (über dein Abo, keine API-Aufrufe): Installiere zuerst eines davon auf diesem Computer und melde dich an.",
-    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "Der gemischte Modus nutzt nur dein eigenes Claude Code und Codex über deine Abos und ruft keine API auf. Wenn du im Modellmenü neben dem Eingabefeld „Gemischter Modus“ wählst, nutzt jedes Mitglied das Modell, das ihm hier zugewiesen ist: starke für Denkarbeit (leiten, Code schreiben, prüfen), günstige für Laufarbeit (nachschlagen, Dateien ordnen, überwachen) – das spart Kontingent. „Lumen zuweisen lassen“ verteilt sie einmal nach Modellnamen; ändere, was du willst. Ein Mitglied, das hier ein API-Modell hat, wechselt im gemischten Modus zu Claude Code oder Codex."
+    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "Der gemischte Modus nutzt nur dein eigenes Claude Code und Codex über deine Abos und ruft keine API auf. Wenn du im Modellmenü neben dem Eingabefeld „Gemischter Modus“ wählst, nutzt jedes Mitglied das Modell, das ihm hier zugewiesen ist: starke für Denkarbeit (leiten, Code schreiben, prüfen), günstige für Laufarbeit (nachschlagen, Dateien ordnen, überwachen) – das spart Kontingent. „Lumen zuweisen lassen“ verteilt sie einmal nach Modellnamen; ändere, was du willst. Ein Mitglied, das hier ein API-Modell hat, wechselt im gemischten Modus zu Claude Code oder Codex.",
+    "档位": "Stufe",
+    "偏低": "Eher niedrig",
+    "普通": "Normal",
+    "极高": "Sehr hoch",
+    "自定义": "Benutzerdefiniert",
+    "统筹": "Leitung",
+    "前端": "Frontend",
+    "后端": "Backend",
+    "跑腿": "Laufarbeit",
+    "每个成员用设置里分给它的模型": "Jedes Mitglied nutzt das Modell, das ihm in den Einstellungen zugewiesen wurde",
+    "只用你自己的 Claude Code、Codex 和 Antigravity 订阅，不调用 API；在上面选档位": "Nur deine eigenen Claude-Code-, Codex- und Antigravity-Abos, keine API; wähle oben eine Stufe",
+    "综合模式只用你自己的 Claude Code、Codex 或 Antigravity（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "Der gemischte Modus nutzt nur dein eigenes Claude Code, Codex oder Antigravity (deine Abos, keine API): installiere zuerst eines auf diesem Computer und melde dich an.",
+    "综合模式只用你自己的 Claude Code、Codex 和 Antigravity，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”，再选一个档位：活按种类分给下面这一档的模型，Lumen 每派一件活都会写明用哪个。某一边的额度用完了，会自动换到另一边接着做，聊天里会写出来。": "Der gemischte Modus nutzt nur dein eigenes Claude Code, Codex und Antigravity, über deine Abos, nie eine API. Wähle im Modellmenü neben dem Eingabefeld „Gemischter Modus“ und dann eine Stufe: Jede Art von Arbeit geht an das Modell dieser Stufe unten, und Lumen nennt bei jedem Auftrag das Modell. Ist das Kontingent einer Seite aufgebraucht, geht die Arbeit von selbst zu einer anderen, und der Chat sagt es.",
+    "档位选“自定义”时，每个成员用这里给它的模型。点“让 Lumen 分配”按“普通”档自动填一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用你自己的引擎。": "Bei der Stufe „Benutzerdefiniert“ nutzt jedes Mitglied das Modell, das ihm hier gegeben wird. „Lumen verteilen lassen“ füllt es nach der Stufe „Normal“ aus, und du kannst alles ändern; ein Mitglied mit einem API-Modell nutzt im gemischten Modus stattdessen eine deiner eigenen Engines.",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} hat kein Kontingent mehr; die übrige Arbeit übernimmt {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: {0} öffnen",
@@ -1947,6 +1963,8 @@
     "已接入 {0} 个生成服务": "{0} Generierungsdienste verbunden",
     "用 {0} 生成一段视频": "Ein Video mit {0} erstellen",
     "用 {0} 生成一张图片": "Ein Bild mit {0} erstellen",
-    "用 {0} 生成一段音频": "Audio mit {0} erstellen"
+    "用 {0} 生成一段音频": "Audio mit {0} erstellen",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} hat kein Kontingent mehr; die übrige Arbeit übernimmt {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten"
   }
 }

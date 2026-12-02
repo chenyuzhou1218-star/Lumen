@@ -486,7 +486,7 @@ class MainWindow(QMainWindow):
         if body.get("mix"):
             from codedoctor.agents import mix
 
-            return dict(mix.PICK), body.get("reasoning")
+            return dict(mix.PICK), body.get("mix_tier") or mix.CUSTOM
         return None, body.get("reasoning")  # it ran on the agent's own settings: nothing chosen to show
 
     # --- what a question may spend: the user's limit, watched for every AI working on it ---------------------------------
@@ -1021,7 +1021,7 @@ class MainWindow(QMainWindow):
             if e["type"] != "tool_call":
                 continue
             args = data.get("arguments") or {}
-            shell = data.get("tool") == "run_command" or (data.get("tool") in ("claude_code", "codex") and args.get("tool") == "Bash")
+            shell = data.get("tool") == "run_command" or (data.get("tool") in ("claude_code", "codex", "antigravity") and args.get("tool") == "Bash")
             if shell and args.get("command"):
                 self.dock.ai_ran(e["agent"], str(args["command"])[:300])
             names = f"{data.get('tool', '')} {args.get('tool', '') if isinstance(args, dict) else ''}"
@@ -1039,7 +1039,7 @@ class MainWindow(QMainWindow):
         from codedoctor import makers
 
         args = args if isinstance(args, dict) else {}
-        engine = data.get("tool") in ("claude_code", "codex")
+        engine = data.get("tool") in ("claude_code", "codex", "antigravity")
         name = args.get("tool") if engine else data.get("tool")
         if not isinstance(name, str):
             return None
@@ -1404,9 +1404,28 @@ def main(argv: list[str] | None = None) -> int:
     from codedoctor import engines
 
     engines._stop_all()
+    end_process(code)
+
+
+def end_process(code: int) -> None:
+    """The end of Lumen, once the windows are closed. os._exit still let Windows unload every library, and Qt WebEngine's
+    Chromium crashed while being unloaded: an access violation (-1073741819) on every exit, even after the window had
+    closed cleanly (the portable release check, 2026-12-01). TerminateProcess ends the process without that unloading;
+    everything worth keeping is written by then (the backend and the files close with the window)."""
     for stream in (sys.stdout, sys.stderr):  # pythonw has none: nothing to flush, and not an error at exit
         if stream is not None:
-            stream.flush()
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.windll.kernel32
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        kernel.TerminateProcess(kernel.GetCurrentProcess(), code & 0xFFFFFFFF)
     os._exit(code)
 
 

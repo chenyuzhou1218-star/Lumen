@@ -104,6 +104,17 @@ def argv(conf, exe: list[str], mcp: dict | None = None, model: str | None = None
     return out + ["-"]
 
 
+def text_rule() -> str:
+    """Windows PowerShell 5.1 reads a file in the local code page unless told otherwise: in the mixed-mode real run
+    (2026-12-01) Beacon read the UTF-8 snake.html with a bare Get-Content, saw garbled Chinese and a quote eaten by it,
+    and sent Spark to fix a file that was fine (one more round, about 300,000 tokens)."""
+    if os.name != "nt":
+        return ""
+    return ("This is Windows: read text files as UTF-8 (Get-Content -Encoding UTF8, or [IO.File]::ReadAllText(path, "
+            "[Text.Encoding]::UTF8)). A bare Get-Content shows Chinese and other non-ASCII text garbled, and the file "
+            "looks broken when it is not.")
+
+
 def _member_prompt(conf, body: dict, setup: dict, cfg) -> str:
     """The instructions for a member of the Lumen team: who it is, what its sandbox lets it do."""
     from codedoctor import engines
@@ -119,6 +130,8 @@ def _member_prompt(conf, body: dict, setup: dict, cfg) -> str:
         rules.append("You do not edit files yourself: hand changes to the member whose job they are, with ask_team.")
     elif "edit_file" not in have:
         rules.append("Editing files is another member's job: say in your report what should change and where.")
+    if text_rule():
+        rules.append(text_rule())
     names = ", ".join(t[1:] for t in setup["toolsets"] if t.startswith("@"))
     if names:
         rules.append(f"Your tools from Lumen are on the MCP server `codedoctor`: {names}. Search your tools for them if "
@@ -152,7 +165,8 @@ def prompt(conf, body: dict, read_only: bool = False) -> str:
 
     from codedoctor.agents.runtime import history_text
 
-    return f"{history_text(body)}{body['title']}\n\n{body['instructions']}\n\n{SYSTEM} {commands}\n\n{engines.STATUS_RULE}"
+    return (f"{history_text(body)}{body['title']}\n\n{body['instructions']}\n\n{SYSTEM} {commands} {text_rule()}\n\n"
+            f"{engines.STATUS_RULE}")
 
 
 _READ = re.compile(r"^(?:Get-Content|cat|type)\s+(?:-(?:LiteralPath|Path)\s+)?['\"]?([^'\"|;]+?)['\"]?(?:\s|$)", re.I)
@@ -288,6 +302,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
             usage.cached_tokens += int(u.get("cached_input_tokens") or 0)
             state["done"] = True
             s.journal.append(rt.id, "model_response", {"finish": "completed", "tool_calls": 0, "engine": NAME,
+                                                       **({"model": body["engine_model"]} if body.get("engine_model") else {}),
                                                        "input_tokens": int(u.get("input_tokens") or 0),
                                                        "output_tokens": int(u.get("output_tokens") or 0),
                                                        "cached_tokens": int(u.get("cached_input_tokens") or 0)}, task_id=task_id)
@@ -305,7 +320,10 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
             outcome = "done"
         else:
             said = state["error"] or err[-800:]
-            if re.search(r"log ?in|401|unauthori[sz]ed|auth", said, re.I):
+            if engines.out_of_quota(NAME, said):  # 综合模式 moves the job to another engine (agents/runtime.py)
+                found["quota"] = {"until": 0, "why": said[-400:]}
+                outcome, report = "failed", f"Codex 的额度用完了。它说：{said[-400:]}"
+            elif re.search(r"log ?in|401|unauthori[sz]ed|auth", said, re.I):
                 outcome, report = "blocked", ("Codex 没有登录（或登录过期）。在终端运行一次 codex，按提示登录，再回来重试。\n\n"
                                               f"它说：{said[-400:]}")
             else:

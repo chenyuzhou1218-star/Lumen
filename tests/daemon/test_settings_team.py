@@ -100,10 +100,26 @@ def test_mixed_mode_models_are_assigned_and_used_without_a_restart(qapp, window,
     assert rows["lumen"] == rows["spark"] == ("claude-code", "claude-opus-5-5")
     assert rows["ray"] == ("claude-code", "claude-haiku-5-5")
     assert any(e["id"] == "claude-code" and e["kind"] == "engine" for e in s["endpoints"])  # it went in as a service
+    tiers = {x["key"]: x for x in s["mix_tiers"]}  # 设置 shows the six tiers as these engines have them
+    assert list(tiers) == ["t1", "t2", "t3", "t4", "t5", "t6"] and tiers["t6"]["name"] == "最高"
+    assert ("统筹", "Claude Code · Opus") in {(r["role"], r["model"]) for r in tiers["t6"]["rows"]}
     assert json.loads(win.web.bridge.settings_save())["ok"]
     assert win.d.s.config.agents["ray"].primary.endpoint == "claude-code"
     monkeypatch.setattr(mix, "options", lambda: [])
     assert "Claude Code" in act(win, "mix_auto")["error"]  # neither installed: nothing to assign, said so
+
+
+def test_a_new_member_gets_the_cheap_claude_code_or_codex_model(qapp, window, monkeypatch):
+    """With the user's Claude Code set up as a service, a member they make starts on its cheap model, not Lumen's strong
+    one (the mixed-mode real run, 2026-12-01, where only Claude Code and Codex were set up)."""
+    from codedoctor.agents import mix
+
+    monkeypatch.setattr(mix, "options", lambda: [("Claude Code · Opus", "claude-code", "claude-opus-5-5"),
+                                                 ("Claude Code · Haiku", "claude-code", "claude-haiku-5-5")])
+    act(window, "mix_auto")  # puts Claude Code in as a service; Lumen is on Opus now
+    s = act(window, "member", name="Pixel", emoji="🦄")
+    made = next(a for a in window.models_page.raw["agents"] if a["id"] == "made1")
+    assert (made["endpoint"], made["model"]) == ("claude-code", "claude-haiku-5-5"), s.get("error")
 
 
 def test_a_removed_member_leaves_the_running_team(qapp, window):

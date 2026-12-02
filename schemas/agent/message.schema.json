@@ -68,10 +68,12 @@
         "anomaly": { "description": "Set on a subtask that follows up an anomaly of the investigation (docs/adr/0014).", "type": "string", "pattern": "^anm_[0-9A-HJKMNP-TV-Z]{26}$" },
         "assess_anomalies": { "description": "Set on the logic head's task to decide these anomalies (docs/adr/0014).", "type": "array", "minItems": 1, "maxItems": 500, "items": { "type": "string", "pattern": "^anm_[0-9A-HJKMNP-TV-Z]{26}$" } },
         "approval": { "description": "The user's choice for this chat (批准方式), made in the message box: ask = 全部问我 (every action except talking asks the user); auto (or absent) = 帮我审查 (only deleting files, and mouse or keyboard by computer use, ask the user); full = 完全放开 (nothing asks the user; the program's hard checks and the supervisor still apply).", "enum": ["ask", "auto", "full"] },
-        "engine": { "description": "Who does the work: claude_code / codex = the user's own Claude Code / Codex, headless (codedoctor/engines.py); absent = the project's agents.", "enum": ["claude_code", "codex"] },
+        "engine": { "description": "Who does the work: claude_code / codex = the user's own Claude Code / Codex, headless (codedoctor/engines.py); absent = the project's agents.", "enum": ["claude_code", "codex", "antigravity"] },
         "engine_model": { "description": "The engine's own model (its id, e.g. gpt-6.1-sol, opus); absent = the engine's own setting.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$" },
         "engine_effort": { "description": "The engine's own reasoning level, by its name; absent = the engine's own setting.", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"] },
-        "mix": { "description": "Mixed mode (综合模式, agents/mix.py): each member works on the model it was given in the settings; a job from Lumen may carry its own model.", "const": true },
+        "mix": { "description": "Mixed mode (综合模式, agents/mix.py): the work is spread over the user's own engines; a job from Lumen may carry its own model.", "const": true },
+        "mix_tier": { "description": "The tier the user chose for mixed mode (低 t1 ... 最高 t6), or custom = each member's own model from the settings.", "enum": ["t1", "t2", "t3", "t4", "t5", "t6", "custom"] },
+        "mix_plan": { "description": "The tier's table, as the user's engines have it: for each kind of work, the model a job of that kind gets when Lumen names none.", "type": "object", "additionalProperties": false, "properties": { "lead": { "$ref": "#/$defs/mixSlot" }, "frontend": { "$ref": "#/$defs/mixSlot" }, "backend": { "$ref": "#/$defs/mixSlot" }, "check": { "$ref": "#/$defs/mixSlot" }, "legwork": { "$ref": "#/$defs/mixSlot" } } },
         "chat": { "description": "Small talk (a greeting, thanks, who are you): answered in one short reply, not investigated (agents/smalltalk.py).", "const": true },
         "chat_of": { "description": "The conversation this message continues: its first task. The window lists a conversation once and shows its turns in order.", "$ref": "defs.schema.json#/$defs/taskId" },
         "history": { "description": "The conversation's earlier turns (Daemon.chat_history), given to the model like any chat; for a Lumen team member its earlier jobs (agents/team.py).", "type": "array", "maxItems": 40, "items": { "type": "object", "required": ["user", "assistant"], "additionalProperties": false, "properties": { "user": { "type": "string", "maxLength": 8000 }, "assistant": { "type": "string", "maxLength": 8000 } } } },
@@ -94,6 +96,17 @@
           },
           "additionalProperties": false
         }
+      },
+      "additionalProperties": false
+    },
+    "mixSlot": {
+      "description": "One model of a mixed-mode tier: the engine's service id, its model, and the level (Antigravity's models carry one).",
+      "type": "object",
+      "required": ["endpoint", "model"],
+      "properties": {
+        "endpoint": { "enum": ["claude-code", "codex", "antigravity"] },
+        "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$" },
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max", "ultra"] }
       },
       "additionalProperties": false
     },

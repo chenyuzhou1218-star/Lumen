@@ -492,6 +492,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .think-stops button { width: 48px; text-align: center; font-size: 0.7188rem; color: var(--ink3); border-radius: 6px; line-height: 20px; transition: color .12s; }
 .think-stops button:hover { color: var(--ink); }
 .think-stops button.on { color: var(--ink); font-weight: 600; }
+.think-note { padding: 6px 8px 0; font-size: 0.6875rem; line-height: 1.45; color: var(--ink3); }
 
 /* the browser's frame (Browser.jsx): the web pages themselves are Chromium */
 .b-frame { display: flex; flex-direction: column; min-height: 120px; background: var(--paper); position: relative; flex: none; }

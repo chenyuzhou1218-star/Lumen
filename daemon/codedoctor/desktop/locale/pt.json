@@ -1673,7 +1673,23 @@
     "等宽": "Monoespaçada",
     "只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型": "Apenas suas assinaturas do Claude Code e do Codex, sem chamadas de API; cada membro usa o modelo atribuído a ele",
     "综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "O modo misto usa apenas o seu próprio Claude Code ou Codex (na sua assinatura, sem chamadas de API): primeiro instale um deles neste computador e entre na conta.",
-    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "O modo misto usa apenas o seu próprio Claude Code e Codex, nas suas assinaturas, e não chama nenhuma API. Quando você escolhe “Modo misto” no menu de modelos ao lado da caixa de mensagem, cada membro usa o modelo atribuído a ele aqui: os fortes para o trabalho de pensar (coordenar, escrever código, revisar), os baratos para o trabalho braçal (pesquisar, organizar arquivos, supervisionar), para economizar sua cota. “Deixar o Lumen atribuir” os distribui uma vez pelo nome do modelo; mude o que quiser. Um membro definido aqui com um modelo de API passa para o Claude Code ou o Codex no modo misto."
+    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "O modo misto usa apenas o seu próprio Claude Code e Codex, nas suas assinaturas, e não chama nenhuma API. Quando você escolhe “Modo misto” no menu de modelos ao lado da caixa de mensagem, cada membro usa o modelo atribuído a ele aqui: os fortes para o trabalho de pensar (coordenar, escrever código, revisar), os baratos para o trabalho braçal (pesquisar, organizar arquivos, supervisionar), para economizar sua cota. “Deixar o Lumen atribuir” os distribui uma vez pelo nome do modelo; mude o que quiser. Um membro definido aqui com um modelo de API passa para o Claude Code ou o Codex no modo misto.",
+    "档位": "Nível",
+    "偏低": "Um pouco baixo",
+    "普通": "Normal",
+    "极高": "Muito alto",
+    "自定义": "Personalizado",
+    "统筹": "Coordenação",
+    "前端": "Front-end",
+    "后端": "Back-end",
+    "跑腿": "Tarefas simples",
+    "每个成员用设置里分给它的模型": "Cada membro usa o modelo que recebeu nas configurações",
+    "只用你自己的 Claude Code、Codex 和 Antigravity 订阅，不调用 API；在上面选档位": "Só os seus próprios planos do Claude Code, Codex e Antigravity, sem API; escolha um nível acima",
+    "综合模式只用你自己的 Claude Code、Codex 或 Antigravity（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "O modo misto usa só o seu próprio Claude Code, Codex ou Antigravity (seus planos, sem API): instale um neste computador e entre primeiro.",
+    "综合模式只用你自己的 Claude Code、Codex 和 Antigravity，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”，再选一个档位：活按种类分给下面这一档的模型，Lumen 每派一件活都会写明用哪个。某一边的额度用完了，会自动换到另一边接着做，聊天里会写出来。": "O modo misto usa só o seu próprio Claude Code, Codex e Antigravity, nos seus planos, nunca uma API. Escolha “Modo misto” no menu de modelos ao lado da caixa de mensagem e depois um nível: cada tipo de trabalho vai para o modelo desse nível abaixo, e a Lumen diz o modelo em cada tarefa que entrega. Quando a cota de um lado acaba, o trabalho passa sozinho para outro, e o chat avisa.",
+    "档位选“自定义”时，每个成员用这里给它的模型。点“让 Lumen 分配”按“普通”档自动填一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用你自己的引擎。": "Com o nível “Personalizado”, cada membro usa o modelo dado a ele aqui. “Deixar a Lumen distribuir” preenche pelo nível “Normal”, e você pode mudar tudo; um membro com um modelo de API aqui usa no lugar um dos seus próprios motores no modo misto.",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} ficou sem cota; o resto do trabalho vai para {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} ficou sem cota e nenhum outro motor pode continuar, então o trabalho parou"
   },
   "templates": {
     "浏览器打开 {0}": "Navegador: abrir {0}",
@@ -1947,6 +1963,8 @@
     "已接入 {0} 个生成服务": "{0} serviços de geração conectados",
     "用 {0} 生成一段视频": "Criar um vídeo com {0}",
     "用 {0} 生成一张图片": "Criar uma imagem com {0}",
-    "用 {0} 生成一段音频": "Criar um áudio com {0}"
+    "用 {0} 生成一段音频": "Criar um áudio com {0}",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} ficou sem cota; o resto do trabalho vai para {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} ficou sem cota e nenhum outro motor pode continuar, então o trabalho parou"
   }
 }

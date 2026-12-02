@@ -52,10 +52,10 @@ def test_mixed_mode_runs_only_on_claude_code_and_codex_never_an_api(monkeypatch)
     assert plan["ray"] == plan["beacon"] == ("claude-code", "claude-haiku-5-5")
     eps = {"ds": _ep("ds")}
     # a member on an API model works on the engine model its share of the work gets; one given an engine model keeps it
-    assert mix.engine_for(eps, "ray", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5")
-    assert mix.engine_for(eps, "spark-h2", "ds", "deepseek-chat") == ("claude_code", "claude-opus-5-5")
-    assert mix.engine_for(eps, "made1", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5")
-    assert mix.engine_for(eps, "ray", "codex", "gpt-6.1-sol") == ("codex", "gpt-6.1-sol")
+    assert mix.engine_for(eps, "ray", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5", None)
+    assert mix.engine_for(eps, "spark-h2", "ds", "deepseek-chat") == ("claude_code", "claude-opus-5-5", None)
+    assert mix.engine_for(eps, "made1", "ds", "deepseek-chat") == ("claude_code", "claude-haiku-5-5", None)
+    assert mix.engine_for(eps, "ray", "codex", "gpt-6.1-sol") == ("codex", "gpt-6.1-sol", None)
     assert mix.engine_for(eps, "ray", "ds", "x", choices=[]) is None  # neither installed: nothing to move it to
     conf = SimpleNamespace(endpoints=eps, agents={
         "lumen": SimpleNamespace(team=True, primary=ModelChoice("ds", "deepseek-reasoner")),
@@ -69,6 +69,8 @@ def test_mixed_mode_runs_only_on_claude_code_and_codex_never_an_api(monkeypatch)
     rt = SimpleNamespace(id="ray", s=SimpleNamespace(config=SimpleNamespace(endpoints=eps)),
                          cfg=SimpleNamespace(primary=ModelChoice("ds", "deepseek-chat")))
     rt._mixed = lambda body: bool(body.get("mix"))
+    rt._root_body = lambda body: body
+    rt._swap_out = lambda *a: None
     got = AgentRuntime._engine_body(rt, {"task_id": "t", "mix": True})
     assert got["engine"] == "claude_code" and got["engine_model"] == "claude-haiku-5-5" and "model" not in got
     picked = AgentRuntime._engine_body(rt, {"task_id": "t", "mix": True, "model": {"endpoint": "codex", "model": "gpt-6.1-sol"}})
@@ -202,15 +204,27 @@ def test_mixed_mode_is_in_the_model_menu_and_goes_with_the_message(qapp, window,
     box = json.loads(win.web.bridge.set_model("home", json.dumps(mix.PICK)))
     assert box["model"] == "综合模式" and any(m["pick"] == mix.PICK for m in box["models"])
     assert win.valid_pick(mix.PICK)
+    # the level menu offers the tiers, 普通 first chosen, each with its models; 自定义 last (the user, 2026-12-01)
+    assert [lv["key"] for lv in box["levels"]] == ["t1", "t2", "t3", "t4", "t5", "t6", "custom"] and box["level"] == "t3"
+    assert [lv["name"] for lv in box["levels"]][:3] == ["低", "偏低", "普通"] and box["level_label"] == "档位"
+    assert "Opus" in next(lv["note"] for lv in box["levels"] if lv["key"] == "t6")
+    box = json.loads(win.web.bridge.set_level("home", "t5"))
+    assert box["level"] == "t5"
     assert json.loads(win.web.bridge.send("home", "做张海报"))["ok"]
     tid = win.task_view.task_id
     from codedoctor.agents import orchestration as orch
 
     body = orch.body_of(orch.task_row(win.d.s, tid))
-    assert body.get("mix") is True and "model" not in body
+    assert body.get("mix") is True and "model" not in body and "reasoning" not in body
+    assert body["mix_tier"] == "t5" and body["mix_plan"]["lead"] == {"endpoint": "claude-code", "model": "claude-opus-5-5"}
     assert "- claude-code/claude-haiku-5-5 (" in body["instructions"]  # Lumen is told which models there are
+    assert "极高" in body["instructions"] and "on every job" in body["instructions"]  # and the table it routes by
     assert f"- fake/{win._test_model} (" not in body["instructions"]  # and no API model among them
-    assert win.pick_of_turn(orch.task_row(win.d.s, tid))[0] == mix.PICK
+    assert win.pick_of_turn(orch.task_row(win.d.s, tid)) == (mix.PICK, "t5")
+    win.remember_pick(win.home.composer)  # the tier is kept with the pick for the next box
+    from codedoctor.desktop import prefs
+
+    assert prefs.load()["last_level"] == "t5"
 
 
 def test_a_generated_picture_is_edited_and_saved_beside_it(qapp, window):

@@ -126,6 +126,14 @@ def _steps(daemon, task_id: str, limit: int = 400) -> list[dict]:
         elif t == "model_error":
             busy = d.get("status") == 429 and d.get("retryable")
             out.append({"kind": "note" if busy else "error", "text": _t("模型服务正忙，自动等一会儿再试") if busy else _t("模型出错：") + str(d.get('error', ''))[:200], "at": e["at"]})
+        elif t == "mix_switch":  # 综合模式: an engine's quota ran out and the work went on elsewhere (agents/runtime.py)
+            from codedoctor import engines
+
+            gone = engines.TITLES.get(d.get("engine", ""), d.get("engine", ""))
+            if d.get("to"):
+                out.append({"kind": "note", "text": _t("{0} 的额度用完了，后面的活改用 {1}").replace("{0}", gone).replace("{1}", d["to"]), "at": e["at"]})
+            else:
+                out.append({"kind": "error", "text": _t("{0} 的额度用完了，别的引擎也都用不了，停下了").replace("{0}", gone), "at": e["at"]})
         elif t in ("budget_stop", "stall_stop"):
             out.append({"kind": "error", "text": _t("预算用完，停止" if t == "budget_stop" else "连续几步没有新进展，停止"), "at": e["at"]})
         elif t == "state_change" and d.get("state") == "remembering":  # a new conversation waits for the memory (memory/digest.py)
@@ -415,8 +423,8 @@ class Bridge(QObject):
         models = []
         from codedoctor.agents import mix
 
-        if mix.options():  # 综合模式: each member on its own Claude Code or Codex model, no API (agents/mix.py)
-            models.append({"group": "综合模式", "label": _t("按分工用不同的模型"), "note": _t("只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型"),
+        if mix.options():  # 综合模式: the work spread over the user's own engines by its kind, no API (agents/mix.py)
+            models.append({"group": "综合模式", "label": _t("按分工用不同的模型"), "note": _t("只用你自己的 Claude Code、Codex 和 Antigravity 订阅，不调用 API；在上面选档位"),
                            "pick": dict(mix.PICK)})
         for e in engines.NAMES:
             if not engines.get(e).executable():
@@ -426,10 +434,16 @@ class Bridge(QObject):
         for title, endpoint, model in c.choices:
             models.append({"group": title.split(" · ")[0], "label": model, "pick": {"endpoint": endpoint, "model": model}})
         shown = (c.model_choice or {}).get("model", "")
+        levels = [{"key": k, "name": _t(name(k))} for k in keys]
+        label = None
         if (c.model_choice or {}).get("mix"):
             shown = _t("综合模式")
-        return {"model": shown, "pick": c.model_choice, "models": models,
-                "levels": [{"key": k, "name": _t(name(k))} for k in keys], "level": c.level,
+            label = _t("档位")
+            for lv in levels:  # each tier's models, on hover and under the slider
+                rows = mix.tier_rows(lv["key"])
+                lv["note"] = " · ".join(f"{_t(r)} {m}" for r, m in rows) if rows else _t("每个成员用设置里分给它的模型")
+        return {"model": shown, "pick": c.model_choice, "models": models, "level_label": label,
+                "levels": levels, "level": c.level,
                 "approval": c.approval, "mentions": [{"key": k, "name": MENTIONS.get(k, k)} for k in c.mentions],
                 "files": [n for n, _ in c.attached], "running": False,
                 "tool": bool(self.win.tool_view.isVisible())}  # an @ tool's window is above: the new chat folds away
@@ -498,8 +512,10 @@ class Bridge(QObject):
             from codedoctor.agents import mix
 
             conf = self.win.cfg
-            choices = mix.options()  # Claude Code and Codex only: no API in this mode
-            text += HIDDEN + mix.brief(conf.endpoints, choices, mix.plan_of(conf, choices))
+            choices = mix.options()  # the user's own engines only: no API in this mode
+            tier = c.level if c.level in dict(mix.TIERS) else None
+            text += HIDDEN + mix.brief(conf.endpoints, choices, mix.plan_of(conf, choices), tier,
+                                       mix.tier_plan(tier, choices) if tier else None)
         c.edit.setPlainText(text)
         self.win.last_submit_ok = False
         c._send()  # the same path as the old box: @ tools named, files fenced as data, then MainWindow.submit

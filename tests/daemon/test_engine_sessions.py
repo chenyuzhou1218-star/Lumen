@@ -96,6 +96,10 @@ async def test_the_second_message_is_counted_on_its_own(daemon):
     rows = [e["data"] for e in daemon.s.journal.read(task_id=second) if e["type"] == "model_response"]
     assert rows[0]["cost_usd"] == pytest.approx(.01) and rows[0]["reused"] is True and rows[0]["total_ms"] >= rows[0]["first_ms"]
     assert rows[0]["input_tokens"] == 3002 and rows[0]["output_tokens"] == 12
+    assert "model" not in rows[0]  # the engine's own default: nothing was asked for
+    third, _ = await say(daemon, "3+3", engine_model="claude-sonnet-5-5")
+    rows = [e["data"] for e in daemon.s.journal.read(task_id=third) if e["type"] == "model_response"]
+    assert rows[0]["model"] == "claude-sonnet-5-5"  # 综合模式: the record says which model did the work
 
 
 async def test_another_conversation_has_its_own(daemon, stand_in):

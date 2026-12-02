@@ -24,7 +24,7 @@ TOOL_CN = {"list_dir": "查看目录", "read_file": "读取文件", "search_text
            "cluster_status": "调查进度", "cluster_impact": "业务影响树", "report_anomaly": "上报异常",
            "anomaly_inbox": "查看异常收件箱", "decide_anomaly": "首脑决策异常", "resolve_anomaly": "确认异常已解决",
            "checklist_update": "细节审查清单", "edit_file": "修改代码", "create_file": "新建文件",
-           "claude_code": "Claude Code", "codex": "Codex", "ask_team": "交给团队", "spawn_helpers": "派一次性助手",
+           "claude_code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity", "ask_team": "交给团队", "spawn_helpers": "派一次性助手",
            "web_search": "搜索网页", "fetch_page": "打开网页", "wait_and_look": "等待并查看画面",
            "browser_open": "浏览器打开", "browser_read": "浏览器读页面", "browser_back": "浏览器后退",
            "browser_click": "浏览器点击", "browser_type": "浏览器输入", "browser_look": "看网页画面", "browser_mouse": "在网页里用鼠标",
@@ -193,7 +193,7 @@ def describe_tool_call(tool: str, args: dict) -> str:
         return f"确认异常已解决 {a.get('anomaly_id', '')}"
     if tool == "anomaly_inbox":
         return "查看异常收件箱" + (f" {a['anomaly_id']}" if a.get("anomaly_id") else "")
-    if tool in ("claude_code", "codex"):  # the user's Claude Code / Codex at work (codedoctor/engines.py)
+    if tool in ("claude_code", "codex", "antigravity"):  # the user's Claude Code / Codex / Antigravity at work (engines.py)
         what = {"Read": "读取", "Edit": "修改", "MultiEdit": "修改", "Write": "写入", "Delete": "删除", "Bash": "执行命令",
                 "Grep": "搜索", "Glob": "查找文件", "LS": "查看目录", "TodoWrite": "更新待办", "Task": "派子代理",
                 "WebSearch": "搜索网页", "video_project": "查看视频", "video_edit": "剪辑视频",
@@ -201,8 +201,8 @@ def describe_tool_call(tool: str, args: dict) -> str:
         detail = a.get("path") or a.get("command") or a.get("pattern") or a.get("description") or ""
         if a.get("tool") in ("Edit", "MultiEdit") and "minus" in a:
             detail += f"  （-{a['minus']} +{a['plus']} 行）"
-        if tool == "codex":
-            return f"Codex · {what} {str(detail)[:100]}".rstrip()
+        if tool in ("codex", "antigravity"):
+            return f"{TOOL_CN[tool]} · {what} {str(detail)[:100]}".rstrip()
         return f"Claude Code · {what} {str(detail)[:100]}".rstrip()
     if tool == "checklist_update":
         if a.get("add"):

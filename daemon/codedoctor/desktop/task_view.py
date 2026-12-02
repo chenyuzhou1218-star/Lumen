@@ -207,7 +207,7 @@ class StepList(QWidget):
             row = StepRow(d["tool"], describe_tool_call(d["tool"], d.get("arguments", {})), when)
             self._append(row, e)
             self.rows_by_call[d.get("call_id")] = row
-            if d["tool"] in ("claude_code", "codex"):  # an engine's step is each thing it does (codedoctor/engines.py)
+            if d["tool"] in ("claude_code", "codex", "antigravity"):  # an engine's step is each thing it does (codedoctor/engines.py)
                 self.steps += 1
         elif t == "model_response" and d.get("total_ms") is not None:  # where the time went, on the header's tooltip
             self.timing = d

@@ -199,7 +199,7 @@
           "description": "openai_compatible covers OpenAI, DeepSeek, Ollama, LM Studio, llama.cpp server, vLLM and any service speaking /v1/chat/completions. 'scripted' is a deterministic fake for tests and demos. 'engine' is the user's own Claude Code or Codex (base_url engine:claude_code / engine:codex): an agent on it hands its investigations to that program (codedoctor/engines.py).",
           "enum": ["openai_compatible", "anthropic", "scripted", "engine"]
         },
-        "base_url": { "type": "string", "pattern": "^(https?://[^\\s]+|scripted:[^\\s]*|engine:(claude_code|codex))$" },
+        "base_url": { "type": "string", "pattern": "^(https?://[^\\s]+|scripted:[^\\s]*|engine:(claude_code|codex|antigravity))$" },
         "api_key_env": {
           "description": "Name of the environment variable holding the key. Omit for local servers that need none.",
           "type": "string",

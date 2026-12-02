@@ -17,17 +17,45 @@ import re
 import signal
 import subprocess
 
-NAMES = ("claude_code", "codex")
+NAMES = ("claude_code", "codex", "antigravity")
 TIMEOUT_S = 24 * 3600  # the user's limit for one run
 SILENT_S = 20 * 60  # the user's rule: an AI that shows nothing at all for this long, not even thinking, is closed
 
 
-TITLES = {"claude_code": "Claude Code", "codex": "Codex"}
+TITLES = {"claude_code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
 # Each engine's own reasoning levels, by the names it shows them under (Codex: Low ... Ultra; Claude Code: low ... max).
 # None of them has a "no thinking" level, so Lumen's 不思考/低/中/高/最高 is never offered for an engine.
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
 EFFORT_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra High", "max": "Max", "ultra": "Ultra"}
 CLAUDE_EFFORT_NAMES = {"low": "低", "medium": "中等", "high": "高", "xhigh": "超高", "max": "最高"}  # as Claude's own menu says
+
+
+# What each engine says when its account's quota or rate limit is used up, from the programs themselves (2026-12-01: the
+# strings in claude.exe and codex.exe; Antigravity's from its headless error text). In 综合模式 the job then goes to
+# another engine (agents/runtime.py _engine_run); a plain failure never does.
+QUOTA = {
+    "claude_code": re.compile(r"you['’]ve hit your (usage )?limit|usage limit reached|(5-hour|weekly|session|opus) limit "
+                              r"(reached|hit)|rate_limit_error", re.I),
+    "codex": re.compile(r"you['’]ve hit your usage limit|usage_limit_reached|usage ?limit ?exceeded|quota exceeded|"
+                        r"rate_limit_exceeded|rate limit reached|\b429\b|too many requests", re.I),
+    "antigravity": re.compile(r"resource[_ ]exhausted|quota (exceeded|exhausted|reached)|exceeded your (current )?quota|"
+                              r"rate[_ ]?limit|\b429\b|too many requests|usage limit|out of (credits|quota)", re.I),
+}
+
+
+def out_of_quota(name: str, text: str) -> bool:
+    """The engine's own words say its account's quota or rate limit is used up."""
+    pat = QUOTA.get(name)
+    return bool(pat and text and pat.search(text))
+
+
+def reset_at(value) -> float:
+    """A reset time as epoch seconds (some engines give milliseconds); 0 when none is given."""
+    try:
+        v = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return v / 1000 if v > 1e12 else v
 
 
 def effort_name(engine: str | None, key: str | None) -> str:
@@ -49,13 +77,18 @@ def status(name: str) -> str:
     exe = mod.executable()
     if not exe:
         return "missing"
-    argv = ([exe, "auth", "status"] if name == "claude_code" else [*exe, "login", "status"])
+    if name == "antigravity":  # agy has no status command: its model list comes only when it is signed in
+        argv = [exe, "models"]
+    else:
+        argv = ([exe, "auth", "status"] if name == "claude_code" else [*exe, "login", "status"])
     try:
         out = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                              env=env(), stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired):
         return "login"
     text = out.stdout + out.stderr
+    if name == "antigravity":
+        return "ready" if out.returncode == 0 and "gemini" in out.stdout.lower() else "login"
     if name == "claude_code":
         try:
             return "ready" if json.loads(out.stdout).get("loggedIn") else "login"
@@ -64,7 +97,7 @@ def status(name: str) -> str:
     return "ready" if out.returncode == 0 and "logged in" in text.lower() and "not logged in" not in text.lower() else "login"
 
 
-LOGIN_COMMAND = {"claude_code": "claude", "codex": "codex login"}
+LOGIN_COMMAND = {"claude_code": "claude", "codex": "codex login", "antigravity": "agy"}
 
 
 def endpoint(name: str) -> dict:

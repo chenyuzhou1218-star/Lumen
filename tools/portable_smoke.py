@@ -87,6 +87,18 @@ if proc is not None and proc.poll() is None:
 
 Path(os.environ["SMOKE_OUT"]).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 ok = not outside and all(result[k] for k in ("window", "chat_finished", "chat_says_portable_ok", "codecut_alive_after_12s"))
+# Lumen's own way out (desktop/app.main): the window closes first, which takes the page, the browser, the tool windows and
+# the backend down in order, and then app.end_process ends the process. Every run used to end with an access violation
+# (-1073741819) after ALL PASSED: Chromium crashed while Windows unloaded it, with or without the window still up.
+win.close()
+result["closed"] = pump(20, lambda: not win.isVisible())
+qapp.quit()
+pump(1)
+from codedoctor import engines  # noqa: E402
+
+engines._stop_all()
+print("window closed:", result["closed"], flush=True)
+ok = ok and result["closed"]
+Path(os.environ["SMOKE_OUT"]).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
 print("ALL PASSED" if ok else "SOMETHING FAILED", flush=True)
-sys.stdout.flush()
-os._exit(0 if ok else 1)
+app_mod.end_process(0 if ok else 1)  # as Lumen ends: no library unloading for Chromium to crash in

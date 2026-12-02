@@ -230,7 +230,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
           </button>
           <Pop open={menu === 'model'} close={close} className="up right models">
             {box.levels.length > 0 && (
-              <ThinkSlider levels={box.levels} value={box.level} onChange={async (k) => setBox(await api.setLevel(where, k))} />
+              <ThinkSlider levels={box.levels} value={box.level} label={box.level_label} onChange={async (k) => setBox(await api.setLevel(where, k))} />
             )}
             <div className="scroll">
               {groups.map((g) => (

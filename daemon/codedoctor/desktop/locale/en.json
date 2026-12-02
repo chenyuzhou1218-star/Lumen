@@ -1673,7 +1673,23 @@
     "等宽": "Mono",
     "只用你的 Claude Code 和 Codex 订阅，不调用 API；每个成员用分给它的模型": "Only your Claude Code and Codex subscriptions, no API calls; each member uses the model given to it",
     "综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "Mixed mode only uses your own Claude Code or Codex (on your subscription, no API calls): install and sign in to one of them on this computer first.",
-    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "Mixed mode only uses your own Claude Code and Codex, on your subscriptions, and calls no API. When you pick “Mixed mode” in the model menu next to the message box, each member uses the model given to it here: strong ones for thinking work (leading, writing code, checking), cheap ones for legwork (looking things up, sorting files, watching), to save your quota. “Let Lumen assign” splits them by model name once; change anything you like. A member set to an API model here switches to Claude Code or Codex in mixed mode."
+    "综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。": "Mixed mode only uses your own Claude Code and Codex, on your subscriptions, and calls no API. When you pick “Mixed mode” in the model menu next to the message box, each member uses the model given to it here: strong ones for thinking work (leading, writing code, checking), cheap ones for legwork (looking things up, sorting files, watching), to save your quota. “Let Lumen assign” splits them by model name once; change anything you like. A member set to an API model here switches to Claude Code or Codex in mixed mode.",
+    "档位": "Tier",
+    "偏低": "Fairly low",
+    "普通": "Normal",
+    "极高": "Very high",
+    "自定义": "Custom",
+    "统筹": "Lead",
+    "前端": "Frontend",
+    "后端": "Backend",
+    "跑腿": "Errands",
+    "每个成员用设置里分给它的模型": "Each member uses the model it was given in Settings",
+    "只用你自己的 Claude Code、Codex 和 Antigravity 订阅，不调用 API；在上面选档位": "Only your own Claude Code, Codex and Antigravity plans, no API; choose a tier above",
+    "综合模式只用你自己的 Claude Code、Codex 或 Antigravity（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。": "Mixed mode uses only your own Claude Code, Codex or Antigravity (your plans, no API): install one on this computer and sign in first.",
+    "综合模式只用你自己的 Claude Code、Codex 和 Antigravity，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”，再选一个档位：活按种类分给下面这一档的模型，Lumen 每派一件活都会写明用哪个。某一边的额度用完了，会自动换到另一边接着做，聊天里会写出来。": "Mixed mode uses only your own Claude Code, Codex and Antigravity, on your plans, never an API. Choose “Mixed mode” in the model menu next to the message box, then a tier: each kind of work goes to that tier's model below, and Lumen names the model on every job it hands out. When one side's quota runs out, the work moves to another side by itself, and the chat says so.",
+    "档位选“自定义”时，每个成员用这里给它的模型。点“让 Lumen 分配”按“普通”档自动填一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用你自己的引擎。": "With the tier “Custom”, each member uses the model given to it here. “Let Lumen assign” fills it in from the “Normal” tier, and you can change anything; a member set to an API model here uses one of your own engines instead in mixed mode.",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} has run out of quota; the rest of the work goes to {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} has run out of quota and no other engine can take over, so the work stopped"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",
@@ -1947,6 +1963,8 @@
     "已接入 {0} 个生成服务": "{0} generation services connected",
     "用 {0} 生成一段视频": "Make a video with {0}",
     "用 {0} 生成一张图片": "Make a picture with {0}",
-    "用 {0} 生成一段音频": "Make audio with {0}"
+    "用 {0} 生成一段音频": "Make audio with {0}",
+    "{0} 的额度用完了，后面的活改用 {1}": "{0} has run out of quota; the rest of the work goes to {1}",
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} has run out of quota and no other engine can take over, so the work stopped"
   }
 }

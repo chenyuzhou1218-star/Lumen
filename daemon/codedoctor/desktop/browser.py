@@ -364,6 +364,7 @@ class BrowserPage(QWidget):
         self.views: list = []
         self.agent_view = None
         self.local_ok: set[str] = set()  # addresses on this computer the user named for this work (tools_browser.py)
+        self.local_folders: set[str] = set()  # the project folders whose files Ray may open (tools_browser._project_folder)
         self.closed_tabs: list[str] = []
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -512,6 +513,8 @@ class BrowserPage(QWidget):
             def acceptNavigationRequest(self, target, kind, main):  # noqa: N802 (Qt naming)
                 if self is not getattr(owner.agent_view, "_page", None) or not local_host(target.toString()):
                     return True
+                if target.isLocalFile():  # Ray's tab: only a file of a project it was let into
+                    return owner.file_ok(target.toLocalFile())
                 return urlparse(target.toString()).netloc in owner.local_ok
 
             def javaScriptConsoleMessage(self, level, message, line, source):  # noqa: N802 (Qt naming)
@@ -719,6 +722,18 @@ class BrowserPage(QWidget):
     def agent_allow(self, netloc: str, done) -> None:
         self.local_ok.add(netloc)
         done(True)
+
+    def agent_allow_folder(self, folder: str, done) -> None:
+        self.local_folders.add(folder)
+        done(True)
+
+    def file_ok(self, path: str) -> bool:
+        """A file Ray's tab may open: in a project folder it was let into, nothing else on this computer."""
+        try:
+            p = Path(path).resolve()
+        except (OSError, ValueError):
+            return False
+        return any(p.is_relative_to(Path(f)) for f in self.local_folders)
 
     def agent_look(self, done) -> None:
         self._front()

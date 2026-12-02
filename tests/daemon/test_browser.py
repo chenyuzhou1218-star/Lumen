@@ -111,6 +111,32 @@ async def test_an_address_on_this_computer_opens_when_the_user_wrote_it(monkeypa
     assert res.ok and ("allow", "localhost:5173") in c.services.browser.log and ("open", "http://localhost:5173/") in c.services.browser.log
 
 
+async def test_a_page_the_team_made_in_the_project_opens_and_nothing_else_on_this_computer(tmp_path):
+    """The mixed-mode real run (2026-12-01): the team made snake.html and Ray, told to play it, was refused. A file of the
+    project opens; a file elsewhere, or one reached by going up out of the project, does not."""
+    from codedoctor.desktop.browser import BrowserPage
+
+    root = tmp_path / "game"
+    root.mkdir()
+    (root / "snake.html").write_text("<canvas></canvas>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("x", encoding="utf-8")
+    c = ctx()
+    c.services.config = SimpleNamespace(root=str(root))
+    res = await tools_browser.browser_open(c, {"url": (root / "snake.html").as_uri()})
+    assert res.ok and ("allow_folder", str(root.resolve())) in c.services.browser.log
+    for url in ((tmp_path / "secret.txt").as_uri(), (root / "snake.html").as_uri().replace("/snake.html", "/../secret.txt"),
+                (root / "missing.html").as_uri()):
+        c = ctx()
+        c.services.config = SimpleNamespace(root=str(root))
+        res = await tools_browser.browser_open(c, {"url": url})
+        assert not res.ok and not any(x[0] in ("open", "allow_folder") for x in c.services.browser.log), url
+    # the window's own check, for where the page then goes (a link, a redirect): only inside the folder let in
+    pane = SimpleNamespace(local_folders={str(root.resolve())})
+    assert BrowserPage.file_ok(pane, str(root / "snake.html"))
+    assert not BrowserPage.file_ok(pane, str(tmp_path / "secret.txt"))
+    assert not BrowserPage.file_ok(SimpleNamespace(local_folders=set()), str(root / "snake.html"))
+
+
 async def test_the_user_named_address_comes_from_the_users_words(make_config):
     from codedoctor.agents.daemon import Daemon
 

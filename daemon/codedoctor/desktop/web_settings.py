@@ -220,6 +220,20 @@ def _usage(win) -> dict:
             "who": [{"who": w, "fresh": short(f), "cost": round(c, 2) if c else 0, "answers": n} for w, f, c, n in s["by_who"][:12]]}
 
 
+def _mix_tiers() -> list[dict]:
+    """综合模式's six tiers as the user's engines have them, for 设置 to show (agents/mix.py); none without an engine."""
+    from codedoctor.agents import mix
+
+    try:
+        choices = mix.options()
+    except Exception:
+        return []
+    if not choices:
+        return []
+    return [{"key": k, "name": t(name), "rows": [{"role": t(r), "model": m} for r, m in mix.tier_rows(k, choices)]}
+            for k, name in mix.TIERS]
+
+
 def state(win) -> dict:
     from codedoctor import topology
     from codedoctor.desktop import i18n
@@ -243,6 +257,7 @@ def state(win) -> dict:
     out.update({
         "endpoints": [_endpoint(raw, e, page.pending_keys.get(e["id"], _NOTHING)) for e in raw["endpoints"]],
         "agents": [_agent(a, mode, workers) for a in raw["agents"]],
+        "mix_tiers": _mix_tiers(),
         "mode": mode, "levels": [{"value": k, "label": t(LEVEL_CN[k])} for k in LEVELS],
         "memory": {"recall": any(int((a.get("memory") or {}).get("recall_k", 8)) > 0 for a in raw["agents"]),
                    "embedding": {"endpoint": emb.get("endpoint") or "", "model": emb.get("model", ""),
@@ -557,15 +572,15 @@ def act(win, action: str, data: dict) -> dict:
 
             choices = mix.options()  # Claude Code and Codex only: this mode calls no API (the user, 2026-12-01)
             if not choices:
-                raise Refused(t("综合模式只用你自己的 Claude Code 或 Codex（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。"))
+                raise Refused(t("综合模式只用你自己的 Claude Code、Codex 或 Antigravity（走订阅，不调用 API）：先在这台电脑上装好并登录其中一个。"))
             have = {e["id"] for e in raw["endpoints"]}
             for eid in dict.fromkeys(c[1] for c in choices):  # the engines go in as services, so the table can show them
                 if eid not in have:
                     raw["endpoints"].append(engines.endpoint(mix.ENGINES[eid]))
             team = [a for a in raw["agents"] if a.get("team")]
-            plan = mix.auto_plan({}, choices, [mix.role(a["id"]) for a in team])
+            plan = mix.auto_plan({}, choices, [a["id"] for a in team])
             for a in team:
-                pick = plan.get(mix.role(a["id"]))
+                pick = plan.get(a["id"])
                 if pick:
                     a["endpoint"], a["model"] = pick
                     a.pop("fallbacks", None)  # fallbacks of the old model would not fit the new one
@@ -594,10 +609,13 @@ def act(win, action: str, data: dict) -> dict:
                 a = {"id": f"made{n}", "role": "worker", "endpoint": base["endpoint"], "model": base.get("model", ""),
                      "team": True, "tools": list(team.MADE_TOOLS), "member": look,
                      "context_budget_tokens": team.CONTEXT_TOKENS, "memory": {"recall_k": team.RECALL_K}}
-                choices = win._model_choices()
-                if choices:  # it only writes prompts and calls the generation tools: a light model is enough (the user can change it)
-                    from codedoctor.agents import mix
+                from codedoctor.agents import mix
 
+                # the user's Claude Code and Codex set up as services count too, first: with only those, the new member got
+                # Lumen's own strong model (mixed-mode real run, 2026-12-01)
+                have = {e["id"] for e in raw["endpoints"]}
+                choices = [c for c in mix.options() if c[1] in have] + win._model_choices()
+                if choices:  # it only writes prompts and calls the generation tools: a light model is enough (the user can change it)
                     pick = mix.auto_plan(win.cfg.endpoints, choices, ["ray"]).get("ray")
                     if pick:
                         a["endpoint"], a["model"] = pick

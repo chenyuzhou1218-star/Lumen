@@ -459,9 +459,21 @@ function Agents({ s, act }) {
               <div><b>{t('新建成员')}</b><span className="job">{t('起个名字、选个 emoji，专门负责生成图片和视频')}</span></div>
             </button>
           </div>
-          <div className="section-bar"><b>{t('综合模式的分工')}</b><span className="grow" />
+          <div className="section-bar"><b>{t('综合模式的分工')}</b></div>
+          <p className="muted">{t('综合模式只用你自己的 Claude Code、Codex 和 Antigravity，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”，再选一个档位：活按种类分给下面这一档的模型，Lumen 每派一件活都会写明用哪个。某一边的额度用完了，会自动换到另一边接着做，聊天里会写出来。')}</p>
+          {(s.mix_tiers || []).length > 0 && (
+            <div className="tiers">
+              {s.mix_tiers.map((tier) => (
+                <div className="tier" key={tier.key}>
+                  <b>{tier.name}</b>
+                  {tier.rows.map((r) => <div key={r.role}><span>{r.role}</span><i>{r.model}</i></div>)}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="section-bar"><b>{t('自定义')}</b><span className="grow" />
             <button className="btn" onClick={() => act('mix_auto', {})}>{t('让 Lumen 分配')}</button></div>
-          <p className="muted">{t('综合模式只用你自己的 Claude Code 和 Codex，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”时，每个成员用这里给它的模型：动脑的活（统筹、写代码、检查）用强的，跑腿的活（查资料、整理文件、监督）用便宜的，省额度。点“让 Lumen 分配”按模型名字自动分一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用 Claude Code 或 Codex。')}</p>
+          <p className="muted">{t('档位选“自定义”时，每个成员用这里给它的模型。点“让 Lumen 分配”按“普通”档自动填一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用你自己的引擎。')}</p>
           {table(team)}
         </>
       )}

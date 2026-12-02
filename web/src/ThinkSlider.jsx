@@ -4,7 +4,8 @@ import { t } from './i18n.js';
 /* How hard the model thinks, as the Qt window drew it (desktop/picker.py ThinkSlider): a thick rounded track; the knob
    follows the pointer and, let go, springs onto the nearest stop with a small overshoot; light flows along the filled part
    toward the knob; the top stop turns violet and bursts. ← → (and Home, End) move it from the keyboard. White or dark
-   with the window. levels: [{key, name}]; onChange(key) when a stop is chosen. */
+   with the window. levels: [{key, name, note?}]; onChange(key) when a stop is chosen. label: what the scale is (思考, or
+   综合模式's 档位); a stop's note (a tier's models) shows on hover and under the slider. */
 
 const H = 30;        // the track's height
 const PAD = 14;      // room around it for the top stop's glow and burst
@@ -17,7 +18,7 @@ function mix(a, b, k) {
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * q).toString(16).padStart(2, '0')).join('')}`; // hex, so it can be mixed again
 }
 
-export function ThinkSlider({ levels, value, onChange }) {
+export function ThinkSlider({ levels, value, onChange, label }) {
   const n = levels.length;
   const start = Math.max(0, levels.findIndex((l) => l.key === value));
   const canvas = useRef(null);
@@ -178,16 +179,17 @@ export function ThinkSlider({ levels, value, onChange }) {
   const name = levels[shown] ? levels[shown].name : '';
   return (
     <div className="think">
-      <div className="think-head"><span>{t('思考')}</span><b key={name}>{name}</b></div>
+      <div className="think-head"><span>{label || t('思考')}</span><b key={name}>{name}</b></div>
       <div ref={box} className="think-track" tabIndex={0} role="slider" aria-label={t('思考')} aria-valuemin={0} aria-valuemax={n - 1}
         aria-valuenow={shown} aria-valuetext={name} onKeyDown={key} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <canvas ref={canvas} style={{ height: H + 2 * PAD }} />
       </div>
       <div className="think-stops" style={{ padding: `0 ${PAD + H / 2 - 24}px` }}>
         {levels.map((l, i) => (
-          <button key={l.key} type="button" className={i === shown ? 'on' : ''} onClick={() => choose(i)} tabIndex={-1}>{l.name}</button>
+          <button key={l.key} type="button" className={i === shown ? 'on' : ''} onClick={() => choose(i)} tabIndex={-1} title={l.note || undefined}>{l.name}</button>
         ))}
       </div>
+      {levels[shown] && levels[shown].note && <div className="think-note">{levels[shown].note}</div>}
     </div>
   );
 }

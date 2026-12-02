@@ -1,14 +1,17 @@
 """Ray's hands on the built-in browser (desktop/browser.py): it opens pages, reads them, clicks and types, in a tab of
 its own that the user can watch. The window owns the browser, so these work while the window is open.
 
-Hard rules, here and not left to a model: nothing on this computer or the local network; no typing into password,
-card or code fields; no click on what signs in, pays, sends, publishes or deletes - those stop and go to the user.
+Hard rules, here and not left to a model: nothing on this computer or the local network, except an address the user
+wrote in the task and the files of the project itself (the team's own work: a game it made is checked by playing it);
+no typing into password, card or code fields; no click on what signs in, pays, sends, publishes or deletes - those stop
+and go to the user.
 """
 
 from __future__ import annotations
 
 import asyncio
 import re
+from pathlib import Path
 
 from codedoctor.agents.tools import TOOLS, Tool, ToolContext, ToolResult, _err, _obj
 
@@ -63,12 +66,36 @@ def _user_named(ctx: ToolContext, url: str) -> str | None:
     return netloc if netloc and netloc in words else None
 
 
+def _project_folder(ctx: ToolContext, url: str) -> str | None:
+    """The project folder, when url is a file:/// address of a file in it: the team's own work, which its members already
+    read, change and run. In the mixed-mode real run (2026-12-01) the team made snake.html and Ray could not open it to
+    play it, so "check that it plays" went to a headless browser started by hand."""
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+
+    u = urlparse(url)
+    root = getattr(getattr(ctx.services, "config", None), "root", None)
+    if u.scheme != "file" or u.netloc not in ("", "localhost") or not root:
+        return None
+    try:
+        path, folder = Path(url2pathname(u.path)).resolve(), Path(root).resolve()
+    except (OSError, ValueError):
+        return None
+    return str(folder) if path.is_file() and path.is_relative_to(folder) else None
+
+
 async def browser_open(ctx: ToolContext, args: dict) -> ToolResult:
     from codedoctor.agents.team import _public
 
     why = _allowed(ctx)
     if why:
         return _err(why)
+    folder = _project_folder(ctx, args["url"])
+    if folder:
+        await _call(ctx, "allow_folder", folder)
+        return _page(await _call(ctx, "open", args["url"]))
+    if args["url"].startswith("file:"):
+        return _err("only the files of this project open as file:/// addresses; this one is not in it")
     local = await asyncio.to_thread(_public, args["url"])
     if local:
         netloc = _user_named(ctx, args["url"])
@@ -191,7 +218,7 @@ COORD = {"type": "number", "minimum": 0, "maximum": 8000}
 REF = {"type": "integer", "minimum": 1, "maximum": 1000, "description": "the element's number from the latest page"}
 BROWSER_TOOLS = [
     Tool("browser_open", "Open a web page in the Lumen browser, in your own tab the user can watch. Returns its text and "
-                         "its numbered links, buttons and fields.",
+                         "its numbered links, buttons and fields. A page or game in this project opens by its file:/// address.",
          _obj({"url": {"type": "string", "minLength": 8, "maxLength": 2000}}, ["url"]), browser_open,
          effect_class="external", retry_safe=True),
     Tool("browser_read", "Read the page open in your browser tab again: its text and numbered elements.",

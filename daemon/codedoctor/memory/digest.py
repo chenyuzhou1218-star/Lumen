@@ -167,6 +167,11 @@ def _off() -> bool:
 def choice_of(rt, body: dict) -> dict | None:
     """The model the user chose for this turn, to write the memory with as well."""
     b = rt._engine_body(body)
+    if b.get("engine") == "antigravity":  # its terms: whole jobs only, never Lumen's own text calls - another engine writes it
+        from codedoctor import engines
+
+        other = next((n for n in ("claude_code", "codex") if engines.get(n).executable()), None)
+        return {"engine": other, "model": None} if other else None
     if b.get("engine"):
         return {"engine": b["engine"], "model": b.get("engine_model")}
     chosen = body.get("model") or {}

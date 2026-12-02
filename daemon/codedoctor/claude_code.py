@@ -308,9 +308,21 @@ def _listen(rt, task_id: str, usage, texts: list, got: dict, keep: bool, marks: 
         elif kind == "result":
             got["result"] = event
             return keep
+        elif kind == "rate_limit_event":  # the account's limit: "rejected" means this run was refused
+            info = event.get("rate_limit_info") or {}
+            if info.get("status") == "rejected":
+                got["quota"] = {"until": info.get("resetsAt"), "kind": info.get("rateLimitType")}
+        if kind == "assistant" and event.get("error") == "rate_limit":
+            got.setdefault("quota", {"until": None})
         return None
 
     return on_event
+
+
+def _model_of(body: dict) -> dict:
+    """The model this job asked Claude Code for, for the journal: in 综合模式 each member has its own (agents/mix.py), and
+    the record has to say which one did the work."""
+    return {"model": body["engine_model"]} if body.get("engine_model") else {}
 
 
 async def _conclude(rt, task_id: str, proc, outcome, err: str, usage, texts: list, got: dict, found: dict, cost, extra: dict | None = None):
@@ -331,8 +343,15 @@ async def _conclude(rt, task_id: str, proc, outcome, err: str, usage, texts: lis
                                                    "engine": NAME, "cost_usd": cost, **(extra or {})}, task_id=task_id)
     report = getattr(proc, "why", "") or (result or {}).get("result") or (texts[-1] if texts else "")
     if outcome is None:
-        if result is None:
+        if result is None and (got.get("quota") is not None or engines.out_of_quota(NAME, err[-2000:])):
+            outcome, report = "failed", f"Claude Code 的额度用完了。{err[-400:]}"
+            found["quota"] = {"until": engines.reset_at((got.get("quota") or {}).get("until")), "why": err[-400:]}
+        elif result is None:
             outcome, report = "failed", f"Claude Code stopped without a result. {err[-800:]}"
+        elif result.get("is_error") and (got.get("quota") is not None or engines.out_of_quota(NAME, report)):
+            outcome = "failed"
+            found["quota"] = {"until": engines.reset_at((got.get("quota") or {}).get("until")), "why": report[:400]}
+            report = f"Claude Code 的额度用完了。它说：{report}"
         elif result.get("is_error"):
             outcome = "blocked" if "authenticate" in report.lower() or "login" in report.lower() else "failed"
             if outcome == "blocked":
@@ -429,7 +448,8 @@ async def _talk(rt, msg: dict, body: dict, again: bool = False) -> tuple[str, st
     session.spent = total if total is not None else session.spent
     now = time.monotonic()
     timing = {"reused": knows, "prepare_ms": int((marks["sent"] - began) * 1000), "total_ms": int((now - began) * 1000),
-              "first_ms": int((marks.get("first", now) - marks["sent"]) * 1000), "api_ms": (result or {}).get("duration_api_ms")}
+              "first_ms": int((marks.get("first", now) - marks["sent"]) * 1000), "api_ms": (result or {}).get("duration_api_ms"),
+              **_model_of(body)}
     return await _conclude(rt, task_id, session.proc, outcome, err, usage, texts, got, found, cost, timing)
 
 
@@ -474,4 +494,5 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
         Path(mcp).unlink(missing_ok=True)  # it holds the link's token
     err = (await proc.stderr.read()).decode("utf-8", "replace").strip()
     result = got.get("result")
-    return await _conclude(rt, task_id, proc, outcome, err, usage, texts, got, found, (result or {}).get("total_cost_usd"))
+    return await _conclude(rt, task_id, proc, outcome, err, usage, texts, got, found, (result or {}).get("total_cost_usd"),
+                           _model_of(body))

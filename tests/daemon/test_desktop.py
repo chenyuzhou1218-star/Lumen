@@ -224,13 +224,13 @@ def test_first_run_asks_once_then_any_folder_opens_with_it(qapp, tmp_path, monke
     monkeypatch.setenv("CODEDOCTOR_HOME", str(tmp_path / "home"))
     stored = {}
     monkeypatch.setattr(secrets, "set_key", lambda eid, key: stored.__setitem__(eid, key))
-    monkeypatch.setattr(engines, "status", lambda name: {"claude_code": "missing", "codex": "ready"}[name])
+    monkeypatch.setattr(engines, "status", lambda name: {"claude_code": "missing", "codex": "ready", "antigravity": "missing"}[name])
     monkeypatch.setattr(engines, "models", lambda name: [{"id": "gpt-9-sol", "name": "GPT-9-Sol", "efforts": ["low"],
                                                           "default_effort": "low", "yours": True}] if name == "codex" else [])
     first_run._KNOWN.clear()
     assert projects.load_setup() is None
     w = first_run.FirstRun()
-    pump(qapp, 3, until=lambda: len(w.status) == 2)
+    pump(qapp, 3, until=lambda: len(w.status) == 3)
     assert w.use["codex"].isChecked() and not w.use["claude_code"].isEnabled()  # ready one ticked; missing one off
     assert w.preset.itemData(0) == "openai"
     w.use["claude_code"].setEnabled(True)

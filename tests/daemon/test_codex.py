@@ -110,6 +110,30 @@ async def test_only_the_users_no_makes_its_sandbox_read_only(make_config, projec
     assert "Change no files" in codex.prompt(cfg, {"title": "t", "instructions": "i"}, read_only=True)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the code page trouble is Windows PowerShell's")
+def test_codex_reads_text_as_utf8_on_windows(make_config):
+    """The mixed-mode real run (2026-12-01): a bare Get-Content showed the UTF-8 game garbled and Beacon called it broken."""
+    cfg = make_config()
+    assert "Get-Content -Encoding UTF8" in codex.prompt(cfg, {"title": "t", "instructions": "i"})
+    assert "Get-Content -Encoding UTF8" in codex.text_rule()
+
+
+async def test_the_record_says_which_codex_model_did_the_work(make_config, project, fake_codex):
+    """综合模式 gives each member its own model: the journal names it (the real run of 2026-12-01 could not tell)."""
+    import asyncio
+
+    cfg = make_config(permissions={"run_command": "deny", "write_files": True})
+    d = Daemon(cfg, poll_s=0.05)
+    await d.start()
+    try:
+        sub = d.submit_task("doctor", "fix", "The cart total is wrong", engine="codex", engine_model="gpt-6-luna")
+        await asyncio.wait_for(d.wait_for_report(sub["task_id"]), 30)
+        rows = [e["data"] for e in d.s.journal.read(task_id=sub["task_id"]) if e["type"] == "model_response"]
+    finally:
+        await d.halt()
+    assert rows and rows[-1]["engine"] == "codex" and rows[-1]["model"] == "gpt-6-luna"
+
+
 async def test_local_only_code_never_goes_to_codex(make_config, project, fake_codex):
     cfg = make_config(code_data_class="local_only", permissions={"run_command": "deny", "write_files": True})
     d, sub, report, steps = await _run(cfg)

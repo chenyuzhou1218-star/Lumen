@@ -274,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
                             help="这次调查调用的工具（和窗口里的 @ 一样）：codecut = 用 CodeCut 剪视频，code3d = 用 Code3D 和 Blender 做 3D，"
                                  "codesound = 做音乐音效，codepage = 做网页，codegame = 做小游戏，codedeck = 做幻灯片和文档，codedata = 分析数据，"
                                  "codecad = 做打印零件，codelab = 看训练日志，codetools = 几十个小工具，codefilm = 一句话出成片，codepdf = 照片转 PDF、合并、拆分、压缩。有窗口的工具会打开窗口实时显示")
-            sp.add_argument("--engine", choices=("claude_code", "codex"),
+            sp.add_argument("--engine", choices=("claude_code", "codex", "antigravity"),
                             help="交给谁来做：claude_code / codex = 你自己的 Claude Code / Codex（你的订阅）；"
                                  "快照、测试、复查照旧由 Lumen 做")
             sp.add_argument("--engine-model", help="--engine 用它自己的哪个模型，例如 gpt-6.1-sol、opus（默认：它自己的设置）")

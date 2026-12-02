@@ -310,6 +310,10 @@ class Composer(QFrame):
         """The levels the chosen model has, and their names: Lumen's 不思考 ... 最高, or an engine model's own
         (Codex: Low ... Ultra, as that model has them; Claude Code: Low ... Max) - an engine has no 不思考."""
         engine = (self.model_choice or {}).get("engine")
+        if (self.model_choice or {}).get("mix"):  # 综合模式: its tiers 低 ... 最高 and 自定义, not thinking levels (agents/mix.py)
+            from codedoctor.agents import mix
+
+            return [*(k for k, _ in mix.TIERS), mix.CUSTOM], mix.tier_name
         if not engine:
             return list(LEVELS), level_name
         from codedoctor import engines
@@ -343,7 +347,9 @@ class Composer(QFrame):
         self.model_choice = choice
         levels = self._levels()[0]
         if levels and self.level not in levels:  # e.g. 不思考 for Codex, Ultra for a model without it
-            self.level = "medium" if "medium" in levels else levels[0]
+            from codedoctor.agents import mix
+
+            self.level = "medium" if "medium" in levels else (mix.EVERYDAY if mix.EVERYDAY in levels else levels[0])
         self._show_model_btn()
 
     def _set_level(self, key: str | None, text: str) -> None:
@@ -360,10 +366,14 @@ class Composer(QFrame):
         if (self.model_choice or {}).get("own"):  # the lead's own model, shown so that nobody has to guess
             if self.level:
                 out["reasoning"] = self.level
-        elif (self.model_choice or {}).get("mix"):  # 综合模式 (agents/mix.py): each member on its own model
+        elif (self.model_choice or {}).get("mix"):  # 综合模式 (agents/mix.py): a tier's table, or each member's own model
+            from codedoctor.agents import mix
+
             out["mix"] = True
-            if self.level:
-                out["reasoning"] = self.level
+            out["mix_tier"] = self.level if self.level in dict(mix.TIERS) else mix.CUSTOM
+            plan = mix.tier_plan(out["mix_tier"])
+            if plan:
+                out["mix_plan"] = plan
         elif self.model_choice and self.model_choice.get("engine"):
             out["engine"] = self.model_choice["engine"]  # Claude Code / Codex on the user's subscription,
             if self.model_choice.get("id"):              # with its own model and level

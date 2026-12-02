@@ -399,7 +399,7 @@ class AgentRuntime:
         async def again(told: str, report: str) -> tuple[str, str]:
             redo = {**body, "instructions": told,
                     "history": [*(body.get("history") or []), {"user": body["instructions"], "assistant": report}]}
-            outcome, text, more = await engines.get(body["engine"]).run(self, msg, redo)
+            outcome, text, more = await self._engine_run(msg, redo)
             used, extra = found["usage"], more["usage"]
             for field in ("steps", "model_calls", "input_tokens", "output_tokens"):
                 setattr(used, field, getattr(used, field) + getattr(extra, field))
@@ -416,42 +416,128 @@ class AgentRuntime:
 
     def _engine_body(self, body: dict) -> dict:
         """The task as an engine takes it when this agent's model (or the one chosen for this task) is on an 'engine'
-        endpoint - Claude Code or Codex set up as a service: the engine, with that model."""
+        endpoint - Claude Code, Codex or Antigravity set up as a service: the engine, with that model. In 综合模式 the
+        model Lumen gave the job, else the tier's for its kind of work (agents/mix.py); an engine out of quota for this
+        task is passed over (_engine_run)."""
         if body.get("engine"):
             return body
         chosen = body.get("model") or {}
         endpoint, model = (chosen["endpoint"], chosen["model"]) if chosen.get("endpoint") else \
             (self.cfg.primary.endpoint, self.cfg.primary.model)
         ep = self.s.config.endpoints.get(endpoint)
-        if ep is not None and ep.kind == "engine":
-            name = ep.base_url.split(":", 1)[1]
-        elif self._mixed(body):  # 综合模式 calls no API (the user, 2026-12-01): the engine model the plan gives (agents/mix.py)
+        effort = None
+        if self._mixed(body):  # 综合模式 calls no API (the user, 2026-12-01)
             from codedoctor.agents import mix
 
-            got = mix.engine_for(self.s.config.endpoints, self.id, endpoint, model)
+            root = self._root_body(body)
+            got = mix.engine_for(self.s.config.endpoints, self.id, endpoint, model, plan=root.get("mix_plan"),
+                                 given=bool(chosen.get("endpoint")))
             if got is None:
                 return body
-            name, model = got
+            name, model, effort = got
+            swapped = self._swap_out(body, name, model, effort)
+            if swapped:
+                name, model, effort = swapped
+        elif ep is not None and ep.kind == "engine":
+            name = ep.base_url.split(":", 1)[1]
         else:
             return body
         out = {k: v for k, v in body.items() if k != "model"}
         out["engine"] = name
         out.setdefault("engine_model", model)
+        if effort:
+            out.setdefault("engine_effort", effort)
         return out
 
-    def _mixed(self, body: dict) -> bool:
-        """This task belongs to a message sent in 综合模式."""
-        if body.get("mix"):
-            return True
-        if not body.get("task_id"):
-            return False
+    def _root_body(self, body: dict) -> dict:
+        """The body of the message this task belongs to (itself, for the message's own task)."""
+        if body.get("mix") or not body.get("task_id"):
+            return body
         from codedoctor.agents import orchestration as orch
 
         try:
-            root = orch.task_row(self.s, orch.root_of(self.s, body["task_id"]))
+            return orch.body_of(orch.task_row(self.s, orch.root_of(self.s, body["task_id"])) or {})
         except Exception:
-            return False
-        return bool(orch.body_of(root or {}).get("mix"))
+            return {}
+
+    def _mixed(self, body: dict) -> bool:
+        """This task belongs to a message sent in 综合模式."""
+        return bool(self._root_body(body).get("mix"))
+
+    def _quota_out(self, body: dict) -> dict:
+        """{engine: until (epoch seconds, or 0 for the rest of the task)}: the engines whose quota ran out in this task."""
+        import time as _time
+        from codedoctor.agents import orchestration as orch
+
+        try:
+            root = orch.root_of(self.s, body["task_id"]) if body.get("task_id") else ""
+        except Exception:
+            root = body.get("task_id", "")
+        out = self.s.__dict__.setdefault("_mix_quota_out", {}).setdefault(root, {})
+        for name, until in list(out.items()):
+            if until and until < _time.time():  # its reset time has passed: it may work again
+                del out[name]
+        return out
+
+    def _swap_out(self, body: dict, name: str, model: str, effort: str | None) -> tuple | None:
+        """In 综合模式, the counterpart on another engine when this one is out of quota for this task, else None."""
+        out = self._quota_out(body)
+        if name not in out:
+            return None
+        from codedoctor.agents import mix
+
+        got = mix.alternatives((name.replace("_", "-"), model, effort), mix.options(), set(out),
+                               self._root_body(body).get("mix_tier"))
+        return (mix.ENGINES[got[0]], got[1], got[2]) if got else None
+
+    async def _engine_run(self, msg: dict, body: dict) -> tuple[str, str, dict]:
+        """The engine does the job. In 综合模式, when its quota or rate limit is used up (the engine says so: found
+        "quota"), the job is done again at once on the counterpart model of another engine, that engine is left out for
+        the rest of the task (or until the reset time it gave), and the switch is shown in the chat (the user,
+        2026-12-01). With every engine out, the job stops and says so."""
+        from codedoctor import engines
+        from codedoctor.agents import mix
+
+        if self._mixed(body):  # an engine already out in this task: straight to its counterpart
+            swapped = self._swap_out(body, body["engine"], body.get("engine_model") or "", body.get("engine_effort"))
+            if swapped:
+                body = {**body, "engine": swapped[0], "engine_model": swapped[1]}
+                body.pop("engine_effort", None)
+                if swapped[2]:
+                    body["engine_effort"] = swapped[2]
+        while True:
+            outcome, summary, found = await engines.get(body["engine"]).run(self, msg, body)
+            quota = found.get("quota")
+            if quota is None or not self._mixed(body):
+                return outcome, summary, found
+            out = self._quota_out(body)
+            out[body["engine"]] = float(quota.get("until") or 0)
+            was = engines.label(body)
+            alt = mix.alternatives((body["engine"].replace("_", "-"), body.get("engine_model") or "", body.get("engine_effort")),
+                                   mix.options(), set(out), self._root_body(body).get("mix_tier"))
+            title, gone = engines.TITLES.get(body["engine"], body["engine"]), body["engine"]
+            if alt is None:
+                self._mix_note(body, {"engine": gone, "from": was, "to": None})
+                names = "、".join(engines.TITLES[n] for n in engines.NAMES)
+                return "failed", (f"{title} 的额度用完了，{names} 也都用不了了（额度用完或没有安装），这一步停下了。"
+                                  f"等额度恢复后再试。\n\n{title} 说：{str(quota.get('why') or summary)[:400]}"), found
+            body = {**body, "engine": mix.ENGINES[alt[0]], "engine_model": alt[1]}
+            body.pop("engine_effort", None)
+            if alt[2]:
+                body["engine_effort"] = alt[2]
+            self._mix_note(body, {"engine": gone, "from": was, "to": engines.label(body)})
+
+    def _mix_note(self, body: dict, data: dict) -> None:
+        """A quota switch, in the journal of this job and of the message, so the chat shows it where it happened."""
+        from codedoctor.agents import orchestration as orch
+
+        self.s.journal.append(self.id, "mix_switch", data, task_id=body["task_id"])
+        try:
+            root = orch.root_of(self.s, body["task_id"])
+        except Exception:
+            root = body["task_id"]
+        if root != body["task_id"]:
+            self.s.journal.append(self.id, "mix_switch", data, task_id=root)
 
     async def _chat(self, msg: dict, body: dict) -> None:
         """Small talk (agents/smalltalk.py): the model answers - no snapshot, no investigation, no review, no memory."""
@@ -469,7 +555,7 @@ class AgentRuntime:
             from codedoctor import engines
 
             try:
-                outcome, reply, found = await engines.get(engine_body["engine"]).run(self, msg, engine_body)
+                outcome, reply, found = await self._engine_run(msg, engine_body)
                 usage = found["usage"]
             except Exception as e:
                 outcome, reply = "failed", f"{type(e).__name__}: {e}"
@@ -560,7 +646,7 @@ class AgentRuntime:
                 from codedoctor import engines
 
                 t0 = time.monotonic()
-                outcome, summary, found = await engines.get(body["engine"]).run(self, msg, body)
+                outcome, summary, found = await self._engine_run(msg, body)
                 if outcome == "done" and self.cfg.team:
                     outcome, summary = await self._engine_recheck(msg, body, summary, found)
                 found["usage"].wall_ms = int((time.monotonic() - t0) * 1000)
