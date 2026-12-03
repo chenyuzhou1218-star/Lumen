@@ -232,7 +232,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     have = set(rt.cfg.tools or ())
     writes = codex.team_rights(conf, rt.cfg)[0] if rt.cfg.team else conf.permissions.write_files
     shell = "run_command" in have if rt.cfg.team else True
-    read_only = False
+    read_only = body.get("check") == "report"  # a re-check that only reads (agents/team.py REPORT_ONLY_TIERS)
     gate = getattr(s, "computer", None)
     tier = gate.tier_of(task_id) if gate is not None else "auto"
     if writes and tier == "ask" and gate is not None:  # 全部问我: asked once, as for Codex (it cannot stop to ask either)

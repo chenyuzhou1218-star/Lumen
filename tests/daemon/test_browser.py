@@ -148,6 +148,29 @@ async def test_the_user_named_address_comes_from_the_users_words(make_config):
     await d.s.aclose()
 
 
+async def test_the_app_the_team_started_opens_when_lumen_names_it_in_the_job(make_config):
+    """The mixed-mode run of 2026-12-02: the team made a ledger app, started it on 127.0.0.1:8124 and Lumen told Ray to try
+    the page there, but only addresses in the user's own words opened. An address of this computer itself named in the job
+    opens now; the local network, an address only a page names, and Lumen's own link to its team still do not."""
+    from codedoctor.agents import orchestration as orch
+    from codedoctor.agents.daemon import Daemon
+
+    d = Daemon(make_config({"m": [{"wait_s": 2, "text": "done"}]}), poll_s=0.05)
+    root = d.submit_task("doctor", "t", "做一个记账网页应用，做完检查能用")
+    job = orch.create_subtask(d.s, sender="doctor", recipient="doctor", title="try it", parent_task_id=root["task_id"],
+                              instructions="Open http://127.0.0.1:8124/ and http://192.168.1.5:8000/ and add three entries.",
+                              data_class="internal")
+    c = SimpleNamespace(services=d.s, task_id=job["task_id"])
+    assert tools_browser._user_named(c, "http://127.0.0.1:8124/api/entries") == "127.0.0.1:8124"
+    assert tools_browser._user_named(c, "http://192.168.1.5:8000/") is None  # the local network: never from a job
+    assert tools_browser._user_named(c, "http://127.0.0.1:9999/") is None  # not named in the job
+    d.s.__dict__["_team_link"] = {"port": 8124}
+    assert tools_browser._user_named(c, "http://127.0.0.1:8124/") is None  # Lumen's own link never opens
+    lumen = SimpleNamespace(services=d.s, task_id=root["task_id"])
+    assert tools_browser._user_named(lumen, "http://127.0.0.1:8124/") is None
+    await d.s.aclose()
+
+
 class Mouse(Stand):
     """The window's browser with a page to look at."""
 

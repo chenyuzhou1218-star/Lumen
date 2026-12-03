@@ -258,6 +258,8 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     gate = getattr(s, "computer", None)
     tier = gate.tier_of(task_id) if gate is not None else "auto"
     member["outside"] = tier == "full"  # 完全放开: the user's folders and other drives too
+    if body.get("check") == "report":  # a re-check that only reads (agents/team.py REPORT_ONLY_TIERS)
+        member["read_only"] = True
     writes = (team_rights(conf, rt.cfg)[0] if rt.cfg.team else conf.permissions.write_files)
     if writes and tier == "ask" and gate is not None:
         # 全部问我: Codex writes inside its own sandbox and cannot stop to ask before each file (the flow check, 2026-11-14:

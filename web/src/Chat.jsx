@@ -23,16 +23,17 @@ function clock(at) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function Steps({ steps, running, elapsed, open: initial }) {
+function Steps({ steps, running, elapsed, open: initial, queued }) {
   const [open, setOpen] = useState(initial);
   useEffect(() => { if (running && initial) setOpen(true); }, [running, initial]);
   if (!steps.length && !running) return null;
   const tools = steps.filter((s) => s.kind === 'tool').length;
-  const head = [running ? t('正在工作') : t('已完成'), tools ? t('{0} 步', tools) : '', elapsed || ''].filter(Boolean).join(' · ');
+  const now = queued ? t('排队中，等它手上的活做完') : running ? t('正在工作') : t('已完成');  // a member does one job at a time
+  const head = [now, tools ? t('{0} 步', tools) : '', elapsed || ''].filter(Boolean).join(' · ');
   return (
     <div className={`steps${open ? ' open' : ''}`}>
       <button className="steps-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {running ? <span className="spin" /> : <Icon name="check" size={14} className="ok" />}
+        {queued ? <Icon name="pause" size={14} /> : running ? <span className="spin" /> : <Icon name="check" size={14} className="ok" />}
         <span>{head}</span>
         <Icon name="chev" size={13} className="chev" />
       </button>
@@ -65,7 +66,7 @@ function Member({ m, api }) {
         <span className={`state ${running ? 'live' : m.outcome === 'done' ? 'done' : 'other'}`}>{m.status}</span>
       </div>
       <div className="member-body">
-        <Steps steps={m.steps} running={running} open={false} />
+        <Steps steps={m.steps} running={running} queued={m.state === 'queued'} open={false} />
         {m.answer && <Markdown text={m.answer} api={api} />}
       </div>
     </div>

@@ -567,3 +567,70 @@ async def test_a_member_that_breaks_a_call_is_sent_back_before_the_recheck(make_
     await d.halt()
     assert "no longer fit" in seen["told"] and report["body"]["outcome"] == "done"
     assert team.KEEP_INTERFACES in d.s.models.client("fake").calls[1]["messages"][0].content
+
+
+@pytest.mark.parametrize("tier,reads_only", [("t3", True), ("t4", True), ("t5", False), ("t6", False), ("custom", False)])
+async def test_the_recheck_follows_the_mixed_mode_tier(make_config, monkeypatch, tier, reads_only):
+    """The user, 2026-12-02: Ray's re-check played the whole game again (about 1.41M tokens). From 低 to 高 a re-check only
+    reads the report, its pictures, the changes and the system's test runs, without the tools to redo the work; at 极高
+    and 最高 it tests the result itself, as before; so does 自定义."""
+    from codedoctor.agents import mix, orchestration as orch
+
+    monkeypatch.setattr(mix, "engine_for", lambda *a, **k: None)  # the scripted models answer, not a real engine
+    seen = {}
+
+    def checker(msgs):
+        seen["job"] = " ".join(m.content or "" for m in msgs)
+        return OK
+
+    agents = team_agents({"lumen": [ask(("ray", "Play the game and say if it works")), {"text": "done"}],
+                          "ray": [{"text": "It plays: score went up, restart works."}, checker]})
+    d = Daemon(make_config(agents=agents, permissions=ALLOWED), poll_s=0.02)
+    added = []
+    real = d.add_agent
+    d.add_agent = lambda cfg: (added.append(cfg), real(cfg))[1]
+    await d.start()
+    try:
+        sub = d.submit_task("lumen", "game", "Play it", mix=True, mix_tier=tier)
+        report = await asyncio.wait_for(d.wait_for_report(sub["task_id"]), 20)
+        checks = [t for t in orch.tree(d.s, sub["task_id"]) if orch.task_row(d.s, t)["agent"].startswith("ray-h")]
+        body = orch.body_of(orch.task_row(d.s, checks[0]))
+    finally:
+        await d.halt()
+    tools = set([c for c in added if c.id.startswith("ray-h")][-1].tools)  # the checker: added after the plain helper
+    assert report["body"]["outcome"] == "done"
+    if reads_only:
+        assert not tools & {*team.BROWSER, *team.COMPUTER, "run_command", "web_search", "fetch_page"}, tools
+        assert "REPORT-ONLY check" in seen["job"] and "Do not redo the work" in seen["job"]
+        assert body.get("check") == "report"
+    else:
+        assert {"browser_open", "browser_keys"} <= tools
+        assert "REPORT-ONLY" not in seen["job"] and "try what it says it tried" in seen["job"]
+        assert "check" not in body
+
+
+async def test_two_jobs_for_one_member_in_one_call_run_at_once(make_config):
+    """The mixed-mode run of 2026-12-02: Lumen gave Spark the backend and the frontend in one call, and the frontend queued
+    four minutes behind the backend. A fresh copy of the member takes the second job, both run at once, the copy's report
+    is re-checked like the member's own, and the copy is gone afterwards."""
+    from codedoctor.agents import orchestration as orch
+
+    def spark(msgs):
+        text = " ".join(m.content or "" for m in msgs)
+        return OK if "RE-CHECK" in text else {"text": "Built it; tests pass."}
+
+    agents = team_agents({"lumen": [ask(("spark", "Build the backend"), ("spark", "Build the frontend")), {"text": "done"}],
+                          "spark": [spark] * 12})
+    d, sub, report = await _run(make_config(agents=agents, permissions=ALLOWED), "做个记账应用")
+    try:
+        rows = [orch.task_row(d.s, t) for t in orch.tree(d.s, sub["task_id"])]
+        jobs = [r for r in rows if r["parent_task_id"] == sub["task_id"] and orch.body_of(r).get("title") != "复查"]
+        by_agent = {r["agent"]: orch.body_of(r) for r in jobs}
+        assert "spark" in by_agent and by_agent["spark"]["instructions"] == "Build the backend"
+        copy = next(a for a in by_agent if a.startswith("spark-h"))
+        assert by_agent[copy]["copy_of"] == "spark" and by_agent[copy]["instructions"] == "Build the frontend"
+        copy_task = next(r["id"] for r in jobs if r["agent"] == copy)
+        assert any(r["parent_task_id"] == copy_task and r["agent"].startswith("spark-h") for r in rows)  # re-checked too
+        assert copy not in d.agents and report["body"]["outcome"] == "done"
+    finally:
+        await d.halt()

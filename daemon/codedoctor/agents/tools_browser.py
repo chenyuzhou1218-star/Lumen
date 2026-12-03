@@ -53,17 +53,34 @@ def _page(result: dict | None) -> ToolResult:
     return ToolResult(ok=True, external=True, content="\n".join(lines))
 
 
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
 def _user_named(ctx: ToolContext, url: str) -> str | None:
     """The address on this computer the user wrote in this task, if url is on it: their own game or site under test.
-    A page or a model can name such an address too; only the user's words open it."""
+    Also an address of this computer itself (loopback, never the local network) that the job Lumen gave names: the app the
+    team has just started (the mixed-mode run of 2026-12-02 made a ledger app and its server on 127.0.0.1:8124, and Ray
+    could not open its page to try it). A page's words never open one, and Lumen's own link to its team never opens."""
     from urllib.parse import urlparse
 
     from codedoctor.agents import orchestration as orch
 
-    netloc = urlparse(url).netloc
+    u = urlparse(url)
+    netloc = u.netloc
+    if not netloc:
+        return None
     root = orch.task_row(ctx.services, orch.root_of(ctx.services, ctx.task_id)) or {}
-    words = str(orch.body_of(root).get("instructions", ""))
-    return netloc if netloc and netloc in words else None
+    if netloc in str(orch.body_of(root).get("instructions", "")):
+        return netloc
+    link = ctx.services.__dict__.get("_team_link") or {}
+    try:
+        port = u.port
+    except ValueError:
+        return None
+    if (u.hostname or "").lower() not in LOOPBACK or (port is not None and port == link.get("port")):
+        return None
+    job = str(orch.body_of(orch.task_row(ctx.services, ctx.task_id) or {}).get("instructions", ""))
+    return netloc if netloc in job else None
 
 
 def _project_folder(ctx: ToolContext, url: str) -> str | None:

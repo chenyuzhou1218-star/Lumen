@@ -1689,7 +1689,8 @@
     "综合模式只用你自己的 Claude Code、Codex 和 Antigravity，走你的订阅，不调用任何 API。在输入框旁边的模型菜单里选“综合模式”，再选一个档位：活按种类分给下面这一档的模型，Lumen 每派一件活都会写明用哪个。某一边的额度用完了，会自动换到另一边接着做，聊天里会写出来。": "Der gemischte Modus nutzt nur dein eigenes Claude Code, Codex und Antigravity, über deine Abos, nie eine API. Wähle im Modellmenü neben dem Eingabefeld „Gemischter Modus“ und dann eine Stufe: Jede Art von Arbeit geht an das Modell dieser Stufe unten, und Lumen nennt bei jedem Auftrag das Modell. Ist das Kontingent einer Seite aufgebraucht, geht die Arbeit von selbst zu einer anderen, und der Chat sagt es.",
     "档位选“自定义”时，每个成员用这里给它的模型。点“让 Lumen 分配”按“普通”档自动填一遍，你可以随便改；这里填的是 API 模型的成员，在综合模式下会自动改用你自己的引擎。": "Bei der Stufe „Benutzerdefiniert“ nutzt jedes Mitglied das Modell, das ihm hier gegeben wird. „Lumen verteilen lassen“ füllt es nach der Stufe „Normal“ aus, und du kannst alles ändern; ein Mitglied mit einem API-Modell nutzt im gemischten Modus stattdessen eine deiner eigenen Engines.",
     "{0} 的额度用完了，后面的活改用 {1}": "{0} hat kein Kontingent mehr; die übrige Arbeit übernimmt {1}",
-    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten"
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten",
+    "排队中，等它手上的活做完": "In der Warteschlange: wartet, bis die laufende Arbeit fertig ist"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: {0} öffnen",

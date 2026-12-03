@@ -131,6 +131,12 @@ JOB_SHARE = 0.35     # of the conversation's token budget, for one member's job
 HELPER_SHARE = 0.12  # for one helper's job or re-check
 NOT_RECHECKED = ("lumen", "beacon")  # Lumen answers the user; Beacon is the re-check itself
 CHECK_OK = "RECHECK OK"
+# 综合模式 (agents/mix.py): from 低 to 高 a re-check only reads - the report, its pictures, the changes and the system's test
+# runs - and never redoes the work (the user, 2026-12-02: Ray's re-check played the whole game again, about 1.41M input
+# tokens on Gemini). At 极高 and 最高 it tests the result itself, as before; so does 自定义 and any message outside the mode.
+REPORT_ONLY_TIERS = ("t1", "t2", "t3", "t4")
+REPORT_CHECK_TOOLS = (*READ, "recall", "read_note", "graph_overview", "graph_find", "graph_neighbors", "graph_impact",
+                      "graph_common_cause", "graph_risks")
 NO_CHECK_TOOLS = ("create_file", "edit_file", "spawn_helpers", "ask_team", "remember", "decide_action", "mouse_move",
                   "mouse_click", "type_text", "press_keys", "look_around", "aim_at", "hold_keys", "hold_mouse",
                   "launch_app", "close_app")
@@ -402,22 +408,36 @@ async def ask_team(ctx: ToolContext, args: dict) -> ToolResult:
             known = eid in s.config.endpoints or eid in mix.ENGINES  # Claude Code and Codex need no service entry here
             if not known or not model or f"- {eid}/{model} (" not in str(root_body.get("instructions", "")):
                 return _err(f"{j['model']!r} is not one of the user's models listed for this task; use one of those, as endpoint/model")
-    started, out = [], []
+    started, out, given, copies = [], [], set(), []
     for j in jobs:
         earlier = history(s, j["member"])
         extra = {"history": earlier} if earlier else {}
         if j.get("model"):
             eid, _, model = str(j["model"]).partition("/")
             extra["model"] = {"endpoint": eid, "model": model}
+        recipient = j["member"]
+        # A member does one job at a time: a second job in the same call waited for the first (the mixed-mode run of
+        # 2026-12-02: Spark's frontend on Claude queued four minutes behind its backend on Codex). A fresh copy of the
+        # member takes it, so both run at once; its report is re-checked like the member's own (rechecked: copy_of).
+        if recipient in given and getattr(s, "daemon", None) is not None:
+            copy = _helper(s, recipient)
+            copies.append(copy.id)
+            extra["copy_of"] = recipient
+            recipient = copy.id
+        given.add(j["member"])
         try:
-            sub = orch.create_subtask(s, sender=ctx.agent_id, recipient=j["member"], title=j["task"].splitlines()[0][:120],
+            sub = orch.create_subtask(s, sender=ctx.agent_id, recipient=recipient, title=j["task"].splitlines()[0][:120],
                                       instructions=j["task"], parent_task_id=ctx.task_id, data_class=ctx.data_class,
                                       extra=extra or None)
         except Exception as e:  # one job that cannot start must not lose the others (they would be sent twice)
             out.append({"member": j["member"], "state": "not started", "error": f"{type(e).__name__}: {str(e)[:300]}"})
             continue
         started.append((j["member"], sub["task_id"]))
-    await _wait(s, ctx.task_id, [t for _, t in started])
+    try:
+        await _wait(s, ctx.task_id, [t for _, t in started])
+    finally:
+        for hid in copies:
+            s.daemon.retire_agent(hid)
     for who, t in started:
         d = orch.digest(s, t, summary_chars=6000)
         out.append({"member": who, **{k: v for k, v in d.items() if k != "agent"}})
@@ -447,8 +467,8 @@ def _helper(services, agent_id: str):
 def rechecked(agent_id: str, body: dict) -> bool:
     """Is this a member's job (from Lumen) whose answer a one-off helper re-checks first?"""
     m = member(agent_id)
-    return (m is not None and m.id not in NOT_RECHECKED and "-h" not in agent_id and bool(body.get("parent_task_id"))
-            and not body.get("review_of") and not body.get("approval_of"))
+    return (m is not None and m.id not in NOT_RECHECKED and ("-h" not in agent_id or bool(body.get("copy_of")))
+            and bool(body.get("parent_task_id")) and not body.get("review_of") and not body.get("approval_of"))
 
 
 def interface_breaks(services, task_id: str, body: dict) -> str | None:
@@ -465,6 +485,39 @@ def interface_breaks(services, task_id: str, body: dict) -> str | None:
             "behind them. Then give your report again.")
 
 
+def report_only(services, task_id: str) -> bool:
+    """A re-check in this message only reads what the member brought: its tier is 低 ... 高 (REPORT_ONLY_TIERS)."""
+    try:
+        root = orch.body_of(orch.task_row(services, orch.root_of(services, task_id)) or {})
+    except Exception:
+        return False
+    return bool(root.get("mix")) and root.get("mix_tier") in REPORT_ONLY_TIERS
+
+
+def _what_it_did(services, task_id: str) -> str:
+    """For a re-check that only reads: the files the member's job changed and the system's test runs, from the journal."""
+    changed, tests = [], []
+    for e in services.journal.read(task_id=task_id, after_seq=0, limit=4000):
+        d = e["data"]
+        if e["type"] == "tool_call":
+            a = d.get("arguments") or {}
+            if d.get("tool") in ("create_file", "edit_file") and a.get("path"):
+                changed.append(str(a["path"]))
+            elif a.get("tool") in ("Write", "Edit", "MultiEdit", "Delete") and a.get("path"):
+                changed.append(str(a["path"]))
+        elif e["type"] == "test_run":
+            tests.append(str(d.get("summary", ""))[:300])
+    shots = services.__dict__.get("_web_shots", {}).get(orch.root_of(services, task_id), [])
+    out = []
+    if changed:
+        out.append("Files its job changed (read them to see the change):\n- " + "\n- ".join(dict.fromkeys(changed)))
+    if tests:
+        out.append("The system's own test runs after it:\n- " + "\n- ".join(tests[-5:]))
+    if shots:
+        out.append("Pictures taken while it worked (open with read_evidence): " + ", ".join(map(str, shots[-8:])))
+    return ("\n\n" + "\n\n".join(out)) if out else "\n\n(The system recorded no changed files, test runs or pictures for it.)"
+
+
 async def recheck(services, agent_id: str, task_id: str, body: dict, answer: str) -> str | None:
     """The user's design: before a member's report goes to Lumen, a one-off helper - a fresh copy of the member that
     changes nothing - re-checks it against the job, with its own reads and runs. None: it holds up; else what the
@@ -474,8 +527,11 @@ async def recheck(services, agent_id: str, task_id: str, body: dict, answer: str
     m = member(agent_id)
     cfg = services.config.agents[agent_id]
     helper = _helper(services, agent_id)
-    checker = dataclasses.replace(helper, role="investigator",
-                                  tools=tuple(t for t in (cfg.tools or ()) if t not in NO_CHECK_TOOLS))
+    light = report_only(services, task_id)
+    tools = tuple(t for t in (cfg.tools or ()) if t not in NO_CHECK_TOOLS)
+    if light:  # no runs, no browser, no computer: it reads what was brought (REPORT_ONLY_TIERS)
+        tools = tuple(t for t in tools if t in REPORT_CHECK_TOOLS)
+    checker = dataclasses.replace(helper, role="investigator", tools=tools)
     services.daemon.retire_agent(helper.id)
     services.daemon.add_agent(checker)
     noticed = interfaces.changes(services, orch.root_of(services, task_id))
@@ -483,16 +539,23 @@ async def recheck(services, agent_id: str, task_id: str, body: dict, answer: str
             "every existing caller working; if it breaks callers, send it back:\n- " + "\n- ".join(noticed[:30])) if noticed else ""
     goal = (f"RE-CHECK the work of {m.name} ({m.brief}) before it goes to Lumen. You change nothing.\n\n"
             f"The job it was given:\n{str(body.get('instructions', ''))[:8000]}\n\n"
-            f"Its report:\n{answer[:8000]}{seen}\n\n"
-            "Check it yourself, independently: read the code it names, run the tests or commands it says it ran, try "
-            "what it says it tried. Send it back only for what would mislead the user: a conclusion that is wrong, a "
+            f"Its report:\n{answer[:8000]}{seen}{_what_it_did(services, task_id) if light else ''}\n\n"
+            + ("REPORT-ONLY check: judge only from the report, its pictures, the changes above (read the files) and the "
+               "system's test runs. Do not redo the work: run nothing, do not replay, play-test or open the page or "
+               "program again. If what it brought does not show enough to judge a main claim, send it back asking for "
+               "exactly that evidence (a picture, the test output, the file and line); do not go and get it yourself. "
+               if light else
+               "Check it yourself, independently: read the code it names, run the tests or commands it says it ran, try "
+               "what it says it tried. ")
+            + "Send it back only for what would mislead the user: a conclusion that is wrong, a "
             "claimed result you could not reproduce, or a main part of the job left undone. Small differences (a "
             "coordinate a few pixels off, wording, a line number, an exit code the tool does not show, a detail nobody "
             "asked for) are no reason: note them under the first line. Then answer: the first line "
             f"exactly '{CHECK_OK}' if the report holds in substance; otherwise a list of those problems only, each "
             "with what you saw (file, line, command output).\n\n" + orch.language_rule(services, task_id))
     sub = orch.create_subtask(services, sender=agent_id, recipient=checker.id, title=f"复查 {m.name} 的工作",
-                              instructions=goal, parent_task_id=task_id, data_class=services.config.code_data_class)
+                              instructions=goal, parent_task_id=task_id, data_class=services.config.code_data_class,
+                              extra={"check": "report"} if light else None)
     try:
         await _wait(services, task_id, [sub["task_id"]])
     finally:

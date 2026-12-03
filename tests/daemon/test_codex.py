@@ -224,3 +224,15 @@ def test_called_in_toolsets_reach_codex_through_the_bridge(make_config, project)
 def test_a_long_powershell_line_is_shown_as_its_command(project):
     item = {"type": "command_execution", "command": '"C:\\\\pwsh.exe" -Command "rg -n total server"'}
     assert codex.steps(item, project) == [{"tool": "Bash", "command": "rg -n total server"}]
+
+
+async def test_a_report_only_recheck_runs_codex_read_only(make_config, project, fake_codex):
+    """综合模式 from 低 to 高: a re-check only reads (agents/team.py); Codex playing it works in its read-only sandbox."""
+    cfg = make_config(permissions={"run_command": "deny", "write_files": True})
+    d = Daemon(cfg, poll_s=0.05)
+    sub = d.submit_task("doctor", "c", "check it")
+    await codex.run(d.agents["doctor"], {"from": "user"},
+                    {"task_id": sub["task_id"], "title": "c", "instructions": "check it", "check": "report"})
+    args = fake_codex[-1]
+    assert args[args.index("--sandbox") + 1] == "read-only"
+    await d.s.aclose()

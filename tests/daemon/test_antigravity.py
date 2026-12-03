@@ -126,3 +126,16 @@ def test_lumen_never_writes_its_memory_with_antigravity(monkeypatch):
     assert digest.choice_of(rt, {}) == {"engine": "codex", "model": None}
     monkeypatch.setattr(engines, "get", lambda name: SimpleNamespace(executable=lambda: None))
     assert digest.choice_of(rt, {}) is None
+
+
+async def test_a_report_only_recheck_runs_it_in_plan_mode(make_config, project, fake_agy):
+    """综合模式 from 低 to 高: a re-check only reads (agents/team.py); Antigravity playing it gets plan mode, no commands."""
+    cfg = make_config(permissions={"run_command": "deny", "write_files": True})
+    d = Daemon(cfg, poll_s=0.05)
+    sub = d.submit_task("doctor", "c", "check it")
+    await antigravity.run(d.agents["doctor"], {"from": "user"},
+                          {"task_id": sub["task_id"], "title": "c", "instructions": "check it", "check": "report"})
+    seen = json.loads(fake_agy.read_text(encoding="utf-8"))
+    args = seen["args"]
+    assert args[args.index("--mode") + 1] == "plan" and "command(regex:.*)" not in seen["settings"]["permissions"]["allow"]
+    await d.s.aclose()
