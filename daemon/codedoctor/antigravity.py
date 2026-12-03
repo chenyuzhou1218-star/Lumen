@@ -38,11 +38,23 @@ _lock = threading.Lock()
 
 
 def executable() -> str | None:
-    """agy on the PATH, else where it was installed on this computer (D:/Google/agy), else the user's local programs."""
+    """agy on the PATH; else in a folder the user's own PATH names now (the installer adds its folder there, which a Lumen
+    started before the install does not see yet); else in AGY_HOME; else where the installer puts it by default."""
     found = shutil.which("agy")
     if found:
         return found
-    places = [Path("D:/Google/agy/bin/agy.exe")]
+    places = []
+    if os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                user_path = str(winreg.QueryValueEx(key, "Path")[0])
+            places += [Path(os.path.expandvars(d)) / "agy.exe" for d in user_path.split(";") if d.strip()]
+        except OSError:
+            pass
+    if os.environ.get("AGY_HOME"):
+        places.append(Path(os.environ["AGY_HOME"]) / "bin" / "agy.exe")
     if os.environ.get("LOCALAPPDATA"):
         places.append(Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin" / "agy.exe")
     return next((str(p) for p in places if p.is_file()), None)
