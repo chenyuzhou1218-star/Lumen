@@ -22,19 +22,19 @@ PROTOCOL = "2025-06-18"
 MAKER_IDS = {"codesound", "codepage", "codegame", "codedeck", "codedata", "codecad", "codelab", "codetools", "codefilm", "codepdf"}  # codedoctor/makers.py
 
 
-def server(services, toolsets: list[str], env: dict | None = None) -> dict:
-    """How an engine starts this server: {"command", "args", "env"}."""
-    return {"command": sys.executable, "args": ["-m", "codedoctor.mcp_bridge", "--root", str(services.config.root),
+def server(services, toolsets: list[str], env: dict | None = None, root=None) -> dict:
+    """How an engine starts this server: {"command", "args", "env"}. root: the task's own folder (a branch's worktree)."""
+    return {"command": sys.executable, "args": ["-m", "codedoctor.mcp_bridge", "--root", str(root or services.config.root),
                                                 "--toolsets", ",".join(toolsets)],
             "env": {"PYTHONPATH": str(Path(__file__).resolve().parents[1]), **(env or {})}}
 
 
-def config_file(services, task_id: str, toolsets: list[str], env: dict | None = None) -> str:
+def config_file(services, task_id: str, toolsets: list[str], env: dict | None = None, root=None) -> str:
     """The --mcp-config file for one Claude Code run."""
     folder = Path(services.config.data_dir) / "mcp"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{task_id}.json"
-    path.write_text(json.dumps({"mcpServers": {"codedoctor": server(services, toolsets, env)}}, ensure_ascii=False, indent=1),
+    path.write_text(json.dumps({"mcpServers": {"codedoctor": server(services, toolsets, env, root)}}, ensure_ascii=False, indent=1),
                     encoding="utf-8")
     return str(path)
 

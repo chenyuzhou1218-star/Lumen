@@ -21,12 +21,12 @@ from datetime import date, timedelta
 
 from codedoctor import config as config_mod
 from codedoctor import providers, secrets
-from codedoctor.desktop import locale, web_cfgpages
+from codedoctor.desktop import locale, web_cfgpages, web_mcp, web_notify, web_schedule, web_update
 from codedoctor.desktop.settings_view import (_NOTHING, DATA_CLASS_CN, TOOL_CN, agents_summary, endpoint_of, fallbacks_text,
                                               key_status, parse_fallbacks, watched_ids)
 
 SECTIONS = ("services", "generation", "agent_models", "memory", "appearance", "usage", "knowledge", "book",
-            "code", "computer")
+            "code", "computer", "schedules", "notify", "updates", "mcp")
 KEY_TEXT = {"keyring": "密钥已保存", "env": "密钥来自环境变量", "missing": "缺少密钥", "not_needed": "无需密钥"}
 APPEARANCE = {  # preference -> its choices (prefs.py)
     "accent": (("amber", "光的琥珀"), ("blue", "天蓝"), ("violet", "紫"), ("green", "绿"), ("rose", "玫瑰"), ("ink", "墨")),
@@ -247,7 +247,9 @@ def state(win) -> dict:
            "appearance": {"values": {k: ui[k] for k in (*APPEARANCE, *SWITCHES, "wallpaper", "language")},
                           "choices": {**{k: _choices(v) for k, v in APPEARANCE.items()}, "wallpaper": _choices(ui_prefs.WALLPAPERS),
                                       "language": [{"value": v, "label": text} for v, text in i18n.LANGS]}},
-           "usage": _usage(win), "known": _known(win)}
+           "usage": _usage(win), "known": _known(win), "schedules": web_schedule.state(win),
+           "notify": web_notify.state(win), "updates": web_update.state(win),
+           "mcp": web_mcp.state()}
     if raw is None:
         return out
     mode = topology.current(raw)[0]
@@ -440,6 +442,14 @@ def act(win, action: str, data: dict) -> dict:
     from codedoctor.desktop import prefs as ui_prefs
 
     page = win.models_page
+    if action.startswith(("sched_", "notify_", "update_")):  # 定时任务, 通知与遥控, 更新: not the project's configuration
+        r = {"sched_": web_schedule, "notify_": web_notify, "update_": web_update}[action[:action.index("_") + 1]].act(win, action, data)
+        if r.get("error"):
+            return r
+        out = state(win)
+        if r.get("note"):
+            out["note"] = r["note"]
+        return out
     try:
         if action == "appearance":  # the user's own preferences: applied at once, nothing to save
             key, value = data["key"], data["value"]
@@ -749,6 +759,12 @@ def probe(win, what: str, data: dict, done) -> None:
         return
     if what == "generation":
         probe_generation(win, data, done)
+        return
+    if what == "notify_test":  # 发一条测试 (web_notify.py)
+        web_notify.probe(win, data, done)
+        return
+    if what == "update_check":  # 检查更新 (web_update.py)
+        web_update.probe(win, data, done)
         return
     if what == "embedding":
         e = next((x for x in raw["endpoints"] if x["id"] == data.get("endpoint")), None)

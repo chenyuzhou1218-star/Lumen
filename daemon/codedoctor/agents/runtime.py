@@ -1564,7 +1564,7 @@ class AgentRuntime:
             from codedoctor.agents import testrun
 
             if testrun.command(self.s) and task_id in self.s.__dict__.get("_test_baseline", {}):
-                change = testrun.check(self.s, task_id, self.id)
+                change = testrun.check(self.s, task_id, self.id, root=orch.body_of(orch.task_row(self.s, task_id) or {}).get("workdir"))
                 if change.new:
                     broken = ("\nThe project's tests are not green - give each failing test to the worker that owns the "
                               "code it tests (regressions first):\n" + testrun.describe(change))

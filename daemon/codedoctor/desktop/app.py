@@ -253,6 +253,15 @@ class MainWindow(QMainWindow):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(REFRESH_MS)
         self.refresh()
+        from codedoctor.desktop.scheduler import Scheduler
+
+        self.scheduler = Scheduler(self, start=os.environ.get("LUMEN_NO_SCHEDULER") != "1")  # 定时任务 (codedoctor/schedule.py)
+        from codedoctor.desktop.phone import Phone
+
+        self.phone = Phone(self)  # 通知与遥控 (codedoctor/notify.py): nothing is sent until the user sets a channel up
+        from codedoctor.desktop import web_update
+
+        QTimer.singleShot(15000, lambda: web_update.startup(self))  # 更新: once a day at most, only told, never downloaded
         QTimer.singleShot(1500, self._warm_engine)
         self.takeover = None
         if cfg.computer.enabled and self.d.s.computer is not None:  # the blue frame, cursor and banner (takeover.py)
@@ -325,6 +334,13 @@ class MainWindow(QMainWindow):
         return [f"{'、'.join(missing)} 还没有 API 密钥，用到它的 Agent 调用模型时会停下并提示。请到左侧“设置 → 服务与密钥”"
                 "→“编辑与测试”里填写密钥，再点“保存”（保存在 Windows 凭据管理器），保存后立即生效，不用重启。"] if missing else []
 
+    def _update_warnings(self) -> list:
+        """A newer Lumen was found at start (desktop/web_update.py): offered, never downloaded unasked."""
+        version = getattr(self, "_update_offer", None)
+        if not version:
+            return []
+        return [(locale.t("Lumen 有新版本 {0}，到 设置 → 更新 里下载").replace("{0}", version), (locale.t("去看看"), lambda: self.navigate("updates")))]
+
     def _data_class_warnings(self) -> list:
         """The project's 代码级别 is above what every service of some agents may receive (仅本机 code, a cloud model):
         each of their model calls would be refused. Say it before the user asks, with the fix one click away."""
@@ -359,7 +375,7 @@ class MainWindow(QMainWindow):
     def check_keys(self) -> None:
         missing = self._missing_keys()
         self.sidebar.set_key_problems(missing)
-        self.home.set_warnings(self._data_class_warnings() + self._key_warnings(missing))
+        self.home.set_warnings(self._data_class_warnings() + self._key_warnings(missing) + self._update_warnings())
         self._keys_at = time.monotonic()
 
     # --- navigation -------------------------------------------------------------------
@@ -659,9 +675,20 @@ class MainWindow(QMainWindow):
     def submit(self, text: str, agent: str, options: dict | None = None) -> None:
         title = text.strip().splitlines()[0][:60]
         self.last_submit_ok = False
+        options = dict(options or {})
+        made = None
         try:
-            sub = self.b.run(self.d.submit_task, agent, title, text, **(options or {}))
+            made = self._branch_for(options, title)  # 在独立分支里改: the task's own worktree, or the chat's open one
+            sub = self.b.run(self.d.submit_task, agent, title, text, **options)
+            if made is not None:
+                from codedoctor import branches
+
+                branches.keep(self.d.s, sub["task_id"], made)
         except Exception as e:
+            if made is not None:
+                from codedoctor import branches
+
+                branches.remove(made)  # nothing was sent: the folder made for it goes
             for box in (self.home.composer, self.task_view.composer):  # the box that sent it gets its words and files back
                 box.give_back()
             notice(self, "提交失败", "没有发出去，你写的和加的文件都还在框里。原因：", kind="error", details=[human_why(e)])
@@ -842,6 +869,8 @@ class MainWindow(QMainWindow):
             self.browser.panel.refresh(self.d)
             self._watch_commands()
             self._watch_done(rows)
+            self.phone.watch(rows)
+            self._inbox()
             cur = self._qt_page()
             if cur is self.task_view:
                 self.task_view.refresh()
@@ -989,6 +1018,74 @@ class MainWindow(QMainWindow):
         if done:
             self._tell_done(done[0])
 
+    def _branch_for(self, options: dict, title: str) -> dict | None:
+        """A message of a chat that works in a branch goes on there; a new one asked for a branch gets its own worktree
+        (returned, to be recorded once the task exists). Not a git project: the box offers no branch."""
+        from codedoctor import branches
+
+        wanted = options.pop("branch", False)
+        chat = options.get("chat_of")
+        if chat:
+            for row in self.d.chat_turns(chat) or []:
+                rec = branches.of(self.d.s, row["id"])
+                if rec and rec["state"] == "open":
+                    options["workdir"] = rec["info"]["workdir"]
+                    return None
+        if not wanted:
+            return None
+        info = branches.create(self.cfg.root, title)
+        options["workdir"] = info["workdir"]
+        return info
+
+    def _inbox(self) -> None:
+        """Requests of the MCP server for this project (codedoctor/mcp_server.py, inbox.py): the window holds the project's
+        service, so a task another program starts is sent here, as a message of this box would be."""
+        from codedoctor import inbox
+
+        if not self.cfg.source:
+            return
+        for rid, req in inbox.take(str(self.cfg.source)):
+            try:
+                reply = self._inbox_one(req)
+            except Exception as e:  # the asking program hears why
+                reply = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+            inbox.answer(str(self.cfg.source), rid, reply)
+
+    def _inbox_one(self, req: dict) -> dict:
+        from codedoctor import choice, interface, workspace
+
+        op = req.get("op")
+        if op == "start":
+            text = str(req.get("text") or "").strip()
+            if not text:
+                return {"ok": False, "error": "instructions are empty"}
+            opts, extra = req.get("options"), str(req.get("extra") or "")
+            if opts is None:  # no model asked for: the one chosen in this window, as its box would send it
+                pick, level = self.remembered_pick()
+                if not pick:
+                    return {"ok": False, "error": "no model is chosen in the Lumen window yet: choose one in its message box, "
+                                                  "or pass model / engine / tier"}
+                opts = choice.options(pick, level, None)
+                extra = choice.mix_context(self.cfg, level) if opts.get("mix") else ""
+            opts = {**opts, "approval": self.home.composer.approval}  # the user's own 批准方式 in this window
+            sub = self.b.run(self.d.submit_task, self.modes[0][2], text.splitlines()[0][:60], text + extra, **opts)
+            return {"ok": True, "task_id": sub["task_id"]}
+        tid = str(req.get("task_id") or "")
+        if self.d.task(tid) is None:
+            return {"ok": False, "error": f"no task {tid} in this project"}
+        if op == "cancel":
+            self.b.run(interface.cancel, self.d, tid)
+            return {"ok": True}
+        if op == "undo":
+            if not interface.settled(self.d.s, tid):
+                return {"ok": False, "error": "the task is still running: cancel it or wait, then undo"}
+            return {"ok": True, "result": self.b.run(workspace.revert, self.d.s, tid)}
+        return {"ok": False, "error": f"unknown request {op!r}"}
+
+    def tell_phone(self, kind: str, run: dict) -> None:
+        """A scheduled run ended or was missed (desktop/scheduler.py): the phone hears of it (desktop/phone.py)."""
+        self.phone.tell(kind, run)
+
     def _tell_done(self, row: dict) -> None:
         QApplication.alert(self, 0)  # the taskbar button lights up until the window is opened
         if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -1133,6 +1230,8 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         self.timer.stop()
+        self.scheduler.stop()
+        self.phone.stop()
         draft = self.web_draft if self.web is not None and self.web_draft is not None else self.home.composer.edit.toPlainText()
         chat_tools.keep_draft(self.draft_key, draft)
         place = self.normalGeometry()

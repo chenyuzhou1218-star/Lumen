@@ -4,6 +4,7 @@ import { Icon } from './icons.jsx';
 import { Markdown } from './Markdown.jsx';
 import { chinese, t } from './i18n.js';
 import { CodePerms, ComputerPerms } from './Pages.jsx';
+import { Mcp, Notify, Schedules, Updates } from './Automation.jsx';
 
 /* 设置: the services and their keys, which model each AI uses, memory, appearance and usage. Every control changes the
    real setting (desktop/web_settings.py): the user's own preferences at once, the project's configuration when 保存 is
@@ -18,11 +19,15 @@ const SECTIONS = () => [
   ['usage', t('用量'), 'info', t('这个项目里所有 AI 的回答加起来。新用量是真正新产生的；缓存重读约为新用量价格的十分之一。')],
   ['code', t('自动测试'), 'edit', t('系统在开工前、每处修改后、交差前自动跑测试（不花 token），谁改坏了原来能过的测试，当场指出。')],
   ['computer', t('电脑操作'), 'info', t('截屏、鼠标键盘、开关程序、终端，所有窗口都能用。要不要先问你，在输入框下面的“批准方式”里选。')],
+  ['schedules', t('定时任务'), 'clock', t('到时间自动把一件事交给 Lumen 团队：每天、每周、每隔几小时，或某个时间只一次。')],
+  ['updates', t('更新'), 'refresh', t('检查 Lumen 的新版本；只有你同意才下载，换版本后旧版本留一份，可以退回。')],
+  ['mcp', t('MCP 服务'), 'plug', t('让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。')],
+  ['notify', t('通知与遥控'), 'bell', t('任务做完、没做完或需要你同意时推送到手机；也可以用 Telegram 从手机发任务、同意或停止。')],
   // not in the list: opened from 长期记忆, and from 功能手册 below the list (F1)
   ['knowledge', t('结论与记忆'), 'think', t('AI 提交的结论（经过监督者独立复查才算“成立”）和它们写下的长期记忆。全部保存在本机，不受模型上下文压缩影响。'), 'memory'],
   ['book', t('功能手册'), 'info', t('Lumen 能做的每一件事，用你选的语言写。'), ''],
 ];
-const LISTED = ['services', 'generation', 'agent_models', 'memory', 'code', 'computer', 'appearance', 'usage'];
+const LISTED = ['services', 'generation', 'agent_models', 'memory', 'code', 'computer', 'schedules', 'notify', 'mcp', 'appearance', 'usage', 'updates'];
 let token = 0;
 
 /* A test that takes a while: the answer comes later through the bridge's `probed` signal. */
@@ -758,6 +763,10 @@ export function Settings({ api, view }) {
               {cur[0] === 'usage' && <Usage s={s} act={act} />}
               {cur[0] === 'code' && <CodePerms s={s} act={act} />}
               {cur[0] === 'computer' && <ComputerPerms s={s} act={act} />}
+              {cur[0] === 'schedules' && <Schedules s={s} act={act} ask={setDialog} />}
+              {cur[0] === 'notify' && <Notify api={api} s={s} act={act} ask={setDialog} />}
+              {cur[0] === 'updates' && <Updates api={api} s={s} act={act} ask={setDialog} />}
+              {cur[0] === 'mcp' && <Mcp api={api} s={s} />}
               {cur[0] === 'knowledge' && <Knowledge api={api} />}
               {cur[0] === 'book' && <Book api={api} />}
             </>

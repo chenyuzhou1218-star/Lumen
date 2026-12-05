@@ -94,7 +94,7 @@ export function mock() {
     home: async () => ({ project: 'my-site', lumen: '../assets/team/lumen.png', warnings: q.get('keys') ? [{ text: 'DeepSeek 还没有 API 密钥，用到它的 Agent 调用模型时会停下并提示。', act: '' }] : [], box: b, draft: '',
       tools: ['CodePage', 'Code3D', 'CodeCut', 'CodeGame', 'CodeDeck'].map((name) => ({ key: name.toLowerCase(), name })) }),
     chat: async () => ({ ...chat(page === 'running'), lumen: '../assets/team/lumen.png' }),
-    send: async () => ({ ok: true }), estimate: async () => ({ typical: 420000, count: 6, limit: 300000 }), setModel: async (w, pick) => ({ ...b, pick, model: pick.model }), setLevel: async (w, level) => ({ ...b, level }),
+    send: async () => ({ ok: true }), sendNow: async () => ({ ok: true }), setBranch: async (w, on) => ({ ...b, branch: { on } }), branchMerge: async () => ({ ok: true, text: '' }), branchDiscard: async () => ({ ok: true, text: '' }), scheduleFromChat: async () => ({ ok: true, note: '' }), estimate: async () => ({ typical: 420000, count: 6, limit: 300000 }), setModel: async (w, pick) => ({ ...b, pick, model: pick.model }), setLevel: async (w, level) => ({ ...b, level }),
     setApproval: async (w, approval) => ({ ...b, approval }), mention: async () => b, pickFiles: async () => b, dropFile: async () => b,
     warningAction: () => {}, keepDraft: () => {},
     stop: () => {}, resume: () => {}, details: () => show({ page: 'chat', task_id: 't2', details: 't2' }), openLink: (u) => window.open(u), revealFile: () => {}, openFile: () => {}, imageData: async () => ({ ok: false, why: 'mock' }), saveImage: async () => ({ ok: true, name: 'picture-edited.png' }), copyImage: async () => true,

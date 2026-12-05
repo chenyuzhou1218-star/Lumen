@@ -241,7 +241,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     from codedoctor import engines
     from codedoctor.agents.runtime import Usage
 
-    s, conf, task_id = rt.s, rt.s.config, body["task_id"]
+    s, conf, task_id = rt.s, engines.at(rt.s.config, body), body["task_id"]
     usage = Usage()
     found = {"evidence": [], "claims": [], "usage": usage}
     why = engines.refused(conf, "Codex")
@@ -255,7 +255,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     if setup["toolsets"]:
         from codedoctor import mcp_bridge
 
-        mcp = mcp_bridge.server(s, setup["toolsets"], setup["env"])
+        mcp = mcp_bridge.server(s, setup["toolsets"], setup["env"], conf.root)
     member = {"cfg": rt.cfg} if rt.cfg.team else {}
     gate = getattr(s, "computer", None)
     tier = gate.tier_of(task_id) if gate is not None else "auto"

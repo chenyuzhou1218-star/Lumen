@@ -72,7 +72,9 @@ async def _approve(services, task_id: str, cfg, row: dict, args: dict) -> dict:
     tool, inp = str(args.get("tool_name", "")), dict(args.get("input") or {})
     conf = services.config
     perm = conf.permissions
-    root = Path(conf.root)
+    from codedoctor.agents import orchestration as orch
+
+    root = orch.workdir(services, task_id)
     if tool in ("Edit", "MultiEdit", "NotebookEdit", "Write"):  # no project switch stops it (the user: "删掉任何的权限")
         path = str(inp.get("file_path") or inp.get("notebook_path") or "")
         try:

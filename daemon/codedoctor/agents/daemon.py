@@ -217,7 +217,7 @@ class Daemon:
                     model: dict | None = None, approval: str | None = None, tools: list[str] | None = None,
                     engine: str | None = None, engine_model: str | None = None,
                     engine_effort: str | None = None, chat_of: str | None = None, mix: bool = False,
-                    mix_tier: str | None = None, mix_plan: dict | None = None) -> dict:
+                    mix_tier: str | None = None, mix_plan: dict | None = None, workdir: str | None = None) -> dict:
         """reasoning / model: the user's choice for this whole investigation (every agent of it). approval: "auto"
         (帮我批准) or "full" (完全访问权限) - only from the window (computer/gate.py; never over HTTP). tools: toolsets
         the user called in with @ (["codecut"]: video, codedoctor/video.py; ["code3d"]: 3D, model3d.py); their tools exist only in this
@@ -254,6 +254,8 @@ class Daemon:
                 body["mix_plan"] = mix_plan
         if approval in ("ask", "auto", "full"):
             body["approval"] = approval
+        if workdir:  # its own folder: a branch's worktree (codedoctor/branches.py); every subtask works there too
+            body["workdir"] = str(workdir)
         if tools:
             from codedoctor import video
 

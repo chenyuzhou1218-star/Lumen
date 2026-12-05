@@ -375,10 +375,10 @@ async def open_session(rt, body: dict, sig: tuple, key: str):
     from codedoctor import engine_sessions, engines, mcp_bridge
     from codedoctor.agents import team
 
-    s, conf = rt.s, rt.s.config
+    s, conf = rt.s, engines.at(rt.s.config, body)
     link_id = f"sess_{secrets.token_hex(8)}"
     setup = await engines.team_setup(rt, body, "mcp__codedoctor__", link_id)
-    mcp = mcp_bridge.config_file(s, link_id, setup["toolsets"], setup["env"]) if setup["toolsets"] else None
+    mcp = mcp_bridge.config_file(s, link_id, setup["toolsets"], setup["env"], conf.root) if setup["toolsets"] else None
     args = argv(conf, executable(), mcp, body.get("engine_model"), body.get("engine_effort"), cfg=rt.cfg, persona=setup["persona"])
     args += ["--input-format", "stream-json"]
     extra = {"MCP_TOOL_TIMEOUT": str(team.JOB_WAIT_S * 1000 + 60000), "ENABLE_TOOL_SEARCH": "false"}
@@ -400,7 +400,8 @@ async def warm(rt, body: dict) -> None:
 
 
 def _signature(rt, body: dict) -> tuple:
-    return (rt.id, body.get("engine_model"), body.get("engine_effort"), tuple(sorted(body.get("toolsets") or ())))
+    return (rt.id, body.get("engine_model"), body.get("engine_effort"), tuple(sorted(body.get("toolsets") or ())),
+            body.get("workdir") or "")  # a kept Claude Code started in another folder is not this task's
 
 
 async def _talk(rt, msg: dict, body: dict, again: bool = False) -> tuple[str, str, dict]:
@@ -465,7 +466,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     from codedoctor import engines
     from codedoctor.agents.runtime import Usage, history_text
 
-    s, conf, task_id = rt.s, rt.s.config, body["task_id"]
+    s, conf, task_id = rt.s, engines.at(rt.s.config, body), body["task_id"]
     usage = Usage()
     found = {"evidence": [], "claims": [], "usage": usage}
     why = engines.refused(conf, "Claude Code")
@@ -489,7 +490,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     if setup["toolsets"]:
         from codedoctor import mcp_bridge
 
-        mcp = mcp_bridge.config_file(s, task_id, setup["toolsets"], link_env)
+        mcp = mcp_bridge.config_file(s, task_id, setup["toolsets"], link_env, conf.root)
     proc = await engines.start(argv(conf, exe, mcp, body.get("engine_model"), body.get("engine_effort"), **member),
                                f"{setup['notes']}{history_text(body)}{_ask(body)}", conf.root,
                                *([extra] if extra else []))

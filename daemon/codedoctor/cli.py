@@ -27,6 +27,9 @@ from pathlib import Path
 from codedoctor import config as config_mod
 
 
+OPTION_KEYS = ("reasoning", "model", "approval", "tools", "engine", "engine_model", "engine_effort", "mix", "mix_tier", "mix_plan")
+
+
 def _print(obj) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
@@ -242,6 +245,49 @@ def _bench(args) -> int:
     return 0
 
 
+def _schedule(args) -> int:
+    """codedoctor schedule list | run ID: the window's 定时任务 (codedoctor/schedule.py) from a terminal or Windows Task Scheduler."""
+    from datetime import datetime
+
+    from codedoctor import choice, schedule
+
+    if args.what == "list":
+        items = schedule.load()
+        if not items:
+            print("还没有定时任务（在 Lumen 的 设置 → 定时任务 里建）。")
+        for i in items:
+            state = "暂停" if i.get("paused") else f"下次 {i.get('next_at') or '—'}"
+            last = (i.get("last") or {}).get("status", "")
+            print(f"{i['id']}  {i.get('project', ''):<14} {state:<24} {last:<8} {i['name']}")
+        return 0
+    task = schedule.get(args.id or "")
+    if task is None:
+        _err("没有这个定时任务。看看有哪些：codedoctor schedule list")
+        return 2
+    try:
+        cfg = config_mod.load(task["config"])
+    except (config_mod.ConfigError, OSError, ValueError) as e:
+        _err(f"配置有问题（config error）：{e}")
+        return 2
+    from codedoctor import interface
+
+    opts = choice.options(task.get("pick"), task.get("level"), task.get("approval"))
+    text = task["text"] + (choice.mix_context(cfg, task.get("level")) if opts.get("mix") else "") + schedule.context(task)
+    agent = task.get("agent") if task.get("agent") in cfg.agents else interface.entry_agent(cfg)
+    at = schedule.fmt(datetime.now())
+    schedule.record(task["id"], {"at": at, "status": "running", "text": "codedoctor schedule run"})
+    from codedoctor.store.lock import AlreadyRunning
+
+    try:
+        code = asyncio.run(_fix(cfg, agent, text, args.timeout, False, opts))
+    except AlreadyRunning:
+        schedule.record(task["id"], {"at": at, "status": "handed", "text": "那个项目开在 Lumen 窗口里，由它运行"})
+        _err("这个项目正开在 Lumen 窗口里：到时间由窗口运行。")
+        return 3
+    schedule.record(task["id"], {"at": at, "status": "done" if code == 0 else "failed"})
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     for stream in (sys.stdout, sys.stderr):  # a Chinese Windows console is GBK: a model's emoji must not crash the run
@@ -281,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max", "ultra"),
                             help="--engine 自己的推理档位（Low/Medium/High/Extra High/Max/Ultra，看模型有哪些；默认：它自己的设置）")
             sp.add_argument("--no-window", action="store_true", help="--with 时不打开工具的窗口（从工具里调用时用）")
+            sp.add_argument("--options-json", help=argparse.SUPPRESS)  # the window's options as they are (定时任务, desktop/scheduler.py)
             sp.add_argument("instructions", help="问题描述，越具体越好")
         if name in ("show", "undo"):
             sp.add_argument("task", nargs="?", default="last", help="调查编号，或 last（默认）")
@@ -305,6 +352,10 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("query")
         if name == "journal":
             sp.add_argument("--task", required=True)
+    scp = sub.add_parser("schedule", help="定时任务：list 列出；run ID 现在运行一次（可以交给 Windows 任务计划）")
+    scp.add_argument("what", choices=("list", "run"))
+    scp.add_argument("id", nargs="?")
+    scp.add_argument("--timeout", type=float, default=14400)
     bp = sub.add_parser("bench", help="memory and reasoning bench (scripted models; no project config needed)")
     bp.add_argument("--suite", choices=("all", "memory", "reasoning", "context"), default="all")
     bp.add_argument("--scenarios", help="scenario directory (default: bench/scenarios in the repository)")
@@ -316,6 +367,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "bench":
         return _bench(args)
+    if args.cmd == "schedule":
+        return _schedule(args)
 
     if args.cmd == "projects":
         from codedoctor import interface
@@ -396,6 +449,13 @@ def main(argv: list[str] | None = None) -> int:
                         for t in args.tools:
                             if t in makers.MAKERS:
                                 makers.open_window(t, cfg.root)
+                if args.options_json:
+                    try:
+                        given = json.loads(args.options_json)
+                    except ValueError:
+                        _err("--options-json 不是 JSON")
+                        return 2
+                    options.update({k: v for k, v in given.items() if k in OPTION_KEYS})
                 if args.model:
                     endpoint, _, model = args.model.partition("/")
                     if endpoint not in cfg.endpoints or not model:

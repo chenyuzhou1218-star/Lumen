@@ -836,3 +836,18 @@ code, pre, .mono, .md code, .ws-detail pre { font-variant-ligatures: none; }
   background: rgba(255,255,255,.94); color: #0d0d0f; font-size: .8125rem; font-weight: 500; box-shadow: 0 2px 10px rgba(13,13,15,.18);
   opacity: 0; transform: translateY(-3px); transition: opacity .15s, transform .15s var(--ease); z-index: 2; }
 .m-holder:hover .m-edit, .m-stage.big .m-edit, .m-edit:focus-visible { opacity: 1; transform: none; }
+
+/* 在独立分支里改 (Chat.jsx BranchBar, Composer.jsx) */
+.pill.branch { padding: 0 10px; }
+.pill.branch.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.branch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--rule);
+  border-radius: 12px; background: var(--paper); }
+.branch-bar > .ic { color: var(--accent); flex: none; }
+.branch-bar .two { display: flex; flex-direction: column; min-width: 0; }
+.branch-bar .two b { font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.branch-bar .two small { font-size: 0.75rem; color: var(--ink2); }
+.branch-bar.merged > .ic, .branch-bar.discarded > .ic { color: var(--ink3); }
+.branch-bar .grow { flex: 1; }
+.branch-bar .result { flex-basis: 100%; margin: 2px 0 0; font-size: 0.78rem; display: flex; gap: 6px; align-items: flex-start; }
+.branch-bar .result.good { color: var(--ok); }
+.branch-bar .result.bad { color: var(--bad); }

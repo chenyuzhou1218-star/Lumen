@@ -104,7 +104,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
   const send = async (checked) => {
     const words = text.trim();
     if (!words || voice) return;
-    if (checked !== true) { // before it goes: what questions like it used here before, against the user's limit
+    if (checked !== true && checked !== 'now') { // before it goes: what questions like it used here before, against the user's limit
       const est = await api.estimate(where);
       if (est && est.limit && est.typical > est.limit) {
         setAsk({ title: t('这类问题以往花得比上限多'), text: t('这个项目里同类问题以往大约用 {0} 个新 token（{1} 次的中位数），你设的上限是 {2}。照样发出去，用到上限会停下来问你；也可以先去设置里改上限。',
@@ -115,7 +115,22 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
     }
     setText('');
     setWhy('');
-    const r = await api.send(where, words);
+    const r = await (checked === 'now' ? api.sendNow(where, words) : api.send(where, words));
+    if (r && r.schedule) { // "每天 9 点帮我…": asked first - a 定时任务, or this message now
+      setText((now) => now || words);
+      const sc = r.schedule;
+      const make = async () => {
+        const made = await api.scheduleFromChat(where, sc);
+        if (!made.ok) { setWhy(made.why || ''); return; }
+        setText('');
+        setWhy(made.note || '');
+      };
+      setAsk({ title: t('建一个定时任务？'),
+        text: t('{0}：{1}', sc.describe, sc.text),
+        details: [...(sc.next ? [t('第一次运行：{0}', sc.next)] : []), t('用输入框里现在选的模型、档位和批准方式运行，做完后报告在一个新聊天里。')],
+        buttons: [{ label: t('取消') }, { label: t('现在就发这条消息'), act: () => { setText(''); send('now'); } }, { label: t('建好定时任务'), primary: true, act: make }] });
+      return;
+    }
     if (r && r.ok === false) { // not sent: the words come back, and why
       setText((now) => now || words);
       if (r.box) setBox(r.box);
@@ -221,6 +236,12 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
             ))}
           </Pop>
         </div>
+        {box.branch && (
+          <button className={`pill branch${box.branch.on ? ' on' : ''}`} onClick={async () => setBox(await api.setBranch(where, !box.branch.on))}
+            title={box.branch.on ? t('在独立分支里改：团队在自己的文件夹和 git 分支里工作，做完你来合并或丢弃。点一下关掉') : t('在独立分支里改（git）：你的项目在合并前不会被改动')}>
+            <Icon name="branch" size={14} />{box.branch.on && <span>{t('独立分支')}</span>}
+          </button>
+        )}
         <ApproveBar a={asks.approvals[0]} api={api} />
         <span className="grow" />
         <div className="anchor shrink model-anchor">

@@ -72,7 +72,7 @@ def snapshot(services, task_id: str, phase: str) -> dict:
     _ensure(services)
     if phase == "start" and get(services, task_id, "start"):
         return get(services, task_id, "start")
-    files, truncated = _scan(Path(services.config.root), services.blobs)
+    files, truncated = _scan(orch.workdir(services, task_id), services.blobs)
     doc = {"task_id": task_id, "phase": phase, "at": ids.now(), "files": files, "truncated": truncated}
     with services.db.tx() as c:
         c.execute("INSERT INTO workspace_snapshots VALUES (?,?,?,?) ON CONFLICT(task_id, phase) DO UPDATE SET at = excluded.at, "
@@ -92,7 +92,7 @@ def changes(services, task_id: str) -> dict | None:
     if start is None:
         return None
     end = get(services, task_id, "end")
-    after, against = (end["files"], "end") if end else (_scan(Path(services.config.root))[0], "now")
+    after, against = (end["files"], "end") if end else (_scan(orch.workdir(services, task_id))[0], "now")
     before = start["files"]
     added = sorted(set(after) - set(before))
     deleted = sorted(set(before) - set(after))
@@ -116,7 +116,7 @@ def diff(services, task_id: str, path: str) -> str:
 
     def content(snap, now: bool) -> bytes | None:
         if now:
-            p = Path(services.config.root) / path
+            p = orch.workdir(services, task_id) / path
             return p.read_bytes() if p.is_file() else None
         entry = snap["files"].get(path)
         if not entry or "sha256" not in entry or not services.blobs.exists(entry["sha256"]):
@@ -274,7 +274,7 @@ def revert(services, task_id: str) -> dict:
     if start is None or end is None:
         out["skipped"].append({"path": "*", "why": "这次调查还没结束或没有快照，不能撤回"})
         return out
-    root = Path(services.config.root)
+    root = orch.workdir(services, task_id)
     now, _ = _scan(root)
     before, after = start["files"], end["files"]
     mine = written_by_agents(services, task_id)

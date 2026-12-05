@@ -8,6 +8,7 @@ import { chinese, t } from './i18n.js';
 import { Details } from './Details.jsx';
 import { Media } from './Media.jsx';
 import { Prefs } from './prefs.js';
+import { Ask } from './Controls.jsx';
 
 const STEP_ICON = { tool: 'tool', thought: 'think', test: 'test', error: 'warn', note: 'info' };
 
@@ -69,6 +70,37 @@ function Member({ m, api }) {
         <Steps steps={m.steps} running={running} queued={m.state === 'queued'} open={false} />
         {m.answer && <Markdown text={m.answer} api={api} />}
       </div>
+    </div>
+  );
+}
+
+/* 在独立分支里改 (codedoctor/branches.py): the turn worked in a git worktree of its own; the user merges it into their
+   branch or throws it away. A conflict is told, never forced; nothing is pushed. */
+function BranchBar({ b, id, api, openDetails }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const run = async (fn) => { setBusy(true); const r = await fn(); setBusy(false); setMsg(r); };
+  const merge = () => run(() => api.branchMerge(id));
+  const discard = () => setAsk({ title: t('丢弃这个分支'), text: t('丢弃分支 {0} 和它的文件夹？这次在分支里做的改动都会删掉，你的项目不受影响。', b.name),
+    buttons: [{ label: t('取消') }, { label: t('丢弃'), danger: true, act: () => run(() => api.branchDiscard(id)) }] });
+  const state = b.state === 'merged' ? t('已合并到你的分支（{0} 个文件）', b.files) : b.state === 'discarded' ? t('已丢弃')
+    : b.running ? t('正在这个分支里改，你的项目不受影响') : b.files ? t('{0} 个文件改动 · +{1} −{2}', b.files, b.added, b.removed) : t('没有改动');
+  return (
+    <div className={`branch-bar ${b.state}`}>
+      <Icon name="branch" size={15} />
+      <span className="two"><b className="mono">{b.name}</b><small>{state}{b.dirty && b.state === 'open' ? ' · ' + t('从最近一次提交开始：你没提交的改动不在这个分支里') : ''}</small></span>
+      <span className="grow" />
+      {b.state === 'open' && !b.running && (
+        <>
+          {b.files > 0 && <button className="btn small ghost" onClick={openDetails}>{t('看改动')}</button>}
+          <button className="btn small ghost danger" disabled={busy} onClick={discard}>{t('丢弃')}</button>
+          <button className="btn small primary" disabled={busy} onClick={merge}>{busy ? t('正在合并……') : t('合并')}</button>
+        </>
+      )}
+      {msg && <p className={`result ${msg.ok ? 'good' : 'bad'}`}><Icon name={msg.ok ? 'check' : 'warn'} size={14} /><span>{msg.ok ? msg.text : msg.why}
+        {msg.conflicts && msg.conflicts.length > 0 && <span className="mono">{' '}{msg.conflicts.slice(0, 8).join('、')}</span>}</span></p>}
+      {ask && <Ask {...ask} close={() => setAsk(null)} />}
     </div>
   );
 }
@@ -146,6 +178,7 @@ function Turn({ t: turn, api, last, chat, opened }) {
             <span className="meta">{turn.status}{prefs.show_tokens && turn.tokens ? ` · token ${turn.tokens.toLocaleString()}` : ''}</span>
           </div>
         )}
+        {turn.branch && <BranchBar b={turn.branch} id={turn.id} api={api} openDetails={() => setDetails(true)} />}
         {details && <Details api={api} taskId={turn.id} running={running} />}
       </div>
     </section>

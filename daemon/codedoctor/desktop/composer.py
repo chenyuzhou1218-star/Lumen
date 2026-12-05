@@ -361,33 +361,12 @@ class Composer(QFrame):
 
     def options(self) -> dict:
         """What this message asks for besides its text: {"reasoning", "model", "approval"} (absent: each agent's own
-        settings; 请求批准)."""
-        out: dict = {}
-        if (self.model_choice or {}).get("own"):  # the lead's own model, shown so that nobody has to guess
-            if self.level:
-                out["reasoning"] = self.level
-        elif (self.model_choice or {}).get("mix"):  # 综合模式 (agents/mix.py): a tier's table, or each member's own model
-            from codedoctor.agents import mix
+        settings; 请求批准). The same as a scheduled task's and the MCP server's (codedoctor/choice.py)."""
+        from codedoctor import choice
 
-            out["mix"] = True
-            out["mix_tier"] = self.level if self.level in dict(mix.TIERS) else mix.CUSTOM
-            plan = mix.tier_plan(out["mix_tier"])
-            if plan:
-                out["mix_plan"] = plan
-        elif self.model_choice and self.model_choice.get("engine"):
-            out["engine"] = self.model_choice["engine"]  # Claude Code / Codex on the user's subscription,
-            if self.model_choice.get("id"):              # with its own model and level
-                out["engine_model"] = self.model_choice["id"]
-            if self.level:
-                out["engine_effort"] = self.level
-        else:
-            if self.level:
-                out["reasoning"] = self.level
-            if self.model_choice:
-                out["model"] = dict(self.model_choice)
-        out["approval"] = self.approval
-        if self.mentions:
-            out["tools"] = list(self.mentions)
+        out = choice.options(self.model_choice, self.level, self.approval, list(self.mentions))
+        if getattr(self, "branch_on", False):  # 在独立分支里改 (codedoctor/branches.py): the window makes the worktree
+            out["branch"] = True
         return out
 
     # --- @ tools ---------------------------------------------------------------------------------------------------

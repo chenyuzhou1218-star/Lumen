@@ -226,7 +226,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     from codedoctor import codex, engines
     from codedoctor.agents.runtime import Usage
 
-    s, conf, task_id = rt.s, rt.s.config, body["task_id"]
+    s, conf, task_id = rt.s, engines.at(rt.s.config, body), body["task_id"]
     usage = Usage()
     found = {"evidence": [], "claims": [], "usage": usage}
     why = engines.refused(conf, "Antigravity")
@@ -240,7 +240,7 @@ async def run(rt, msg: dict, body: dict) -> tuple[str, str, dict]:
     if setup["toolsets"]:
         from codedoctor import mcp_bridge
 
-        mcp = mcp_bridge.server(s, setup["toolsets"], setup["env"])
+        mcp = mcp_bridge.server(s, setup["toolsets"], setup["env"], conf.root)
     have = set(rt.cfg.tools or ())
     writes = codex.team_rights(conf, rt.cfg)[0] if rt.cfg.team else conf.permissions.write_files
     shell = "run_command" in have if rt.cfg.team else True

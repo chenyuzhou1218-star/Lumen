@@ -210,10 +210,38 @@ def chat_json(daemon, task_id: str) -> dict:
             "media": _media(daemon, row["id"]),
             "elapsed": _t(duration(elapsed)), "tokens": max(0, whole - cached), "over": over[-1] if over else None,
             "needs": [m["body"].get("reason", "") for m in msgs if m["kind"] == "escalation" and m["body"].get("task_id") == row["id"]],
+            "branch": _branch(daemon, row),
         })
     last = rows[-1]
     return {"chat_id": chat_id, "task_id": last["id"], "title": titles.get(chat_id) or rows[0]["title"], "turns": turns,
             "running": last["state"] != "finished", "resumable": last["state"] == "finished" and last.get("outcome") in ("interrupted", "budget", "stalled")}
+
+
+_branch_files: dict[tuple, list] = {}
+
+
+def _branch(daemon, row: dict) -> dict | None:
+    """The turn's own branch (codedoctor/branches.py): its name, whether it waits for 合并 / 丢弃, what it changed."""
+    from codedoctor import branches
+
+    rec = branches.of(daemon.s, row["id"])
+    if rec is None:
+        return None
+    info = rec["info"]
+    out = {"name": info["branch"], "state": rec["state"], "dirty": bool(info.get("dirty")), "base": info.get("base_branch") or "",
+           "running": row["state"] != "finished", "files": 0, "added": 0, "removed": 0}
+    if rec["state"] == "merged":
+        out["files"] = int(rec["note"] or 0)
+    elif rec["state"] == "open" and row["state"] == "finished":
+        key = (row["id"], row.get("updated_at"))
+        if key not in _branch_files:
+            try:
+                _branch_files[key] = branches.files(info)
+            except branches.BranchError:
+                _branch_files[key] = []
+        files = _branch_files[key]
+        out.update(files=len(files), added=sum(f["added"] for f in files), removed=sum(f["removed"] for f in files))
+    return out
 
 
 def side_json(win) -> dict:
@@ -442,7 +470,14 @@ class Bridge(QObject):
             for lv in levels:  # each tier's models, on hover and under the slider
                 rows = mix.tier_rows(lv["key"])
                 lv["note"] = " · ".join(f"{_t(r)} {m}" for r, m in rows) if rows else _t("每个成员用设置里分给它的模型")
-        return {"model": shown, "pick": c.model_choice, "models": models, "level_label": label,
+        branch = None
+        if getattr(self.win, "_git_repo", None) is None:  # asked once: is the project a git repository
+            from codedoctor import branches
+
+            self.win._git_repo = bool(branches.repo_of(self.win.cfg.root))
+        if self.win._git_repo:
+            branch = {"on": bool(getattr(c, "branch_on", False))}
+        return {"model": shown, "pick": c.model_choice, "models": models, "level_label": label, "branch": branch,
                 "levels": levels, "level": c.level,
                 "approval": c.approval, "mentions": [{"key": k, "name": MENTIONS.get(k, k)} for k in c.mentions],
                 "files": [n for n, _ in c.attached], "running": False,
@@ -484,7 +519,26 @@ class Bridge(QObject):
 
     @Slot(str, str, result=str)  # the page calls this one: the slot mark must stay right above it (moved off it, sending died)
     def send(self, where: str, text: str) -> str:
-        """{"ok": true} once the task exists; else why, with the box's files kept (the page keeps the words)."""
+        """{"ok": true} once the task exists; else why, with the box's files kept (the page keeps the words). "每天 9 点帮我…":
+        {"ok": false, "schedule": ...} - the page asks whether to make it a 定时任务 (schedule_from_chat) or send it now
+        (send_now); nothing is created without the user's yes."""
+        from codedoctor import schedule
+
+        found = schedule.parse(text) if self.win.cfg.source else None
+        if found and found["text"]:
+            from codedoctor.desktop import web_schedule
+
+            from datetime import datetime
+
+            at = schedule.next_after(found["when"], datetime.now())
+            return json.dumps({"ok": False, "schedule": {**found, "describe": web_schedule.describe(found["when"]),
+                                                         "next": web_schedule.when_text(schedule.fmt(at)) if at else ""}},
+                              ensure_ascii=False)
+        return self.send_now(where, text)
+
+    @Slot(str, str, result=str)
+    def send_now(self, where: str, text: str) -> str:
+        """The message as it is, even when it names a time (the user chose 直接发送)."""
         c = self._composer(where)
         if not c.model_choice:  # nothing is chosen for the user (their rule): they choose before it goes
             return json.dumps({"ok": False, "why": _t("先在输入框右下角选一个模型。")}, ensure_ascii=False)
@@ -528,6 +582,25 @@ class Bridge(QObject):
             return json.dumps({"ok": False, "box": self._box(c)}, ensure_ascii=False)
         return json.dumps({"ok": True}, ensure_ascii=False)
 
+    @Slot(str, str, result=str)
+    def schedule_from_chat(self, where: str, data: str) -> str:
+        """建好定时任务 on the question the page asked: with the model, tier and approval of the box it was typed in."""
+        from codedoctor import schedule
+        from codedoctor.desktop import web_schedule
+
+        c = self._composer(where)
+        if not c.model_choice:
+            return json.dumps({"ok": False, "why": _t("先在输入框右下角选一个模型。")}, ensure_ascii=False)
+        d = json.loads(data or "{}")
+        try:
+            task = schedule.add({"text": d.get("text", ""), "when": d.get("when") or {}, "pick": dict(c.model_choice),
+                                 "level": c.level or None, "approval": c.approval, "agent": c.mode_agent()},
+                                project=self.win.cfg.name, config=str(self.win.cfg.source))
+        except ValueError as e:
+            return json.dumps({"ok": False, "why": _t(str(e))}, ensure_ascii=False)
+        return json.dumps({"ok": True, "note": _t("已建好定时任务，下次运行：{0}").replace("{0}", web_schedule.when_text(task.get("next_at")))
+                           + _t("。在 设置 → 定时任务 里可以修改。")}, ensure_ascii=False)
+
     @Slot(str, result=str)
     def estimate(self, where: str) -> str:
         """Before a message goes: what questions like it used here before, and the user's limit."""
@@ -559,6 +632,38 @@ class Bridge(QObject):
         elif key in ("ask", "auto", "full"):
             c.approval = key
         return json.dumps(self._box(c), ensure_ascii=False)
+
+    @Slot(str, bool, result=str)
+    def set_branch(self, where: str, on: bool) -> str:
+        """在独立分支里改, on or off for the messages of this box."""
+        c = self._composer(where)
+        c.branch_on = bool(on)
+        return json.dumps(self._box(c), ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def branch_merge(self, task_id: str) -> str:
+        """合并: the branch into the user's own; a conflict is told, never forced; nothing is pushed."""
+        from codedoctor import branches
+
+        row = self.win.d.task(task_id) or {}
+        try:
+            out = branches.merge_task(self.win.d.s, task_id, row.get("title", ""))
+        except branches.BranchError as e:
+            return json.dumps({"ok": False, "why": _t(str(e))}, ensure_ascii=False)
+        if out["ok"]:
+            text = _t("没有要合并的改动，分支已删除") if out.get("nothing") else _t("已合并 {0} 个文件到你的分支，没有推送").replace("{0}", str(out["files"]))
+            return json.dumps({"ok": True, "text": text}, ensure_ascii=False)
+        return json.dumps({"ok": False, "why": _t(out["why"]), "conflicts": out.get("conflicts") or []}, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def branch_discard(self, task_id: str) -> str:
+        from codedoctor import branches
+
+        try:
+            branches.discard_task(self.win.d.s, task_id)
+        except branches.BranchError as e:
+            return json.dumps({"ok": False, "why": _t(str(e))}, ensure_ascii=False)
+        return json.dumps({"ok": True, "text": _t("已丢弃这个分支和它的文件夹")}, ensure_ascii=False)
 
     @Slot(str, str, bool, result=str)
     def mention(self, where: str, key: str, on: bool) -> str:

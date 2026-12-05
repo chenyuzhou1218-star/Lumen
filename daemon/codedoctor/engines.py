@@ -310,3 +310,15 @@ async def finish(rt, outcome: str, report: str, found: dict) -> tuple[str, str]:
     if outcome == "done":
         outcome, report = verdict(report)
     return outcome, report
+
+
+def at(conf, body: dict):
+    """The project's configuration as this task sees it: its root is the task's own folder when it works in a branch of
+    its own (codedoctor/branches.py), so the engine starts, reads and writes there."""
+    wd = (body or {}).get("workdir")
+    if not wd:
+        return conf
+    import dataclasses
+    from pathlib import Path
+
+    return dataclasses.replace(conf, root=Path(wd))

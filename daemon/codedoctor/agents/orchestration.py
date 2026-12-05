@@ -20,7 +20,8 @@ from codedoctor.store.db import dumps
 from codedoctor.agents import prompts
 
 DELEGATE_ROLES = {"worker", "investigator"}
-INHERITED = ("engine", "engine_model", "engine_effort", "toolsets")  # what a subtask takes over from its parent
+INHERITED = ("engine", "engine_model", "engine_effort", "toolsets", "workdir")  # what a subtask takes over from its parent
+# workdir: the folder the task works in when it is not the project's own (its git worktree, codedoctor/branches.py)
 
 
 def called_tools(body: dict) -> list[str]:
@@ -102,6 +103,18 @@ def ancestors(services, task_id: str) -> list[str]:
         cur = row["parent_task_id"]
         out.append(cur)
     return out
+
+
+def workdir(services, task_id: str):
+    """The folder this task works in: its own (a branch's worktree, codedoctor/branches.py) or its root's, else the
+    project's."""
+    from pathlib import Path
+
+    for tid in (task_id, root_of(services, task_id)):
+        wd = body_of(task_row(services, tid) or {}).get("workdir")
+        if wd:
+            return Path(wd)
+    return Path(services.config.root)
 
 
 def root_of(services, task_id: str) -> str:

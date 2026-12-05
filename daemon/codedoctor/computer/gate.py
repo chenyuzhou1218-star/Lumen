@@ -786,7 +786,10 @@ class ComputerGate:
         if kind == "close":
             return {"closed": d.close(a["pid"], bool(a.get("force"))), "pid": a["pid"], "force": bool(a.get("force"))}
         if kind == "terminal":
-            proc = subprocess.run(a["command"], shell=True, cwd=self.s.config.root, capture_output=True,
+            from codedoctor.agents import orchestration as orch
+
+            where = orch.workdir(self.s, rec["task_id"]) if rec.get("task_id") else self.s.config.root  # a branch's own folder
+            proc = subprocess.run(a["command"], shell=True, cwd=where, capture_output=True,
                                   timeout=a.get("timeout_s", 120), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = (proc.stdout + b"\n--- stderr ---\n" + proc.stderr).decode("utf-8", errors="replace")
             ev = self.s.evidence.add_blob(f"$ {a['command']}\nexit {proc.returncode}\n{out}".encode("utf-8"), "text/plain",

@@ -72,9 +72,10 @@ def test_settings_open_in_the_page_with_every_section(qapp, window):  # noqa: F8
     assert pump(qapp, 5, until=lambda: js(qapp, win, "(document.querySelector('.settings .page-title') || {}).textContent", 1) == "服务与密钥")
     assert win.web.last["page"] == "settings" and not win.pages.isVisible()  # nothing Qt over it
     assert js(qapp, win, "[...document.querySelectorAll('.settings-nav .nav span')].map(s => s.textContent)") == \
-        ["服务与密钥", "生成服务", "AI 模型", "长期记忆", "自动测试", "电脑操作", "外观", "用量", "功能手册"]
+        ["服务与密钥", "生成服务", "AI 模型", "长期记忆", "自动测试", "电脑操作", "定时任务", "通知与遥控", "MCP 服务", "外观", "用量", "更新", "功能手册"]
     assert js(qapp, win, "document.querySelectorAll('.card').length") == 2
-    for i, title in ((3, "生成服务"), (4, "AI 模型"), (5, "长期记忆"), (6, "自动测试"), (7, "电脑操作"), (8, "外观"), (9, "用量")):
+    for i, title in ((3, "生成服务"), (4, "AI 模型"), (5, "长期记忆"), (6, "自动测试"), (7, "电脑操作"), (8, "定时任务"), (9, "通知与遥控"),
+                     (10, "MCP 服务"), (11, "外观"), (12, "用量"), (13, "更新")):
         assert click(qapp, win, f".settings-nav .nav:nth-child({i})")
         assert pump(qapp, 3, until=lambda t=title: js(qapp, win, "document.querySelector('.settings .page-title').textContent", 1) == t)
     win.navigate("knowledge")  # 结论与记忆 is drawn in React too: nothing Qt comes up over the page
