@@ -1267,6 +1267,9 @@ def _listen_for_starts(current):
 
 
 def make_app() -> QApplication:
+    from codedoctor.desktop import winid
+
+    winid.claim()  # notifications and the taskbar say Lumen, not Python (desktop/winid.py)
     if QApplication.instance() is None:  # the built-in browser needs this before the application exists (browser.py)
         QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
         # Ray works in it while the user does something else: a covered window must go on drawing and running its pages
