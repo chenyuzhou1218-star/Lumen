@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codedoctor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Code Doctor background service: agents, evidence, long-term memory"
 requires-python = ">=3.11"
 dependencies = [
