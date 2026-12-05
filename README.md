@@ -6,7 +6,7 @@ right member, picks the right tool by itself, and you watch it work on the right
 **装在你 Windows 电脑上的一队 AI。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
 
 **[Download for Windows / 下载 Windows 版](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)**
-(361 MB) · unzip, double-click `Lumen.cmd` - its own Python is inside, nothing to install · 解压后双击 `Lumen.cmd`，自带 Python，无需安装 ·
+(363 MB) · unzip, double-click `Lumen.cmd` - its own Python is inside, nothing to install · 解压后双击 `Lumen.cmd`，自带 Python，无需安装 ·
 [Website / 网站](https://chenyuzhou1218-star.github.io/Lumen/)
 
 [English](#english) · [中文](#中文)
