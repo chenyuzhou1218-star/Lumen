@@ -53,7 +53,50 @@ class Change:
 
 
 def command(services) -> str:
-    return services.config.permissions.test_command
+    """The project's test command. When its configuration file names none (a project set up before it had tests: the
+    team or the user may add them later), the project's tests are looked for each time it matters - before the
+    baseline, after a change - and the first command found is written into the file, as 设置's 检测 does. A command
+    the user typed, or "" when they turned the tests off, is never changed."""
+    perm = services.config.permissions
+    if perm.test_command or perm.test_command_set:
+        return perm.test_command
+    return _detected(services)
+
+
+def _detected(services) -> str:
+    found = services.__dict__.get("_test_detected")
+    source = services.config.source
+    if found or source is None:  # a configuration built in memory has no file to keep it in: it is used as given
+        return found or ""
+    found = detect(services.config.root)
+    if not found:
+        return ""
+    from codedoctor import config as config_mod
+
+    with _lock:
+        try:
+            raw = config_mod.load_raw(source)
+            perm = raw.setdefault("permissions", {})
+            if "test_command" in perm:  # the user set one in the meantime (设置): theirs counts
+                found = perm["test_command"]
+            else:
+                perm["test_command"] = found
+                config_mod.save_raw(raw, source)
+        except Exception as e:  # unreadable or unwritable: used for this run of Lumen all the same
+            services.journal.append("system", "state_change", {"state": "error", "reason": f"saving the test command: "
+                                                                                             f"{type(e).__name__}: {e}"})
+    services.__dict__["_test_detected"] = found
+    services.journal.append("system", "state_change", {"state": "test_command_found", "command": found})
+    return found
+
+
+def start(services, root_task: str, root=None) -> None:
+    """Before an investigation's first change: the baseline - or, when the project has no tests yet, a note that it had
+    none, so tests added later are new tests (open until they pass), never "already failing before this work"."""
+    if command(services):
+        baseline(services, root_task, root)
+    else:
+        services.__dict__.setdefault("_no_tests_before", set()).add((root_task, str(root or "")))
 
 
 def lumen_python() -> str:
@@ -180,7 +223,10 @@ def baseline(services, root_task: str, root=None) -> Result:
         cache[key] = Result(ran=True, exit_code=d["exit_code"], failed=set(d["failed"]), passed=set(d["passed"]),
                             summary=d["summary"], evidence=d["evidence"])
         return cache[key]
-    cache[key] = run(services, root=root)
+    if key in services.__dict__.get("_no_tests_before", ()):
+        cache[key] = Result(ran=True, summary="no tests before this work")  # start(): the project had none then
+    else:
+        cache[key] = run(services, root=root)
     if cache[key].ran:
         doc = {"exit_code": cache[key].exit_code, "failed": sorted(cache[key].failed), "passed": sorted(cache[key].passed),
                "summary": cache[key].summary, "evidence": cache[key].evidence}

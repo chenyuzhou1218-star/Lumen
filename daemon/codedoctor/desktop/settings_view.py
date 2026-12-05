@@ -940,8 +940,8 @@ class CodeSettings(QWidget):
         test = self.test.text().strip()
         if test:
             perm["test_command"] = test
-        else:
-            perm.pop("test_command", None)
+        elif perm.get("test_command"):  # cleared: the tests are off; never set, it stays out and Lumen finds them later
+            perm["test_command"] = ""
         if not perm.get("write_files"):
             perm.pop("write_files", None)
         self.raw["permissions"] = perm

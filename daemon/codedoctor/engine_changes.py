@@ -67,8 +67,7 @@ def begin(rt, body: dict) -> dict | None:
         root_task = orch.root_of(s, task_id)
     except Exception:
         root_task = task_id
-    if testrun.command(s):
-        testrun.baseline(s, root_task)  # cached: taken once per investigation, before its first change
+    testrun.start(s, root_task)  # the baseline, taken once per investigation before its first change (or: no tests yet)
     files, _ = workspace._scan(root, s.blobs)
     seq = s.db.one("SELECT MAX(seq) AS n FROM journal")["n"] or 0
     run = {"id": next(_ids), "root": str(root).lower(), "files": files, "t0": time.monotonic(), "seq": seq,

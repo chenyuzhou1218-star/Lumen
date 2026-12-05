@@ -125,11 +125,10 @@ def _tests_after(ctx: ToolContext, rel: str = "", old: str | None = None, new: s
 
 
 def _baseline_first(ctx: ToolContext) -> None:
-    """Record the failures that existed before this investigation's first change."""
+    """Record the failures that existed before this investigation's first change (or that it had no tests yet)."""
     from codedoctor.agents import orchestration as orch, testrun
 
-    if testrun.command(ctx.services):
-        testrun.baseline(ctx.services, orch.root_of(ctx.services, ctx.task_id), root=ctx.root)
+    testrun.start(ctx.services, orch.root_of(ctx.services, ctx.task_id), root=ctx.root)
 
 
 def _foreign(ctx: ToolContext, rel: str) -> str:

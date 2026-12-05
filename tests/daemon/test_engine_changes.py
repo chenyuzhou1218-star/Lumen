@@ -194,3 +194,30 @@ def test_a_blob_put_at_the_same_moment_by_another_thread_is_not_an_error(tmp_pat
     monkeypatch.setattr(os, "replace", racing)
     digest = store.put(b"same bytes")
     assert store.get(digest) == b"same bytes" and not list((tmp_path / "blobs").rglob(".tmp-*"))
+
+
+async def test_an_engine_that_adds_the_first_tests_gives_the_project_its_test_command(project, tmp_path, fake_claude):
+    """The project had no tests when it was set up; Claude Code adds tests/test_total.py: the command is found and written
+    into the configuration, and the system runs it after the engine's change."""
+    from codedoctor import config as config_mod
+    from codedoctor.agents import testrun
+
+    raw = {"cd_schema": "cd.config.project/0",
+           "project": {"name": "shop-demo", "root": str(project), "data_dir": str(tmp_path / "data")},
+           "endpoints": [{"id": "fake", "kind": "scripted", "base_url": "scripted:", "local": True}],
+           "agents": [{"id": "doctor", "role": "general", "endpoint": "fake", "model": "none"}],
+           "permissions": {"write_files": True}}
+    path = tmp_path / "shop-demo.toml"
+    config_mod.save_raw(raw, path)
+    d = Daemon(config_mod.load(path), poll_s=0.05)
+    await d.start()
+    try:
+        sub = d.submit_task("doctor", "fix", "The cart total is wrong", engine="claude_code")
+        report = await asyncio.wait_for(d.wait_for_report(sub["task_id"]), 60)
+        assert config_mod.load_raw(path)["permissions"]["test_command"] == \
+            f"{testrun.lumen_python()} -m pytest -q -p no:cacheprovider"
+        r = interface.result(d.s, sub["task_id"])
+        assert r["tests"]["runs"] == 1 and r["tests"]["level"] == "green", r["tests"]
+        assert "1 passed" in report["body"]["summary"]
+    finally:
+        await d.halt()

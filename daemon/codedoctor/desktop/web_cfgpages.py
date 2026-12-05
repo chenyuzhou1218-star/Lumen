@@ -46,8 +46,8 @@ def act_code(raw: dict, action: str, data: dict) -> None:
         test = str(data["test_command"]).strip()
         if test:
             perm["test_command"] = test
-        else:
-            perm.pop("test_command", None)
+        elif perm.get("test_command"):  # the user cleared their command: the tests are off, not looked for again
+            perm["test_command"] = ""
     perm["run_command"] = "allowlist"  # an old field name: any command runs (agents/tools.py run_command has no list)
     perm.setdefault("command_allowlist", list(START_COMMANDS))
     raw["permissions"] = perm

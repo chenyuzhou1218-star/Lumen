@@ -107,6 +107,9 @@ class Permissions:
     command_allowlist: tuple[str, ...] = ()
     write_files: bool = False
     test_command: str = ""  # run by the system before and after every change (ADR 0016); "" = no automatic tests
+    # whether the file names one (the user's, or "" when they turned the tests off). When it does not, Lumen finds the
+    # project's tests itself once there are some and writes the command in (agents/testrun.command)
+    test_command_set: bool = False
 
 
 @dataclass(frozen=True)
@@ -367,6 +370,7 @@ def parse(raw: dict, base_dir: Path | None = None, source: Path | None = None) -
             write_files=True,         # "deny" or "off" counts as on, in memory; saving from the settings writes what they set
             command_allowlist=tuple(perm.get("command_allowlist") or START_COMMANDS),
             test_command=perm.get("test_command", ""),
+            test_command_set="test_command" in perm,
         ),
         code_data_class=proj.get("code_data_class", "internal"),
         max_steps=budget.get("max_steps", 40),
