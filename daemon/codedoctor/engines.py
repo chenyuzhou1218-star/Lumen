@@ -205,10 +205,14 @@ async def team_setup(rt, body: dict, tools_at: str, link_id: str | None = None) 
     names = [n for n in rt.tools if n in team_link.ALLOWED]
     names.append("approve_permission")  # Claude Code asks it before Edit, Write and Bash (the user's 批准方式; claude_code.argv)
     toolsets += [f"@{n}" for n in names]
+    persona = team.engine_prompt(rt.id, conf.name, sorted(conf.agents), tuple(conf.permissions.command_allowlist), tools_at,
+                                 tuple(rt.tools), team.out_of_action(s))
+    if "run_command" in rt.tools:  # its shell runs the tests: on Lumen's own pytest, nothing installed (agents/testrun.py)
+        from codedoctor.agents import testrun
+
+        persona += " " + testrun.how_to_test(conf)
     return {"toolsets": toolsets, "env": team_link.env(await team_link.ensure(s), link_id or body["task_id"], rt.id) if names else None,
-            "persona": team.engine_prompt(rt.id, conf.name, sorted(conf.agents), tuple(conf.permissions.command_allowlist), tools_at,
-                                          tuple(rt.tools), team.out_of_action(s)),
-            "notes": await team.memory_notes(rt, body), "extra": None}
+            "persona": persona, "notes": await team.memory_notes(rt, body), "extra": None}
 
 
 async def start(argv: list[str], prompt: str | None, cwd, extra_env: dict | None = None) -> asyncio.subprocess.Process:
@@ -301,13 +305,8 @@ def verdict(report: str) -> tuple[str, str]:
 
 
 async def finish(rt, outcome: str, report: str, found: dict) -> tuple[str, str]:
-    """The engine's verdict; when it says it is done, Lumen runs the project's tests itself and says what they show."""
-    from codedoctor.agents import testrun
-
+    """The engine's verdict. The files it changed and the project's tests after them are the system's own work, around
+    every engine run (engine_changes.py, from AgentRuntime._engine_run)."""
     if outcome == "done":
         outcome, report = verdict(report)
-    if outcome == "done" and testrun.command(rt.s):
-        res = await asyncio.to_thread(testrun.run, rt.s, rt.id)
-        found["evidence"].append(res.evidence)
-        report += f"\n\n系统跑了测试（这一步结束后 Lumen 自动运行，不是模型自己说的）：{res.summary}"
     return outcome, report

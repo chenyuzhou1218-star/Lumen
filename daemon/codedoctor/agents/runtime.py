@@ -491,6 +491,37 @@ class AgentRuntime:
         return (mix.ENGINES[got[0]], got[1], got[2]) if got else None
 
     async def _engine_run(self, msg: dict, body: dict) -> tuple[str, str, dict]:
+        """The engine does the job, framed by two scans of the project: the files it changed are journaled like the team's
+        own edits and the system runs the project's tests after them (engine_changes.py). Every engine run goes through
+        here - a task, a chat, a team member's job and its re-check."""
+        from codedoctor import engine_changes
+
+        try:
+            run = await asyncio.to_thread(engine_changes.begin, self, body)
+        except Exception as e:  # a scan that fails never stops the work; its changes then go unrecorded, and it says so
+            run = None
+            self.s.journal.append(self.id, "state_change", {"state": "error", "reason": f"engine scan: {type(e).__name__}: {e}"},
+                                  task_id=body.get("task_id"))
+        try:
+            outcome, summary, found = await self._engine_run_inner(msg, body)
+        finally:
+            try:
+                changed = await asyncio.to_thread(engine_changes.end, self, body, run)
+            except Exception as e:
+                changed = []
+                self.s.journal.append(self.id, "state_change", {"state": "error", "reason": f"engine scan: {type(e).__name__}: {e}"},
+                                      task_id=body.get("task_id"))
+        if changed and outcome != "cancelled":
+            try:
+                text, ev = await asyncio.to_thread(engine_changes.tests_after, self, body, run, changed)
+            except Exception as e:  # the tests not running never loses the engine's work or its report
+                text, ev = f"\n\n系统没能跑测试：{type(e).__name__}: {str(e)[:300]}", None
+            summary += text
+            if ev:
+                found["evidence"].append(ev)
+        return outcome, summary, found
+
+    async def _engine_run_inner(self, msg: dict, body: dict) -> tuple[str, str, dict]:
         """The engine does the job. In 综合模式, when its quota or rate limit is used up (the engine says so: found
         "quota"), the job is done again at once on the counterpart model of another engine, that engine is left out for
         the rest of the task (or until the reset time it gave), and the switch is shown in the chat (the user,

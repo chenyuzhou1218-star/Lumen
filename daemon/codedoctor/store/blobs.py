@@ -31,6 +31,12 @@ class BlobStore:
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
             os.replace(tmp, target)
+        except PermissionError:
+            # Windows refuses to replace a file another thread is putting at the same moment (two engine runs scanning
+            # one project, engine_changes.py): the name is the content's hash, so the one already there is this one
+            Path(tmp).unlink(missing_ok=True)
+            if not target.exists():
+                raise
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

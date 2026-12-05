@@ -56,6 +56,52 @@ def command(services) -> str:
     return services.config.permissions.test_command
 
 
+def lumen_python() -> str:
+    """Lumen's own Python, which has pytest (the portable build's python\\, the .venv setup.ps1 makes), as a console
+    program: the window runs on pythonw.exe, which prints nothing."""
+    import sys
+    from pathlib import Path
+
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and (exe.parent / "python.exe").is_file():
+        exe = exe.parent / "python.exe"
+    return exe.as_posix()
+
+
+def detect(root) -> str:
+    """A sensible test command for a project folder (the user can change it): npm test, or pytest - on the project's own
+    Python when it has one (its packages), else on Lumen's."""
+    from pathlib import Path
+
+    root = Path(root)
+    if (root / "package.json").exists():
+        try:
+            if "test" in json.loads((root / "package.json").read_text(encoding="utf-8")).get("scripts", {}):
+                return "npm test"
+        except (OSError, ValueError):
+            pass
+    if any((root / d).is_dir() for d in ("tests", "test")) or list(root.glob("test_*.py")):
+        own = next((p for p in (root / ".venv" / "Scripts" / "python.exe", root / "venv" / "Scripts" / "python.exe",
+                                root / ".venv" / "bin" / "python") if p.exists()), None)  # the project's own packages
+        return f"{own.as_posix() if own else lumen_python()} -m pytest -q -p no:cacheprovider"
+    return ""
+
+
+def how_to_test(conf) -> str:
+    """What a member that runs commands is told about running the tests (an engine's prompt, a missing pytest): a real
+    run, 2026-12-04: Claude Code found no pytest in the project's Python, tried `pip install pytest` (no network) and in
+    the end called the test functions by hand. Lumen's own Python has pytest; nothing is installed into the user's."""
+    cmd = conf.permissions.test_command
+    text = f"Running tests: this project's test command is `{cmd}` (Lumen runs it after you too). " if cmd else "Running tests: "
+    return text + (f"Lumen's own Python has pytest: when the project's Python has none, run `\"{lumen_python()}\" -m pytest -q "
+                   "-p no:cacheprovider` in the project folder. Never install packages (pip install ...) to run tests: that "
+                   "changes the user's own environment.")
+
+
+def missing_pytest(output: str) -> bool:
+    return bool(re.search(r"No module named '?pytest'?|'pytest' is not recognized|pytest: command not found", output))
+
+
 def _argv(cmd: str) -> list[str]:
     argv = shlex.split(cmd, posix=True)
     if argv and not os.path.isabs(argv[0]):

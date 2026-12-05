@@ -73,6 +73,9 @@ def _line(services, e: dict, rows: dict) -> str | None:
         if d.get("regressions"):
             text += f"  注意：{len(d['regressions'])} 个原来能过的测试被改坏"
         return text
+    if e["type"] == "file_changed":  # an engine's change, found by the scans around its run (engine_changes.py)
+        verb = {"created": "新建", "deleted": "删除"}.get(d.get("kind"), "改动")
+        return f"{who}  {verb} {d.get('path', '')}（+{d.get('added', 0)} -{d.get('removed', 0)} 行）"
     if e["type"] != "state_change":
         return None
     st = d.get("state")

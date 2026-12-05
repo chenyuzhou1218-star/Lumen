@@ -192,6 +192,13 @@ def team_rights(conf, cfg) -> tuple[list[str], list[str], bool]:
     return allowed, denied, edits
 
 
+def _system(conf) -> str:
+    """Lumen's rules for Claude Code outside the team, with how to run the tests (Lumen's own pytest, nothing installed)."""
+    from codedoctor.agents import testrun
+
+    return f"{SYSTEM} {testrun.how_to_test(conf)}"
+
+
 def argv(conf, exe: str, mcp_config: str | None = None, model: str | None = None, effort: str | None = None,
          cfg=None, persona: str | None = None) -> list[str]:
     """The prompt goes on stdin (engines.start). model / effort: the user's choice, else Claude Code's own settings.
@@ -213,7 +220,7 @@ def argv(conf, exe: str, mcp_config: str | None = None, model: str | None = None
            "--allowedTools", ",".join(tools), "--disallowedTools", ",".join(denied),
            # Lumen itself only talks and hands out work: its own short prompt instead of a coder's long one (half the reading)
            "--system-prompt" if persona and getattr(cfg, "id", "") == "lumen" else "--append-system-prompt",
-           f"{persona or SYSTEM} {engines.STATUS_RULE}"]
+           f"{persona or _system(conf)} {engines.STATUS_RULE}"]
     if builtin is not None:  # only these exist for it; the user's own MCP servers stay out too
         out += ["--tools", ",".join(builtin)]
         if not mcp_config:

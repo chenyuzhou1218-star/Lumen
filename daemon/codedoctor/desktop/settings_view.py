@@ -861,22 +861,11 @@ class ComputerSettings(QWidget):
 
 
 def detect_test_command(root: Path) -> str:
-    """A sensible default for permissions.test_command (the user can change it)."""
-    import sys
+    """A sensible default for permissions.test_command (the user can change it): agents/testrun.detect - on Lumen's own
+    Python as a console program, never the window's pythonw.exe, which prints nothing."""
+    from codedoctor.agents import testrun
 
-    if (root / "package.json").exists():
-        try:
-            import json as _json
-
-            if "test" in _json.loads((root / "package.json").read_text(encoding="utf-8")).get("scripts", {}):
-                return "npm test"
-        except (OSError, ValueError):
-            pass
-    if any((root / d).is_dir() for d in ("tests", "test")) or list(root.glob("test_*.py")):
-        own = next((p for p in (root / ".venv" / "Scripts" / "python.exe", root / "venv" / "Scripts" / "python.exe",
-                                root / ".venv" / "bin" / "python") if p.exists()), None)  # the project's own packages
-        return f"{(own or Path(sys.executable)).as_posix()} -m pytest -q -p no:cacheprovider"
-    return ""
+    return testrun.detect(root)
 
 
 class CodeSettings(QWidget):

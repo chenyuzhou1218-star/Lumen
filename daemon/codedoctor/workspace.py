@@ -240,8 +240,13 @@ def written_by_agents(services, task_id: str) -> set[str]:
     paths: set[str] = set()
     for tid in orch.tree(services, task_id):
         for e in services.journal.read(task_id=tid, limit=5000):
+            if e["type"] == "file_changed" and e["data"].get("path"):
+                # what an engine changed, by the scans around its run (engine_changes.py) - its shell's writes too
+                paths.add(str(e["data"]["path"]))
+                continue
             a = e["data"].get("arguments") or {}
-            if e["type"] == "tool_call" and e["data"].get("tool") in ("claude_code", "codex", "antigravity") and isinstance(a, dict)                     and a.get("tool") in ENGINE_WRITES and a.get("path"):
+            if e["type"] == "tool_call" and e["data"].get("tool") in ("claude_code", "codex", "antigravity") and isinstance(a, dict) \
+                    and a.get("tool") in ENGINE_WRITES and a.get("path"):
                 # Claude Code and Codex write with their own tools: each step is journaled as {"tool": "Edit", "path": ...}
                 paths.add(str(a["path"]).replace("\\", "/"))
                 continue

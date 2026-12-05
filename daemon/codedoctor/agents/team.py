@@ -499,7 +499,9 @@ def _what_it_did(services, task_id: str) -> str:
     changed, tests = [], []
     for e in services.journal.read(task_id=task_id, after_seq=0, limit=4000):
         d = e["data"]
-        if e["type"] == "tool_call":
+        if e["type"] == "file_changed" and d.get("path"):  # what an engine changed, from the scans around it (engine_changes.py)
+            changed.append(str(d["path"]))
+        elif e["type"] == "tool_call":
             a = d.get("arguments") or {}
             if d.get("tool") in ("create_file", "edit_file") and a.get("path"):
                 changed.append(str(a["path"]))

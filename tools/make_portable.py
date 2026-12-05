@@ -25,7 +25,9 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-TEST_ONLY = ("pytest",)  # requirements-dev.txt lines a user of Lumen does not need
+# requirements-dev.txt lines a user of Lumen does not need: pytest's plugins for Lumen's own tests. pytest itself stays - Lumen
+# runs the user's project tests with it, and its members are told to use it rather than install one (agents/testrun.py)
+TEST_ONLY = ("pytest-",)
 
 
 def say(text: str) -> None:
@@ -33,7 +35,7 @@ def say(text: str) -> None:
 
 
 def requirements(target: Path) -> Path:
-    """Lumen's own libraries (requirements-dev.txt without the test libraries and the editable install of daemon\\,
+    """Lumen's own libraries (requirements-dev.txt without pytest's plugins and the editable install of daemon\\,
     which python\\Lib\\site-packages\\lumen.pth stands in for) and the tools' (tools\\codecut\\requirements.txt)."""
     lines = []
     for name in ("requirements-dev.txt", "tools/codecut/requirements.txt"):

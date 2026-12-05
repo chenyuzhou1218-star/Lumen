@@ -163,6 +163,9 @@ def _write(p, text: str, encoding: str = "utf-8") -> None:
     with open(tmp, "w", encoding=encoding, errors="surrogateescape" if encoding == "gb18030" else "strict", newline="") as f:
         f.write(text)
     os.replace(tmp, p)
+    from codedoctor import engine_changes
+
+    engine_changes.tool_wrote(p)  # journaled by this tool: an engine running meanwhile does not count it again
 
 
 def _lines_of(text: str) -> list[str]:

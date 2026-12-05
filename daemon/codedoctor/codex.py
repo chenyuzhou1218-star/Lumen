@@ -163,9 +163,11 @@ def prompt(conf, body: dict, read_only: bool = False) -> str:
                      "do the work with them, not with the shell.")
     from codedoctor import engines
 
+    from codedoctor.agents import testrun
     from codedoctor.agents.runtime import history_text
 
-    return (f"{history_text(body)}{body['title']}\n\n{body['instructions']}\n\n{SYSTEM} {commands} {text_rule()}\n\n"
+    tests = "" if read_only else testrun.how_to_test(conf)  # Lumen's own pytest, nothing installed
+    return (f"{history_text(body)}{body['title']}\n\n{body['instructions']}\n\n{SYSTEM} {tests} {commands} {text_rule()}\n\n"
             f"{engines.STATUS_RULE}")
 
 

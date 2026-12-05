@@ -236,6 +236,10 @@ def run_command(ctx: ToolContext, args: dict) -> ToolResult:
     ev_id = ctx.services.evidence.add_test_run(root_of(ctx), command, code, out,
                                                agent_id=ctx.agent_id, data_class=_code_class(ctx))
     shown = out if len(out) <= _limit(ctx) else "...(truncated, full output in evidence)...\n" + out[-_limit(ctx):]
+    from codedoctor.agents import testrun
+
+    if code != 0 and testrun.missing_pytest(out):  # the project's Python has no pytest: Lumen's has, nothing to install
+        shown += "\n\n(Lumen) " + testrun.how_to_test(ctx.services.config)
     return ToolResult(ok=True, content=f"evidence: {ev_id}\nexit code: {code}\n{shown}", external=True,
                       evidence=[ev_id], data_class=_code_class(ctx))
 

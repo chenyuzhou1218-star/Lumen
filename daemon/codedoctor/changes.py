@@ -46,6 +46,11 @@ def _collect(services, tree: list[str]) -> dict:
                 runs += 1
                 if last is None or e["seq"] > last[0]:
                     last = (e["seq"], d)
+            elif e["type"] == "file_changed" and d.get("path"):  # an engine's change, from the scans around it (engine_changes.py)
+                entry = files.setdefault(d["path"], [0, 0, set()])
+                entry[0] += int(d.get("added") or 0)
+                entry[1] += int(d.get("removed") or 0)
+                entry[2].add(e["agent"])
             elif e["type"] == "tool_result" and d.get("tool") in ("edit_file", "create_file") and d.get("ok"):
                 text = str((services.journal.original(e) or {}).get("payload") or "")
                 first = text.splitlines()[0] if text else ""
