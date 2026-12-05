@@ -35,7 +35,7 @@ claude mcp add lumen --scope user -- "D:\Lumen\python\python.exe" -m codedoctor.
 从源码运行（setup.ps1 建的 .venv）：
 
 ```powershell
-claude mcp add lumen --scope user -e PYTHONPATH=D:\CodeDoctor\code-doctor\daemon -- "D:\CodeDoctor\code-doctor\.venv\Scripts\python.exe" -m codedoctor.mcp_server
+claude mcp add lumen --scope user -e PYTHONPATH=D:\src\Lumen\daemon -- "D:\src\Lumen\.venv\Scripts\python.exe" -m codedoctor.mcp_server
 ```
 
 加好后在 Claude Code 里输入 `/mcp` 能看到 `lumen`。然后可以说：“用 lumen 团队修一下 site 项目里登录失败的问题，等它做完把结果告诉我。”
@@ -71,7 +71,7 @@ tool_timeout_sec = 660
 }
 ```
 
-从源码运行时再加 `"env": {"PYTHONPATH": "D:\\CodeDoctor\\code-doctor\\daemon"}`。如果你的 Lumen 数据不在默认位置，也在 `env` 里设 `CODEDOCTOR_HOME`。
+从源码运行时再加 `"env": {"PYTHONPATH": "D:\\src\\Lumen\\daemon"}`（换成你的源码文件夹）。如果你把 Lumen 的数据放在了别的位置，也在 `env` 里设 `CODEDOCTOR_HOME`。
 
 ## 测试
 
