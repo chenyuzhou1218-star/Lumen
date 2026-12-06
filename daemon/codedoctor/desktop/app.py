@@ -220,6 +220,8 @@ class MainWindow(QMainWindow):
             composer.team.connect(lambda: self.navigate("agent_models"))
             composer.set_models(self._model_choices())
             composer.fetch_models = self._fetch_models
+            composer.gen_resolver = self.gen_for_send
+            composer.gen_choice = self.remembered_gen()  # the generation models chosen last, or none: nothing is chosen for them
         QTimer.singleShot(1200, self.refresh_models)  # each service's own list of models, asked once the window is up
         for composer in (self.home.composer, self.task_view.composer):
             if self.web is not None:  # the model the user chose last, or none: never one chosen for them (the user, 2026-11-12)
@@ -399,6 +401,7 @@ class MainWindow(QMainWindow):
                 pick, level = self.remembered_pick()  # a new chat starts with the model chosen last
                 if pick is not None:
                     self.apply_pick(self.home.composer, pick, level)
+                self.home.composer.gen_choice = self.remembered_gen()
                 self.home.composer.approval = "auto"  # a new chat starts with 帮我审查
                 self.web.show_home()
             elif key == "plugins":
@@ -479,6 +482,30 @@ class MainWindow(QMainWindow):
         ui["last_pick"], ui["last_level"] = dict(composer.model_choice), composer.level or ""
         ui_prefs.save(ui)
         self.ui = {**self.ui, "last_pick": ui["last_pick"], "last_level": ui["last_level"]}
+
+    # --- the generation models (the model menu's 生成模型): chosen apart from the chat model, remembered the same way --------------
+
+    def valid_gen(self, picks) -> dict:
+        from codedoctor import generation
+
+        return generation.clean_picks(self.cfg, picks)
+
+    def remembered_gen(self) -> dict:
+        return self.valid_gen(ui_prefs.load().get("last_gen"))
+
+    def remember_gen(self, composer) -> None:
+        """The user chose a generation model (or 不用) in a box: kept for the next box, the next chat and the next start."""
+        picks = self.valid_gen(composer.gen_choice)
+        ui = ui_prefs.load()
+        ui["last_gen"] = picks
+        ui_prefs.save(ui)
+        self.ui = {**self.ui, "last_gen": picks}
+
+    def gen_for_send(self, picks) -> dict:
+        """What a message really makes files with: the box's choice, and for a kind not chosen the first service's own model."""
+        from codedoctor import generation
+
+        return generation.effective(self.cfg, picks)
 
     @staticmethod
     def apply_pick(composer, pick: dict | None, level: str | None) -> None:
@@ -575,6 +602,8 @@ class MainWindow(QMainWindow):
         if not self.valid_pick(pick):
             pick, level = self.remembered_pick()
         self.apply_pick(self.task_view.composer, pick, level)
+        gen = self.valid_gen(orch.body_of(turns[-1]).get("gen")) or self.remembered_gen()  # the generation models it ran with, else the last chosen
+        self.task_view.composer.gen_choice = gen
         # 批准方式 follows the chat as it ran, the same way (a chat that never chose one: 帮我审查)
         self.task_view.composer.approval = orch.body_of(turns[-1]).get("approval") or "auto"
 
@@ -630,6 +659,8 @@ class MainWindow(QMainWindow):
                 self.web.bridge.changed.emit("{}")
 
         show()
+        if fetch:
+            self._fetch_gen_models(show)  # the generation services that list their models (the menu's 生成模型)
         if not fetch or not any(ep.kind not in ("scripted", "engine") for ep in self.cfg.endpoints.values()):
             return
 
@@ -639,6 +670,47 @@ class MainWindow(QMainWindow):
                     self._listed[eid] = models[:60]
             show()
         self._fetch_models(done)
+
+    def _fetch_gen_models(self, show) -> None:
+        """Ask each generation service that has a model list (models_path) for it, in the background; a service that does not
+        answer keeps what it had, and a service with no list (MiniMax) is never asked: its names are the user's."""
+        import asyncio
+
+        from codedoctor import generation
+        from codedoctor.generation import adapter
+
+        self._gen_listed = getattr(self, "_gen_listed", {})
+        gens = [g for g in getattr(self.cfg, "generation", ()) if generation.lists_models(g)]
+        if not gens or not self.b.loop.is_running():
+            return
+
+        async def one(g):
+            try:
+                res = await adapter.probe(g.base_url, g.api, generation.key_of(g), timeout_s=15.0)
+                return g.id, list(res.get("models") or [])
+            except Exception:  # a service that cannot be reached shows what it had
+                return g.id, []
+
+        async def ask_all():
+            return await asyncio.gather(*(one(g) for g in gens))
+
+        fut = asyncio.run_coroutine_threadsafe(ask_all(), self.b.loop)
+        timer = QTimer(self)
+
+        def poll():
+            if not fut.done():
+                return
+            timer.stop()
+            timer.deleteLater()
+            try:
+                for gid, models in fut.result():
+                    if models:
+                        self._gen_listed[gid] = models[:generation.MAX_LISTED]
+            except Exception:
+                pass
+            show()
+        timer.timeout.connect(poll)
+        timer.start(150)
 
     def _fetch_models(self, done) -> None:
         """更多模型: ask every service with a key (or a local one) for the models it offers now, on the service loop;

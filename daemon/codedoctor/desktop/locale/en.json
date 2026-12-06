@@ -1959,7 +1959,14 @@
     "填写模型名": "Type a model name",
     "查看文档": "View docs",
     "还不能用：点“编辑”，在“模型”里填一个模型名。": "Not usable yet: click Edit and enter a model name under Model.",
-    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Overseas accounts use https://api.minimax.io/v1. Change the voice in the values under API details, e.g. male-qn-qingse or English_expressive_narrator; the full list is under system voices in MiniMax's docs."
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Overseas accounts use https://api.minimax.io/v1. Change the voice in the values under API details, e.g. male-qn-qingse or English_expressive_narrator; the full list is under system voices in MiniMax's docs.",
+    "生成模型": "Generation models",
+    "不用": "Off",
+    "还没选": "Not chosen yet",
+    "这个服务没有列出模型，填一个模型名：": "This service lists no models. Type a model name:",
+    "模型名不能为空，也不能有空格。": "A model name can't be empty or contain spaces.",
+    "MiniMax H3 视频": "MiniMax H3 video",
+    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Type the model name yourself; the cheapest is MiniMax-H3-Lite at 480P. The starting size, length and ratio (480P, 5 s, 16:9) can be changed in the values under API details. Overseas accounts use https://api.minimax.io; https://api.minimax.cn also works"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",

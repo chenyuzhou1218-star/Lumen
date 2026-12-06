@@ -45,6 +45,8 @@ function wrap(obj) {
     estimate: (where) => call('estimate', where),
     setModel: (where, pick) => call('set_model', where, JSON.stringify(pick)),
     setLevel: (where, key) => call('set_level', where, key || ''),
+    setGen: (where, kind, pick) => call('set_gen', where, kind, pick),
+    setGenModel: (where, kind, service, model) => call('set_gen_model', where, kind, service, model),
     setApproval: (where, key, confirmed) => call('set_approval', where, key, !!confirmed),
     mention: (where, key, on) => call('mention', where, key, on),
     pickFiles: (where) => call('pick_files', where),

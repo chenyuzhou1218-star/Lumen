@@ -76,6 +76,22 @@ PRESETS: tuple[GenPreset, ...] = (
         "ok_path": "base_resp.status_code", "ok_values": [0]},
         note="海外账号用 https://api.minimax.io/v1",
         docs="https://platform.minimax.cn/docs/api-reference/video-generation-t2v"),
+    # MiniMax's second video interface (docs read 2026-12-06): POST /v2/video_generation (the root, no /v1) with content items,
+    # a resolution and a duration that are always sent (values below: a cheap test clip unless the AI asks for more), the task
+    # asked at GET /v2/query/video_generation/{id}, its file at task.content.url, a refusal as {"error": {"message"}} with an HTTP error
+    GenPreset("minimax-video-v2", "MiniMax H3 视频", "video", "https://api.minimaxi.com", "MINIMAX_API_KEY", {
+        "submit_path": "/v2/video_generation",
+        "body": {"model": "{model}",
+                 "content": [{"type": "text", "text": "{prompt}"},
+                             {"type": "image_url", "image_url": {"url": "{image}"}, "role": "first_frame"}],
+                 "resolution": "{resolution}", "duration": "{duration}", "ratio": "{aspect_ratio}"},
+        "id_path": "task_id", "poll_path": "/v2/query/video_generation/{id}", "status_path": "task.status|status",
+        "done": ["succeeded"], "failed": ["failed", "cancelled"], "result_path": "task.content.url|content.url",
+        "error_path": "task.error.message|error.message", "models_path": "",
+        "values": {"resolution": "480P", "duration": 5, "aspect_ratio": "16:9"}},
+        note="模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。"
+             "海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn",
+        docs="https://platform.minimax.cn/docs/api-reference/video-generation-v2-create"),
     GenPreset("siliconflow-video", "硅基流动视频", "video", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", {
         "submit_path": "/video/submit", "body": {"model": "{model}", "prompt": "{prompt}", "image_size": "{size}", "image": "{image}"},
         "id_path": "requestId", "poll_path": "/video/status", "poll_method": "POST", "poll_body": {"requestId": "{id}"},

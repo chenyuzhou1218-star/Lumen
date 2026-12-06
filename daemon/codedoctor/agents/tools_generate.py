@@ -33,27 +33,15 @@ def _target(root: Path, kind: str, name: str | None) -> Path:
     return folder / cand
 
 
-def _choose(ctx: ToolContext, kind: str, wanted: str | None):
-    from codedoctor import generation
-
-    found = generation.services_of(ctx.services.config, kind)
-    if not found:
-        return None, f"no {kind} generation service is set up (the user adds one in 设置 → 生成服务)"
-    if not wanted:
-        return found[0], None
-    hit = next((g for g in found if g.id == wanted or g.name == wanted), None)
-    if hit is None:
-        return None, f"no {kind} service {wanted!r}; the user's {kind} services: " + ", ".join(f"{g.id} ({g.name})" for g in found)
-    return hit, None
-
-
 async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
     from codedoctor import generation
     from codedoctor.agents import asking
     from codedoctor.agents import orchestration as orch
     from codedoctor.generation import adapter
 
-    gen, why = _choose(ctx, kind, args.get("service"))
+    # the service and model the user chose for this message in the model menu (body["gen"]); else the AI's service, else the
+    # first one, each with the model set in 设置 → 生成服务
+    gen, model, why = generation.resolve(ctx.services.config, kind, orch.gen_of(ctx.services, ctx.task_id), args.get("service"))
     if gen is None:
         return _err(why)
     prompt = str(args.get("prompt", "")).strip()
@@ -63,8 +51,9 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
     if ctx.data_class == "local_only" and not local:  # what this task read may not leave the computer, and the prompt is written from it
         return _err("this task holds data marked local only; a prompt written from it is not sent to an outside service "
                     "(a service on this computer may take it)")
-    if adapter.uses(gen.api, "model") and not gen.model:
-        return _err(f"the user has not chosen a model for {gen.name} yet (设置 → 生成服务); ask them to pick one")
+    if adapter.uses(gen.api, "model") and not model:
+        return _err(f"the user has not chosen a model for {gen.name} yet: they pick one in the model menu next to the message box "
+                    f"(生成模型 → {generation.KIND_CN[kind]}) or type its name there; ask them to do that")
     image = None
     if args.get("image"):
         image, rel_image = _safe_path(ctx, str(args["image"]))
@@ -78,7 +67,7 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
     key = generation.key_of(gen)
     if (gen.api_key_env or gen.api_key_keyring) and not key:
         return _err(f"{gen.name} has no key yet; the user enters it in 设置 → 生成服务")
-    shown = {"what": kind, "service": gen.name, "model": gen.model, "prompt": prompt[:1000],
+    shown = {"what": kind, "service": gen.name, "model": model, "prompt": prompt[:1000],
              **({"duration": float(duration)} if duration is not None else {}),
              **({"aspect_ratio": str(args["aspect_ratio"])} if args.get("aspect_ratio") else {}),
              **({"image": str(args["image"])} if image is not None else {}),
@@ -88,7 +77,7 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
         return _err(refused)
     root = root_of(ctx).resolve()
     dest = _target(root, kind, args.get("name"))
-    req = adapter.Request(prompt=prompt, image=image, duration=float(duration) if duration is not None else None,
+    req = adapter.Request(prompt=prompt, model=model, image=image, duration=float(duration) if duration is not None else None,
                           aspect_ratio=args.get("aspect_ratio"), voice=args.get("voice"))
     try:
         res = await adapter.generate(gen, key, req, dest, transport=getattr(ctx.services, "generation_transport", None),
@@ -112,7 +101,7 @@ async def _generate(ctx: ToolContext, args: dict, kind: str) -> ToolResult:
     ctx.services.journal.append(ctx.agent_id, "state_change", {
         "state": "generated", "kind": kind, "file": rel, "path": str(res.path.resolve()), "mime": res.mime or "",
         "size": res.size, "service": gen.name, **shown_in_chat}, task_id=ctx.task_id)
-    lines = [f"Made a {KIND_WORD[kind]} with {gen.name}: {rel} ({res.size:,} bytes, {res.mime or 'unknown type'}, "
+    lines = [f"Made a {KIND_WORD[kind]} with {gen.name}{' (' + model + ')' if model else ''}: {rel} ({res.size:,} bytes, {res.mime or 'unknown type'}, "
              f"{res.seconds:.0f} s{', job ' + res.job_id if res.job_id else ''})."]
     lines.append("It already shows in the chat, under your answer, where the user can play or view it: no tool is needed for that.")
     if kind == "video":
@@ -135,7 +124,8 @@ async def generate_audio(ctx: ToolContext, args: dict) -> ToolResult:
 
 
 _PROMPT = {"type": "string", "minLength": 1, "maxLength": MAX_PROMPT}
-_SERVICE = {"type": "string", "description": "id of one of the user's services of this kind; omit to use the first one"}
+_SERVICE = {"type": "string", "description": "id of one of the user's services of this kind; omit it: the service and model the user chose "
+            "for this message are used (else the first service)"}
 _NAME = {"type": "string", "maxLength": 60, "description": "file name without extension (saved in generated/); omit for one with the time"}
 _IMAGE = {"type": "string", "description": "a picture in the project to start from (image-to-video / image-to-image)"}
 _RATIO = {"type": "string", "description": "aspect ratio such as 16:9, 9:16, 1:1, or an exact size such as 1280x720"}

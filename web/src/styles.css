@@ -239,6 +239,38 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .pill.model:hover, .pill.model.on { background: var(--tint2); }
 .pill.model .m { max-width: 220px; color: var(--ink); }
 .pill.model .lv { color: var(--ink3); flex: none; }
+/* 生成模型: the tag next to the model, and its section in the model menu */
+.pill.gen { background: var(--tint); margin-left: 4px; flex: 0 1 auto; padding: 0 10px; gap: 5px; }
+.pill.gen:hover, .pill.gen.on { background: var(--tint2); color: var(--ink); }
+.pill.gen > span { max-width: 130px; color: var(--ink); }
+@container (max-width: 560px) { .pill.gen > span { display: none; } }
+@container (max-width: 330px) { .pill.gen { display: none; } }
+.pop.models:has(.gen-kind.open) .scroll { max-height: 128px; min-height: 96px; flex: none; }
+.gen { border-top: 1px solid var(--rule); margin-top: 6px; padding-top: 2px; flex: none; }
+.gen-row { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 4px 10px; border-radius: 9px; text-align: left;
+  font-size: 0.8438rem; color: var(--ink); transition: background .1s; }
+.gen-row:hover, .gen-kind.open > .gen-row { background: var(--tint2); }
+.gen-ic { width: 22px; height: 22px; border-radius: 7px; background: var(--tint2); color: var(--ink2); display: flex; align-items: center; justify-content: center; flex: none; }
+.gen-name { flex: none; font-weight: 500; }
+.gen-val { flex: 1; min-width: 0; text-align: right; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+.gen-val.none { color: var(--ink3); }
+.gen-row > .ic { color: var(--ink3); flex: none; transition: transform .15s; }
+.gen-kind.open > .gen-row > .ic { transform: rotate(180deg); }
+.gen-list { max-height: 176px; overflow-y: auto; margin: 2px 0 6px 12px; padding-left: 8px; border-left: 1px solid var(--rule); }
+.gen-list .item { min-height: 32px; font-size: 0.8438rem; }
+.gen-model { min-width: 0; overflow-wrap: anywhere; }
+.gen-svc-name { font-size: 0.7188rem; color: var(--ink3); font-weight: 600; padding: 8px 10px 2px; letter-spacing: .02em; }
+.gen-empty { font-size: 0.75rem; color: var(--ink3); padding: 2px 10px 4px; line-height: 1.4; }
+.gen-type { display: flex; align-items: center; gap: 6px; padding: 2px 6px 6px 10px; flex-wrap: wrap; }
+.gen-type input { flex: 1 1 110px; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--paper);
+  font-size: 0.8125rem; color: var(--ink); transition: border-color .12s; }
+.gen-type input:focus { border-color: var(--edge2); }
+.gen-type input::placeholder { color: var(--ink3); }
+.gen-save { height: 30px; padding: 0 12px; border-radius: 8px; background: var(--ink); color: var(--on-ink); font-size: 0.8125rem; flex: none; }
+.gen-save:disabled { background: var(--send-off); }
+.gen-docs { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px; font-size: 0.75rem; color: var(--ink2); text-decoration: underline;
+  text-underline-offset: 2px; flex: none; }
+.gen-docs:hover { color: var(--ink); }
 .send { width: 36px; height: 36px; border-radius: 99px; background: var(--ink); color: var(--on-ink); display: flex; align-items: center; justify-content: center; flex: none;
   margin-left: 4px; transition: transform .12s, opacity .12s, background .12s; }
 .send:hover:not(:disabled) { transform: scale(1.06); }
@@ -266,7 +298,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .pop.up { bottom: calc(100% + 8px); }
 .pop.left { left: 0; } .pop.right { right: 0; }
 .pop.wide { min-width: 280px; }
-.pop.models { min-width: 300px; display: flex; flex-direction: column; }
+.pop.models { min-width: 330px; display: flex; flex-direction: column; }
 .pop .scroll { max-height: 320px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .pop-head { font-size: 0.7188rem; color: var(--ink3); font-weight: 600; padding: 8px 10px 4px; letter-spacing: .02em; }
 .item { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: 9px; text-align: left; font-size: 0.875rem;

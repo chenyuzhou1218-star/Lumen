@@ -478,10 +478,39 @@ class Bridge(QObject):
         if self.win._git_repo:
             branch = {"on": bool(getattr(c, "branch_on", False))}
         return {"model": shown, "pick": c.model_choice, "models": models, "level_label": label, "branch": branch,
-                "levels": levels, "level": c.level,
+                "gen": self._gen_menu(c), "levels": levels, "level": c.level,
                 "approval": c.approval, "mentions": [{"key": k, "name": MENTIONS.get(k, k)} for k in c.mentions],
                 "files": [n for n, _ in c.attached], "running": False,
                 "tool": bool(self.win.tool_view.isVisible())}  # an @ tool's window is above: the new chat folds away
+
+    def _gen_menu(self, c) -> dict | None:
+        """The model menu's 生成模型: for video, picture and audio, the services of 设置 → 生成服务 and their models, what is
+        chosen (checked: the user's choice, else the first service's own model, which is what the message will use), and
+        the small tags the box shows. None when no service is set up."""
+        from codedoctor import generation
+        from codedoctor.generation import presets
+
+        cfg = self.win.cfg
+        if not getattr(cfg, "generation", ()):
+            return None
+        listed = getattr(self.win, "_gen_listed", {})
+        chosen = generation.effective(cfg, c.gen_choice)
+        kinds, tags = [], []
+        for kind in presets.KINDS:
+            services = []
+            for g in generation.services_of(cfg, kind):
+                lists = generation.lists_models(g)
+                services.append({"id": g.id, "name": _t(g.name or g.id), "models": generation.models_of(g, listed.get(g.id)), "lists": lists,
+                                 "docs": "" if lists else presets.preset(g.provider, kind).docs})
+            if not services:
+                continue
+            pick = chosen.get(kind, "")
+            kinds.append({"kind": kind, "label": _t(generation.KIND_CN[kind]), "services": services, "pick": pick, "off": pick == generation.NONE})
+            sp = generation.split_pick(pick)
+            if sp:
+                svc = next((x for x in services if x["id"] == sp[0]), None)
+                tags.append({"kind": kind, "model": sp[1], "service": svc["name"] if svc else sp[0]})
+        return {"kinds": kinds, "tags": tags}
 
     # --- the message box -------------------------------------------------------------------------------------------
 
@@ -615,6 +644,35 @@ class Bridge(QObject):
         c = self._composer(where)
         c._set_model(json.loads(pick), "")
         self.win.remember_pick(c)  # kept: the chat it opens, the next new chat and the next start show it
+        return json.dumps(self._box(c), ensure_ascii=False)
+
+    @Slot(str, str, str, result=str)
+    def set_gen(self, where: str, kind: str, pick: str) -> str:
+        """The model menu's 生成模型: this kind's service and model ("service/model"), or "none" (不用)."""
+        from codedoctor import generation
+
+        c = self._composer(where)
+        picks = dict(c.gen_choice)
+        if kind in generation.KIND_CN and pick:
+            picks[kind] = pick
+        c.gen_choice = self.win.valid_gen(picks)
+        self.win.remember_gen(c)  # kept: the chat it opens, the next new chat and the next start show it
+        return json.dumps(self._box(c), ensure_ascii=False)
+
+    @Slot(str, str, str, str, result=str)
+    def set_gen_model(self, where: str, kind: str, service: str, model: str) -> str:
+        """A model name typed in the menu for a service that lists none: kept in that service (设置 → 生成服务), and chosen."""
+        from codedoctor import generation
+        from codedoctor.desktop import web_settings
+
+        c = self._composer(where)
+        try:
+            model = web_settings.add_generation_model(self.win, service, model)
+        except web_settings.Refused as e:
+            return json.dumps({**self._box(c), "gen_error": str(e)}, ensure_ascii=False)
+        if kind in generation.KIND_CN:
+            c.gen_choice = self.win.valid_gen({**c.gen_choice, kind: generation.pick_text(service, model)})
+            self.win.remember_gen(c)
         return json.dumps(self._box(c), ensure_ascii=False)
 
     @Slot(str, str, result=str)

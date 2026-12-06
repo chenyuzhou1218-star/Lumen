@@ -133,6 +133,8 @@ class Composer(QFrame):
         self.computer_on = False
         self.full_confirmed = False
         self.fetch_models: Callable | None = None  # set by the window: asks the services for their models (更多模型)
+        self.gen_choice: dict = {}                # the generation models the user chose in the menu's 生成模型: {"video": "service/model" | "none", ...}
+        self.gen_resolver: Callable | None = None  # set by the window: what this message really uses (the choice, else each service's own model)
         self.choices: list[tuple[str, str, str]] = []
         self.more: list | None = None
         outer = QVBoxLayout(self)
@@ -367,6 +369,9 @@ class Composer(QFrame):
         out = choice.options(self.model_choice, self.level, self.approval, list(self.mentions))
         if getattr(self, "branch_on", False):  # 在独立分支里改 (codedoctor/branches.py): the window makes the worktree
             out["branch"] = True
+        gen = self.gen_resolver(self.gen_choice) if self.gen_resolver else dict(self.gen_choice)
+        if gen:  # what the box shows checked in 生成模型 is what goes with the message
+            out["gen"] = gen
         return out
 
     # --- @ tools ---------------------------------------------------------------------------------------------------

@@ -122,6 +122,20 @@ def root_of(services, task_id: str) -> str:
     return chain[-1] if chain else task_id
 
 
+def gen_of(services, task_id: str) -> dict:
+    """The generation models the user chose for this message in the model menu (body["gen"]: {"video": "service/model", ...},
+    "none" for a kind turned off): the task's own, else the one it works under. {} when nothing was chosen."""
+    try:
+        for tid in dict.fromkeys((task_id, root_of(services, task_id))):
+            row = task_row(services, tid)
+            picks = body_of(row).get("gen") if row else None
+            if isinstance(picks, dict) and picks:
+                return dict(picks)
+    except Exception:  # no database here (the engines' tool bridge): nothing was chosen that this process knows of
+        pass
+    return {}
+
+
 def tree(services, root_id: str, limit: int = 1000) -> list[str]:
     """The task and all its subtasks (guardian reviews included), breadth first."""
     out, todo = [], [root_id]

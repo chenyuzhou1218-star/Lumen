@@ -227,7 +227,9 @@ def system_prompt(agent_id: str, project: str, others: list[str], helper_of: str
             "Deleting or moving files and running any command go to spark or torch: they have a shell, lantern does not.\n"
             f"Your team:\n{roster}\n"
             + (f"Pictures, videos and audio from the generation services go to {', '.join(f'{c.id} ({c.name})' for c in made)}: "
-               "the member the user made for that work, not spark.\n" if made else "")
+               "the member the user made for that work, not spark.\n" if made else
+               "Pictures, videos and audio from the user's generation services go to spark (it has the generate_* tools; each call "
+               "spends the user's credit and they approve it first). You write the prompt, spark makes the file, you tell the user.\n")
             + "spawn_helpers sends one-off copies of yourself for independent questions that would fill your own context."
             + persona.lead_text())
     else:

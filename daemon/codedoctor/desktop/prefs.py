@@ -19,6 +19,7 @@
     last_pick       the model the user chose last in a message box ({"engine", "id", "model"} or {"endpoint", "model"});
                     {} when none was chosen yet: then no model is filled in for them (the user's rule: never switch it)
     last_level      the thinking level chosen with it
+    last_gen        the generation models chosen last in the model menu ({"video": "service/model" | "none", "image", "audio"})
     auto_fold       a long answer's process is folded away when it ends (省略); off: it stays open
     fold_turns      {turn id: true (folded) / false (open)}: what the user chose for a turn, kept for good
     spend_limit     new tokens one question may use (every AI working on it, cache re-reads not counted); reached, it
@@ -35,7 +36,7 @@ DEFAULTS = {"welcome": True, "wallpaper": "plain", "reduced_motion": False, "lan
             "font_size": "normal", "chat_width": "normal", "send_key": "enter", "search_engine": "google",
             "show_times": True, "expand_steps": True, "show_tokens": True, "figure_motion": True, "notify_done": True,
             "mode": "light", "term_font": 13, "auto_fold": True, "fold_turns": {},
-            "last_pick": {}, "last_level": "", "spend_limit": 0}
+            "last_pick": {}, "last_level": "", "last_gen": {}, "spend_limit": 0}
 SPEND_LIMITS = [(0, "不限"), (50_000, "5 万"), (100_000, "10 万"), (300_000, "30 万"), (1_000_000, "100 万"), (3_000_000, "300 万")]
 MODES = [("light", "浅色"), ("dark", "深色")]
 TERM_FONTS = [(11, "11"), (12, "12"), (13, "13"), (14, "14"), (15, "15"), (16, "16"), (18, "18")]

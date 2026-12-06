@@ -83,6 +83,7 @@
         "called": { "description": "The tools the user called in with @ (shown as chips, opened on the right), when toolsets holds more: [] when the team was given every installed tool (orchestration.called_tools).", "type": "array", "items": { "enum": ["codecut", "code3d", "codesound", "codepage", "codegame", "codedeck", "codedata", "codecad", "codelab", "codetools", "codefilm", "codepdf"] }, "uniqueItems": true, "maxItems": 12 },
         "reasoning": { "description": "思考强度 for this investigation (every agent of it), over each agent's own.", "enum": ["off", "low", "medium", "high", "max"] },
         "model": { "description": "The model the user chose for this investigation (every agent of it), instead of each agent's own; in mixed mode, on a member's job, the one of the user's models Lumen gave that job. Fallbacks are not used then.", "type": "object", "properties": { "endpoint": { "type": "string", "minLength": 1 }, "model": { "type": "string", "minLength": 1 } }, "required": ["endpoint", "model"], "additionalProperties": false },
+        "gen": { "description": "The generation models the user chose for this message in the model menu (生成模型): for each kind, \"service-id/model\" (a service of 设置 → 生成服务 and one of its models), or \"none\" when the user turned that kind off. generate_video / generate_image / generate_audio use them (agents/tools_generate.py); a kind absent here uses the service's own model.", "type": "object", "properties": { "video": { "$ref": "#/$defs/genPick" }, "image": { "$ref": "#/$defs/genPick" }, "audio": { "$ref": "#/$defs/genPick" } }, "additionalProperties": false },
         "squad": { "description": "The task's part in the big cluster's strategy (docs/adr/0016 item 14).", "enum": ["main", "backup", "scout"] },
         "workdir": { "description": "A work folder other than the project: the task's tools read, change and test there.", "type": "string", "minLength": 1, "maxLength": 1000 },
         "share": { "description": "Share of the investigation budget for this task and its guardian's review.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
@@ -100,6 +101,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "genPick": {
+      "description": "A generation model chosen in the model menu: service-id/model (the model may hold a slash itself, author/model), or none.",
+      "type": "string",
+      "pattern": "^(none|[a-z0-9][a-z0-9_-]{0,63}/[^ ].{0,198})$"
     },
     "mixSlot": {
       "description": "One model of a mixed-mode tier: the engine's service id, its model, and the level (Antigravity's models carry one).",

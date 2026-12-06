@@ -1959,7 +1959,14 @@
     "填写模型名": "Saisir un nom de modèle",
     "查看文档": "Voir la documentation",
     "还不能用：点“编辑”，在“模型”里填一个模型名。": "Pas encore utilisable : cliquez sur Modifier et saisissez un nom de modèle dans Modèle.",
-    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Les comptes hors de Chine utilisent https://api.minimax.io/v1. Changez la voix dans values sous Détails de l’API, par ex. male-qn-qingse ou English_expressive_narrator ; la liste complète figure dans les voix système de la documentation MiniMax."
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Les comptes hors de Chine utilisent https://api.minimax.io/v1. Changez la voix dans values sous Détails de l’API, par ex. male-qn-qingse ou English_expressive_narrator ; la liste complète figure dans les voix système de la documentation MiniMax.",
+    "生成模型": "Modèles de génération",
+    "不用": "Ne pas utiliser",
+    "还没选": "Pas encore choisi",
+    "这个服务没有列出模型，填一个模型名：": "Ce service ne liste aucun modèle. Saisissez un nom de modèle :",
+    "模型名不能为空，也不能有空格。": "Le nom du modèle ne peut pas être vide ni contenir d'espaces.",
+    "MiniMax H3 视频": "Vidéo MiniMax H3",
+    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Saisissez vous-même le nom du modèle ; le moins cher est MiniMax-H3-Lite en 480P. Les valeurs de départ pour la taille, la durée et le format (480P, 5 s, 16:9) se changent dans values, sous « Détails de l'API ». Les comptes hors de Chine utilisent https://api.minimax.io ; https://api.minimax.cn fonctionne aussi"
   },
   "templates": {
     "浏览器打开 {0}": "Navigateur : ouvrir {0}",

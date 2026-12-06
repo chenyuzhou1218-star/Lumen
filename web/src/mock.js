@@ -2,13 +2,32 @@
    ?page=home|chat|running|plugins|settings|details  &lang=en  &tool=1  &side=closed */
 const q = new URLSearchParams(location.search);
 
+/* ?gen=1: the model menu's 生成模型 with three kinds of service, as web_chat._gen_menu sends it */
+const GEN = {
+  video: [{ id: 'minimax-video', name: 'MiniMax 海螺视频', models: ['MiniMax-Hailuo-2.3', 'MiniMax-Hailuo-02'], lists: false, docs: 'https://platform.minimax.cn/docs/api-reference/video-generation-t2v' },
+    { id: 'openai-video', name: 'OpenAI 视频 (Sora)', models: ['video-model-a', 'video-model-b'], lists: true, docs: '' }],
+  image: [{ id: 'dashscope-image', name: '通义万相图片 (阿里云百炼)', models: [], lists: false, docs: 'https://help.aliyun.com/zh/model-studio/' }],
+  audio: [{ id: 'minimax-speech', name: 'MiniMax 语音合成', models: ['speech-02-hd'], lists: false, docs: 'https://platform.minimax.cn/docs' }],
+};
+const LABEL = { video: '视频', image: '图片', audio: '音频' };
+let genPicks = q.get('gen') === 'empty' ? {} : { video: 'minimax-video/MiniMax-Hailuo-2.3', audio: 'minimax-speech/speech-02-hd' };
+const genMenu = () => {
+  const kinds = Object.keys(GEN).map((kind) => ({ kind, label: LABEL[kind], services: GEN[kind], pick: genPicks[kind] || '', off: genPicks[kind] === 'none' }));
+  const tags = kinds.filter((k) => k.pick && !k.off).map((k) => {
+    const at = k.pick.indexOf('/');
+    const svc = k.services.find((x) => x.id === k.pick.slice(0, at));
+    return { kind: k.kind, model: k.pick.slice(at + 1), service: svc ? svc.name : '' };
+  });
+  return { kinds, tags };
+};
+
 const box = () => ({
   model: q.get('long') ? 'Claude Code · Opus 5.5 (1M context)' : 'Claude Code · Haiku 5.5', pick: { engine: 'claude_code', id: 'claude-haiku-5-5' }, level: q.get('long') ? 'high' : 'medium', approval: 'ask', computer: !!q.get('pc'),
   levels: [['low', '低'], ['medium', '中等'], ['high', '高'], ['xhigh', '超高'], ['max', '最高']].map(([key, name]) => ({ key, name })),
   models: [['Claude Code', 'Opus 5.5', 'claude-opus-5-5'], ['Claude Code', 'Sonnet 5.5', 'claude-sonnet-5-5'], ['Claude Code', 'Fable 5.2', 'claude-fable-5-2'],
     ['Claude Code', 'Haiku 5.5', 'claude-haiku-5-5'], ['Codex', 'GPT-5.6 Luna', 'gpt-5.6-luna']]
     .map(([group, label, id]) => ({ group, label, pick: { engine: group === 'Codex' ? 'codex' : 'claude_code', id, model: `${group} · ${label}` } })),
-  mentions: [], files: [], running: false,
+  mentions: [], files: [], running: false, gen: q.get('gen') ? genMenu() : null,
 });
 
 const steps = [
@@ -94,7 +113,8 @@ export function mock() {
     home: async () => ({ project: 'my-site', lumen: '../assets/team/lumen.png', warnings: q.get('keys') ? [{ text: 'DeepSeek 还没有 API 密钥，用到它的 Agent 调用模型时会停下并提示。', act: '' }] : [], box: b, draft: '',
       tools: ['CodePage', 'Code3D', 'CodeCut', 'CodeGame', 'CodeDeck'].map((name) => ({ key: name.toLowerCase(), name })) }),
     chat: async () => ({ ...chat(page === 'running'), lumen: '../assets/team/lumen.png' }),
-    send: async () => ({ ok: true }), sendNow: async () => ({ ok: true }), setBranch: async (w, on) => ({ ...b, branch: { on } }), branchMerge: async () => ({ ok: true, text: '' }), branchDiscard: async () => ({ ok: true, text: '' }), scheduleFromChat: async () => ({ ok: true, note: '' }), estimate: async () => ({ typical: 420000, count: 6, limit: 300000 }), setModel: async (w, pick) => ({ ...b, pick, model: pick.model }), setLevel: async (w, level) => ({ ...b, level }),
+    send: async () => ({ ok: true }), sendNow: async () => ({ ok: true }), setBranch: async (w, on) => ({ ...b, branch: { on } }), branchMerge: async () => ({ ok: true, text: '' }), branchDiscard: async () => ({ ok: true, text: '' }), scheduleFromChat: async () => ({ ok: true, note: '' }), estimate: async () => ({ typical: 420000, count: 6, limit: 300000 }), setModel: async (w, pick) => ({ ...b, pick, model: pick.model }), setLevel: async (w, level) => ({ ...b, level }), setGen: async (w, kind, pick) => { genPicks = { ...genPicks, [kind]: pick }; return { ...b, gen: genMenu() }; },
+    setGenModel: async (w, kind, service, model) => { const svc = GEN[kind].find((x) => x.id === service); if (svc && !svc.models.includes(model)) svc.models = [...svc.models, model]; genPicks = { ...genPicks, [kind]: `${service}/${model}` }; return { ...b, gen: genMenu() }; },
     setApproval: async (w, approval) => ({ ...b, approval }), mention: async () => b, pickFiles: async () => b, dropFile: async () => b,
     warningAction: () => {}, keepDraft: () => {},
     stop: () => {}, resume: () => {}, details: () => show({ page: 'chat', task_id: 't2', details: 't2' }), openLink: (u) => window.open(u), revealFile: () => {}, openFile: () => {}, imageData: async () => ({ ok: false, why: 'mock' }), saveImage: async () => ({ ok: true, name: 'picture-edited.png' }), copyImage: async () => true,

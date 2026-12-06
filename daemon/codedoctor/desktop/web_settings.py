@@ -189,6 +189,42 @@ def _generation_value(page, data: dict, existing: dict | None) -> dict:
     return g
 
 
+def add_generation_model(win, gid: str, model: str) -> str:
+    """A model name the user typed in the model menu for a generation service that lists none: written into that service's
+    models (and as its model when it had none) in the configuration file at once, as 保存 would; the settings page's own
+    unsaved changes stay as they are. Returns the name as kept; Refused (with why) when it cannot be."""
+    model = str(model or "").strip()
+    if not model or len(model) > 200 or re.search(r"\s", model):
+        raise Refused(t("模型名不能为空，也不能有空格。"))
+    page = win.models_page
+    if page.path is None:
+        raise Refused(t("这个窗口没有从配置文件启动，不能在这里修改。"))
+
+    def put(raw: dict) -> bool:
+        g = next((x for x in raw.get("generation", []) if x["id"] == gid), None)
+        if g is None:
+            return False
+        g["models"] = list(dict.fromkeys([*g.get("models", []), model]))
+        if not g.get("model"):
+            g["model"] = model
+        return True
+
+    try:
+        on_disk = config_mod.load_raw(page.path)
+        if not put(on_disk):
+            raise Refused(t("这个服务已经不在了。"))
+        saved = config_mod.save_raw(on_disk, page.path)
+    except Refused:
+        raise
+    except Exception:
+        raise Refused(t(SAVE_FAILED)) from None
+    if page.raw is not None:
+        put(page.raw)  # the page's copy takes it too, or the next 保存 there would write the old list back
+    apply_now(win, saved)
+    page._web_stale = True
+    return model
+
+
 def _agent(a: dict, mode: str, workers: set[str]) -> dict:
     from codedoctor.agents import team
     from codedoctor.desktop.web_chat import _avatar, emoji_avatar

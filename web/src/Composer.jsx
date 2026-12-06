@@ -3,6 +3,7 @@ import { Icon } from './icons.jsx';
 import { language, t } from './i18n.js';
 import { Prefs } from './prefs.js';
 import { ThinkSlider } from './ThinkSlider.jsx';
+import { GenMenu, GenTag } from './GenMenu.jsx';
 import { Ask } from './Controls.jsx';
 import { Asks, ApproveBar, AskPanel } from './Questions.jsx';
 
@@ -249,6 +250,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
             title={box.model ? `${box.model}${level ? ` · ${level}` : ''} — ${t('换模型和思考档位')}` : t('先选一个模型')}>
             <span className="m">{box.model || t('选择模型')}</span>{level && <span className="lv">{level}</span>}<Icon name="chev" size={13} />
           </button>
+          <GenTag gen={box.gen} open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} />
           <Pop open={menu === 'model'} close={close} className="up right models">
             {box.levels.length > 0 && (
               <ThinkSlider levels={box.levels} value={box.level} label={box.level_label} onChange={async (k) => setBox(await api.setLevel(where, k))} />
@@ -268,6 +270,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
                 </div>
               ))}
             </div>
+            <GenMenu gen={box.gen} where={where} api={api} setBox={setBox} setWhy={setWhy} />
           </Pop>
         </div>
         {!voice && <button className="icon" title={t('说话输入')} aria-label={t('说话输入')} onClick={startVoice}><Icon name="mic" /></button>}

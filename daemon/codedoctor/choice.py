@@ -8,7 +8,8 @@ from __future__ import annotations
 HIDDEN = "\n\n<<lumen:context>>\n"  # desktop/web_chat.HIDDEN: what follows is context, not the user's words
 
 
-def options(pick: dict | None, level: str | None, approval: str | None = "ask", mentions: list[str] | None = None) -> dict:
+def options(pick: dict | None, level: str | None, approval: str | None = "ask", mentions: list[str] | None = None,
+            gen: dict | None = None) -> dict:
     """{"reasoning", "model", "mix", "engine", ..., "approval"} for Daemon.submit_task (absent: each agent's own settings)."""
     out: dict = {}
     pick = pick or {}
@@ -38,6 +39,8 @@ def options(pick: dict | None, level: str | None, approval: str | None = "ask", 
         out["approval"] = approval
     if mentions:
         out["tools"] = list(mentions)
+    if gen:  # the generation models chosen in the menu's 生成模型 ({"video": "service/model", ...}): Daemon.submit_task keeps what can run
+        out["gen"] = dict(gen)
     return out
 
 

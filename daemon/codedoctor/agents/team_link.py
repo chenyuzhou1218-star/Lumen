@@ -19,7 +19,7 @@ from codedoctor.agents.tools import TOOLS, ToolContext, execute_async
 
 # decide_action is the supervisor's own verdict on one computer action (not the user's approval, which stays in the window): only a
 # guardian may use it (checked below). Without it a guardian played by Claude Code could never answer, and every action was denied.
-ALLOWED = ("ask_team", "spawn_helpers", "ask_user", "decide_action", *team.BROWSER, *team.MEMORY, *team.COMPUTER)
+ALLOWED = ("ask_team", "spawn_helpers", "ask_user", "decide_action", *team.BROWSER, *team.MEMORY, *team.COMPUTER, *team.GENERATE)
 MAX_LINE = 16 * 1024 * 1024
 
 
