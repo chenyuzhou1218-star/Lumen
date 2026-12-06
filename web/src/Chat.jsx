@@ -45,7 +45,7 @@ function Steps({ steps, running, elapsed, open: initial, queued }) {
               <li key={i} className={`k-${s.kind}${s.ok === false ? ' bad' : ''}`}>
                 <Icon name={STEP_ICON[s.kind] || 'tool'} size={14} />
                 <span>{s.text}</span>
-                {s.kind === 'tool' && s.ok === false && <em>{t('没成')}</em>}
+                {s.kind === 'tool' && s.ok === false && <em>{t('失败')}</em>}
               </li>
             ))}
             {running && <li className="k-now"><span className="dots"><i /><i /><i /></span><span>{t('正在想下一步')}</span></li>}
