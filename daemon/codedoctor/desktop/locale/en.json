@@ -1525,7 +1525,6 @@
     "在文件夹中显示": "Show in folder",
     "用电脑上的程序打开": "Open it in your computer's own program",
     "MiniMax 语音合成": "MiniMax speech",
-    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Mainland China accounts use https://api.minimax.cn/v1. Change the voice under values in “API details”, e.g. male-qn-qingse or English_expressive_narrator; the full list is under system voices in MiniMax's docs",
     "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (this computer)",
     "本机图片 (OpenAI 兼容，如 LocalAI)": "Pictures on this computer (OpenAI-compatible, e.g. LocalAI)",
     "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "An OpenAI-compatible picture service on this computer: set the address to the port it listens on",
@@ -1955,7 +1954,12 @@
     "OpenClaw 和其他客户端": "OpenClaw and other clients",
     "大多数客户端认这种 mcpServers 写法": "Most clients understand this mcpServers form",
     "MCP 服务": "MCP server",
-    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Let Claude Code, Codex, OpenClaw and others hand tasks straight to the Lumen team."
+    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Let Claude Code, Codex, OpenClaw and others hand tasks straight to the Lumen team.",
+    "这个服务不提供模型列表：模型名要自己填，写法见服务的官方文档。": "This service doesn't list its models: type the model name yourself, as its official documentation writes it.",
+    "填写模型名": "Type a model name",
+    "查看文档": "View docs",
+    "还不能用：点“编辑”，在“模型”里填一个模型名。": "Not usable yet: click Edit and enter a model name under Model.",
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Overseas accounts use https://api.minimax.io/v1. Change the voice in the values under API details, e.g. male-qn-qingse or English_expressive_narrator; the full list is under system voices in MiniMax's docs."
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",

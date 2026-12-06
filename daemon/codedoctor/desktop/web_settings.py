@@ -111,7 +111,7 @@ def _generation(g: dict, page) -> dict:
     staged = "typed" if isinstance(pending, str) else "drop" if pending is None else ""
     return {"id": g["id"], "name": t(g.get("name") or g["id"]), "kind": g["kind"], "kind_text": t(GEN_KIND[g["kind"]]),
             "base_url": g.get("base_url", ""), "model": g.get("model", ""), "status": status, "status_text": t(KEY_TEXT.get(status, status)),
-            "pending": staged,
+            "pending": staged, "docs": p.docs,
             "form": {"id": g["id"], "name": g.get("name", g["id"]), "provider": g.get("provider") or p.id, "kind": g["kind"],
                      "base_url": g.get("base_url", ""), "key_mode": "keyring" if g.get("api_key_keyring") else "env" if g.get("api_key_env") else "none",
                      "key_env": g.get("api_key_env", ""), "model": g.get("model", ""), "models": "\n".join(g.get("models", [])),
@@ -124,7 +124,7 @@ def _gen_presets() -> list[dict]:
 
     from codedoctor.generation import presets as gen_presets
 
-    return [{"id": p.id, "name": t(p.name), "kind": p.kind, "base_url": p.base_url, "key_env": p.key_env or "", "note": t(p.note),
+    return [{"id": p.id, "name": t(p.name), "kind": p.kind, "base_url": p.base_url, "key_env": p.key_env or "", "note": t(p.note), "docs": p.docs,
              "api": _json.dumps(p.api, ensure_ascii=False, indent=2), "timeout_s": config_mod.GENERATION_TIMEOUT[p.kind]}
             for p in gen_presets.PRESETS]
 

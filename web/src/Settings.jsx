@@ -245,7 +245,11 @@ function GenForm({ api, s, existing, close, act }) {
     const r = await act('generation', formData(), true);
     if (r && r.error) setWhy(r.error); else close();
   };
-  const note = (g.presets.find((p) => p.id === f.provider) || {}).note;
+  const preset = g.presets.find((p) => p.id === f.provider) || {};
+  const note = preset.note;
+  const docs = preset.docs;
+  // a service with no models_path cannot be asked for its models: the name comes from its documentation
+  const lists = (() => { try { return !!JSON.parse(f.api).models_path; } catch (e) { return true; } })();
   const keyHint = f.key_pending === 'typed' ? t('已填写，点页面上的“保存”后生效（留空表示不修改）')
     : f.key_pending === 'drop' ? t('保存后会删除已保存的密钥；在这里填写一个新密钥可以替换它')
       : f.key_saved ? t('已保存（留空表示不修改）') : t('粘贴你的 API 密钥');
@@ -273,10 +277,11 @@ function GenForm({ api, s, existing, close, act }) {
           {f.key_mode === 'env' && <input className="input mono" value={f.key_env} placeholder="OPENAI_API_KEY" onChange={(e) => set({ key_env: e.target.value.toUpperCase() })} />}
           <small className="hint">{f.key_mode === 'keyring' ? t('密钥只保存在本机的 Windows 凭据管理器，不写进配置文件和日志。') : f.key_mode === 'env' ? t('从这个环境变量读取密钥。') : ''}</small>
         </Field>
-        <Field label={t('模型')} note={t('从服务列出的模型里选，或者自己填写')}>
+        <Field label={t('模型')} note={lists ? t('从服务列出的模型里选，或者自己填写') : t('这个服务不提供模型列表：模型名要自己填，写法见服务的官方文档。')}>
           <div className="test-row">
-            <Combo value={f.model} options={models} onCommit={(v) => set({ model: v })} placeholder={t('选择或填写一个模型')} />
-            <button type="button" className="btn small" onClick={test}>{t('获取模型列表')}</button>
+            <Combo value={f.model} options={models} onCommit={(v) => set({ model: v })} placeholder={lists ? t('选择或填写一个模型') : t('填写模型名')} />
+            {lists ? <button type="button" className="btn small" onClick={test}>{t('获取模型列表')}</button>
+              : docs && <button type="button" className="btn small" onClick={() => api.openLink(docs)}>{t('查看文档')}</button>}
           </div>
         </Field>
         <Field label={t('最长等待（秒）')} note={t('一次生成最多等这么久，包括排队和下载')}>
@@ -333,6 +338,10 @@ function Generation({ api, s, act, ask }) {
             <p className="meta mono" title={e.base_url}>{e.id} · {e.base_url}</p>
             <p className="meta">{e.model ? <>{t('模型：')}<span className="mono">{e.model}</span></> : t('还没有选模型')}</p>
             {e.status === 'missing' && !e.pending && <p className="result bad"><Icon name="warn" size={14} /><span>{t('这个服务还没有密钥。点“编辑”填写。')}</span></p>}
+            {!e.model && (
+              <p className="result warn"><Icon name="warn" size={14} /><span>{t('还不能用：点“编辑”，在“模型”里填一个模型名。')}
+                {e.docs && <> <button type="button" className="link" onClick={() => api.openLink(e.docs)}>{t('查看文档')}</button></>}</span></p>
+            )}
             <Result r={tests[e.id]} />
             <footer>
               <button className="btn small" onClick={() => test(e.id)}>{t('测试连接')}</button>

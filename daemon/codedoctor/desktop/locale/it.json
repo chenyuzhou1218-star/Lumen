@@ -1525,7 +1525,6 @@
     "在文件夹中显示": "Mostra nella cartella",
     "用电脑上的程序打开": "Aprilo con il programma del tuo computer",
     "MiniMax 语音合成": "MiniMax sintesi vocale",
-    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Gli account della Cina continentale usano https://api.minimax.cn/v1. Cambia la voce in values in «Dettagli API», per esempio male-qn-qingse o English_expressive_narrator; l'elenco completo è tra le voci di sistema nella documentazione MiniMax",
     "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (questo computer)",
     "本机图片 (OpenAI 兼容，如 LocalAI)": "Immagini su questo computer (compatibile OpenAI, ad es. LocalAI)",
     "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "Un servizio di immagini compatibile OpenAI su questo computer: imposta l'indirizzo con la porta su cui ascolta",
@@ -1955,7 +1954,12 @@
     "OpenClaw 和其他客户端": "OpenClaw e altri client",
     "大多数客户端认这种 mcpServers 写法": "La maggior parte dei client capisce questa forma mcpServers",
     "MCP 服务": "Server MCP",
-    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Claude Code, Codex, OpenClaw e altri affidano attività direttamente al team di Lumen."
+    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Claude Code, Codex, OpenClaw e altri affidano attività direttamente al team di Lumen.",
+    "这个服务不提供模型列表：模型名要自己填，写法见服务的官方文档。": "Questo servizio non elenca i suoi modelli: scrivi tu il nome del modello, come riportato nella sua documentazione ufficiale.",
+    "填写模型名": "Scrivi un nome di modello",
+    "查看文档": "Vedi documentazione",
+    "还不能用：点“编辑”，在“模型”里填一个模型名。": "Non ancora utilizzabile: fai clic su Modifica e scrivi un nome di modello in Modello.",
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Gli account fuori dalla Cina usano https://api.minimax.io/v1. Cambia la voce nei values in Dettagli API, ad es. male-qn-qingse o English_expressive_narrator; l’elenco completo è tra le voci di sistema nella documentazione MiniMax."
   },
   "templates": {
     "浏览器打开 {0}": "Browser: apri {0}",

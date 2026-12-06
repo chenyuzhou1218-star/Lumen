@@ -92,6 +92,7 @@ textarea.gen-api { font-size: 0.75rem; line-height: 1.45; min-height: 220px; whi
 .result .ic, .result .spin { margin-top: 3px; flex: none; }
 .result.good { color: var(--ok); }
 .result.bad { color: var(--bad); }
+.result.warn { color: var(--warn, #b25e00); }
 .result.busy { color: var(--ink2); }
 
 /* the services */

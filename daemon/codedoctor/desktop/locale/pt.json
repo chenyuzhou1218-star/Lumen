@@ -1525,7 +1525,6 @@
     "在文件夹中显示": "Mostrar na pasta",
     "用电脑上的程序打开": "Abrir no programa do seu computador",
     "MiniMax 语音合成": "MiniMax síntese de voz",
-    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Contas da China continental usam https://api.minimax.cn/v1. Mude a voz em values em “Detalhes da API”, por exemplo male-qn-qingse ou English_expressive_narrator; a lista completa está nas vozes do sistema na documentação da MiniMax",
     "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (este computador)",
     "本机图片 (OpenAI 兼容，如 LocalAI)": "Imagens neste computador (compatível com OpenAI, ex. LocalAI)",
     "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "Um serviço de imagens compatível com OpenAI neste computador: ponha o endereço com a porta em que ele escuta",
@@ -1955,7 +1954,12 @@
     "OpenClaw 和其他客户端": "OpenClaw e outros clientes",
     "大多数客户端认这种 mcpServers 写法": "A maioria dos clientes entende esta forma mcpServers",
     "MCP 服务": "Servidor MCP",
-    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Claude Code, Codex, OpenClaw e outros passam tarefas direto para a equipe do Lumen."
+    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Claude Code, Codex, OpenClaw e outros passam tarefas direto para a equipe do Lumen.",
+    "这个服务不提供模型列表：模型名要自己填，写法见服务的官方文档。": "Este serviço não lista seus modelos: digite você mesmo o nome do modelo, como está na documentação oficial.",
+    "填写模型名": "Digite um nome de modelo",
+    "查看文档": "Ver documentação",
+    "还不能用：点“编辑”，在“模型”里填一个模型名。": "Ainda não pode ser usado: clique em Editar e digite um nome de modelo em Modelo.",
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Contas fora da China usam https://api.minimax.io/v1. Mude a voz nos values em Detalhes da API, por ex. male-qn-qingse ou English_expressive_narrator; a lista completa está nas vozes do sistema da documentação da MiniMax."
   },
   "templates": {
     "浏览器打开 {0}": "Navegador: abrir {0}",

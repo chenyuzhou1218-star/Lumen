@@ -1525,7 +1525,6 @@
     "在文件夹中显示": "Mostrar en la carpeta",
     "用电脑上的程序打开": "Abrirlo con el programa de tu ordenador",
     "MiniMax 语音合成": "MiniMax síntesis de voz",
-    "国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Las cuentas de China continental usan https://api.minimax.cn/v1. Cambia la voz en values de «Detalles de la API», por ejemplo male-qn-qingse o English_expressive_narrator; la lista completa está en las voces del sistema de la documentación de MiniMax",
     "Stable Diffusion WebUI / Forge (本机)": "Stable Diffusion WebUI / Forge (este ordenador)",
     "本机图片 (OpenAI 兼容，如 LocalAI)": "Imágenes en este ordenador (compatible con OpenAI, p. ej. LocalAI)",
     "本机的 OpenAI 兼容图片服务：地址改成它监听的端口": "Un servicio de imágenes compatible con OpenAI en este ordenador: pon la dirección del puerto en que escucha",
@@ -1955,7 +1954,12 @@
     "OpenClaw 和其他客户端": "OpenClaw y otros clientes",
     "大多数客户端认这种 mcpServers 写法": "La mayoría de clientes entiende esta forma mcpServers",
     "MCP 服务": "Servidor MCP",
-    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Deja que Claude Code, Codex, OpenClaw y otros pasen tareas directamente al equipo de Lumen."
+    "让 Claude Code、Codex、OpenClaw 等直接把任务交给 Lumen 团队。": "Deja que Claude Code, Codex, OpenClaw y otros pasen tareas directamente al equipo de Lumen.",
+    "这个服务不提供模型列表：模型名要自己填，写法见服务的官方文档。": "Este servicio no lista sus modelos: escribe tú el nombre del modelo, tal como aparece en su documentación oficial.",
+    "填写模型名": "Escribe un nombre de modelo",
+    "查看文档": "Ver documentación",
+    "还不能用：点“编辑”，在“模型”里填一个模型名。": "Aún no se puede usar: pulsa Editar y escribe un nombre de modelo en Modelo.",
+    "海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、English_expressive_narrator；完整列表见 MiniMax 文档的系统音色": "Las cuentas fuera de China usan https://api.minimax.io/v1. Cambia la voz en values dentro de Detalles de la API, p. ej. male-qn-qingse o English_expressive_narrator; la lista completa está en las voces del sistema de la documentación de MiniMax."
   },
   "templates": {
     "浏览器打开 {0}": "Navegador: abrir {0}",

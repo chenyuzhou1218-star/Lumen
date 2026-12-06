@@ -23,6 +23,7 @@ class GenPreset:
     key_env: str | None
     api: dict = field(default_factory=dict, hash=False, compare=False)
     note: str = ""
+    docs: str = ""  # where the service names its models, for a service that does not list them (models_path "")
 
 
 OPENAI_IMAGES = {"submit_path": "/images/generations", "body": {"model": "{model}", "prompt": "{prompt}", "n": 1, "size": "{size}"},
@@ -73,7 +74,8 @@ PRESETS: tuple[GenPreset, ...] = (
         "failed": ["Fail"], "result_path": "file_id", "retrieve_path": "/files/retrieve?file_id={result}",
         "retrieve_url_path": "file.download_url", "error_path": "base_resp.status_msg", "models_path": "",
         "ok_path": "base_resp.status_code", "ok_values": [0]},
-        note="海外账号用 https://api.minimax.io/v1"),
+        note="海外账号用 https://api.minimax.io/v1",
+        docs="https://platform.minimax.cn/docs/api-reference/video-generation-t2v"),
     GenPreset("siliconflow-video", "硅基流动视频", "video", "https://api.siliconflow.cn/v1", "SILICONFLOW_API_KEY", {
         "submit_path": "/video/submit", "body": {"model": "{model}", "prompt": "{prompt}", "image_size": "{size}", "image": "{image}"},
         "id_path": "requestId", "poll_path": "/video/status", "poll_method": "POST", "poll_body": {"requestId": "{id}"},
@@ -122,7 +124,7 @@ PRESETS: tuple[GenPreset, ...] = (
               note="在“接口细节”的 values 里填一个音色（voice），AI 没指定音色时用它"),
     # MiniMax speech (T2A v2, synchronous): the voice sits in voice_setting, the audio comes back as hex in data.audio, and a
     # refusal is an HTTP 200 with base_resp.status_code other than 0 (docs read 2026-11-28)
-    GenPreset("minimax-speech", "MiniMax 语音合成", "audio", "https://api.minimax.io/v1", "MINIMAX_API_KEY", {
+    GenPreset("minimax-speech", "MiniMax 语音合成", "audio", "https://api.minimaxi.com/v1", "MINIMAX_API_KEY", {
         "submit_path": "/t2a_v2",
         "body": {"model": "{model}", "text": "{prompt}", "stream": False,
                  "voice_setting": {"voice_id": "{voice}", "speed": 1, "vol": 1, "pitch": 0},
@@ -131,8 +133,9 @@ PRESETS: tuple[GenPreset, ...] = (
         "poll_path": "", "result_hex_path": "data.audio", "result_mime": "audio/mpeg", "result_path": "data.audio_url",
         "ok_path": "base_resp.status_code", "ok_values": [0], "error_path": "base_resp.status_msg", "models_path": "",
         "values": {"voice": "male-qn-qingse"}},
-              note="国内账号用 https://api.minimax.cn/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、"
-                   "English_expressive_narrator；完整列表见 MiniMax 文档的系统音色"),
+              note="海外账号用 https://api.minimax.io/v1。音色（voice）在“接口细节”的 values 里改，例如 male-qn-qingse、"
+                   "English_expressive_narrator；完整列表见 MiniMax 文档的系统音色",
+              docs="https://platform.minimax.cn/docs"),
     GenPreset("local-speech", "本机语音合成 (OpenAI 兼容，如 Kokoro)", "audio", "http://127.0.0.1:8880/v1", None, OPENAI_SPEECH,
               note="Kokoro-FastAPI 默认在 8880 端口；模型和音色照这个服务的说明填；其他本机服务改成它的地址"),
     GenPreset("replicate-audio", "Replicate (音乐和声音)", "audio", "https://api.replicate.com/v1", "REPLICATE_API_TOKEN", REPLICATE,
