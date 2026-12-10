@@ -18,7 +18,7 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QIcon,
                            QSyntaxHighlighter, QTextCharFormat, QTextCursor, QTextFormat)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QSplitter,
+                               QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter,
                                QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 import code3d as core
@@ -341,7 +341,7 @@ class FlowRow(QWidget):
         w.setParent(self)
         self.items.append(w)
 
-    def place(self, width: int) -> int:
+    def place(self, width: int, move: bool = True) -> int:
         x = y = 0
         line = 0
         for w in self.items:
@@ -349,7 +349,8 @@ class FlowRow(QWidget):
             if x and x + hint.width() > width:
                 x, y = 0, y + line + 5
                 line = 0
-            w.setGeometry(x, y, hint.width(), hint.height())
+            if move:
+                w.setGeometry(x, y, hint.width(), hint.height())
             x += hint.width() + 5
             line = max(line, hint.height())
         return y + line
@@ -359,6 +360,37 @@ class FlowRow(QWidget):
 
     def showEvent(self, e):
         self.setFixedHeight(self.place(self.width()))
+
+
+class Shelf(QScrollArea):
+    """Holds a FlowRow: asks for the height of all its buttons and scrolls only when the panel cannot give it."""
+
+    def __init__(self, flow: FlowRow):
+        super().__init__()
+        self.flow = flow
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWidget(flow)
+        self._width = -1
+
+    def need(self) -> int:
+        # Measured as if the scroll bar were showing: then the bar can always go away again once the room is there.
+        bar = self.verticalScrollBar().sizeHint().width()
+        return self.flow.place(max(self.width() - bar, 150), move=False) + 2
+
+    def sizeHint(self):
+        return QSize(self.width(), self.need())
+
+    def minimumSizeHint(self):
+        return QSize(0, min(70, self.need()))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if e.size().width() != self._width:
+            self._width = e.size().width()
+            self.setMaximumHeight(self.need())
+            self.updateGeometry()
 
 
 BLOCKS = (('天空', "c3d.sky(sun_height=30, sun_turn=150, clouds=.4)"), ('黄昏', "c3d.dusk(strength=1.3)"), ('摄影棚', "c3d.studio()"), ('地面', "c3d.ground(mat='concrete')"),
@@ -702,6 +734,7 @@ class EditorWindow(QMainWindow):
         lay.addWidget(self.summary)
         self.objects = QListWidget()
         self.objects.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        self.objects.setMinimumHeight(48)
         lay.addWidget(self.objects, 1)
         lay.addSpacing(4)
         lay.addWidget(text('积木', 'title'))
@@ -712,7 +745,8 @@ class EditorWindow(QMainWindow):
             b.setToolTip(code.strip())
             b.clicked.connect(lambda _=False, c=code: self.insert_code(c))
             blocks.add(b)
-        lay.addWidget(blocks)
+        # The blocks scroll when the window is short, so they never run over the settings below.
+        lay.addWidget(Shelf(blocks))
         lay.addSpacing(4)
         lay.addWidget(text('项目设置', 'title'))
         grid = QGridLayout()  # two columns: the list above keeps the room
