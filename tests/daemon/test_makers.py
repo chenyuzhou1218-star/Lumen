@@ -11,15 +11,14 @@ import pytest
 from codedoctor import makers, video
 from codedoctor.agents.daemon import Daemon
 
-TOOLS_DIR = Path(__file__).resolve().parents[3] / "tools"
-
-
 def have(tool: str) -> bool:
-    return (TOOLS_DIR / tool / f"{tool}.py").is_file()
+    # Where Lumen itself looks (code-doctor/tools or the folder beside it), not one fixed folder: these
+    # tests were skipped on every run once the tools moved into code-doctor/tools.
+    return makers.home(tool) is not None
 
 
 def run(tool: str, *args: str, cwd=None) -> dict:
-    out = subprocess.run([video.python(), str(TOOLS_DIR / tool / f"{tool}.py"), *args], capture_output=True, cwd=cwd, env={"PYTHONIOENCODING": "utf-8", **__import__("os").environ})
+    out = subprocess.run([video.python(), str(makers.home(tool) / f"{tool}.py"), *args], capture_output=True, cwd=cwd, env={"PYTHONIOENCODING": "utf-8", **__import__("os").environ})
     return json.loads(out.stdout.decode("utf-8").strip().splitlines()[-1])
 
 
@@ -54,8 +53,13 @@ def test_a_plugin_runs_through_the_bridge_and_stays_in_the_project(make_config, 
     ctx = ToolContext(services=d.s, agent_id="doctor", role="worker", task_id="task_x", model={}, call_entry_id="jrn_x", thread_id="thr_x", known_agents=set())
     res = execute(TOOLS["maker_run"], ctx, {"tool": "codetools", "action": "plugin", "project": "made", "plugin": "qr", "plugin_action": "make", "args": {"text": "hello"}})
     assert res.ok and res.images, res.content
+    # A folder outside the project may be read: since 2026-11-14 agents work anywhere the user can name (outside.py),
+    # and the 批准方式 guards changes. What stays in the project is the result: it is written under `project`.
+    before = sorted(p.name for p in project.parent.iterdir())
     res = execute(TOOLS["maker_run"], ctx, {"tool": "codetools", "action": "plugin", "project": "made", "plugin": "disk", "plugin_action": "map", "args": {"folder": "../.."}})
-    assert not res.ok and "outside" in res.content
+    assert res.ok and res.images, res.content
+    assert (project / "made").is_dir() and not (project / "made" / ".plugin_args.json").exists()
+    assert sorted(p.name for p in project.parent.iterdir()) == before  # nothing written beside the project
 
 
 @pytest.mark.skipif(not have("codefilm"), reason="CodeFilm is not here")

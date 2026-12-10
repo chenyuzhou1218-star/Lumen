@@ -393,9 +393,9 @@ def cmd_picture(a) -> dict:
     img = Image.new('RGB', (w * cols, h * rows), '#fcfcfb')
     d = ImageDraw.Draw(img)
     font = ImageFont.load_default()
-    for path in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
+    for font_file in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
         try:
-            font = ImageFont.truetype(path, 13)
+            font = ImageFont.truetype(font_file, 13)  # font_file, not path: path is the log above
             break
         except OSError:
             continue

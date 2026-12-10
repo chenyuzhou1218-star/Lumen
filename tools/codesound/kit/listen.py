@@ -216,9 +216,10 @@ def picture(path: Path, score: dict, left: list, sr: int, measured: dict) -> Non
 
     width, height = 1280, 720
     font = None  # no Chinese font: the labels stay in plain letters
-    for path in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
+    # font_file, not path: the loop once reused `path` and the picture was saved over the name of a font (.ttc)
+    for font_file in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
         try:
-            font = ImageFont.truetype(path, 13)
+            font = ImageFont.truetype(font_file, 13)
             break
         except OSError:
             continue
