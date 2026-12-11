@@ -217,8 +217,9 @@ def load_one(pid: str) -> dict:
 
 
 def plain(p) -> dict:
-    return {'id': p.id, 'name': p.name, 'group': p.group, 'blurb': p.blurb, 'mine': bool(getattr(p, 'mine', False)), 'file': getattr(p, 'file', ''),
-            'actions': [{'key': a.key, 'label': a.label, 'changes': a.changes, 'fields': [dataclasses.asdict(f) for f in a.fields]} for a in p.actions]}
+    return {'id': p.id, 'name': p.name, 'group': p.group, 'blurb': p.blurb, 'use': getattr(p, 'use', ''), 'mine': bool(getattr(p, 'mine', False)), 'file': getattr(p, 'file', ''),
+            'actions': [{'key': a.key, 'label': a.label, 'changes': a.changes, 'help': getattr(a, 'help', ''), 'example': getattr(a, 'example', None),
+                         'output': getattr(a, 'output', ''), 'fields': [dataclasses.asdict(f) for f in a.fields]} for a in p.actions]}
 
 
 def action_of(all_plugins: dict, pid: str, key: str):
@@ -254,7 +255,7 @@ def cmd_schema(a) -> dict:
             raise kit.Stop(f'没有 {a.id} 这个插件')
         return {'ok': True, 'plugin': plain(found[a.id])}
     return {'ok': True, 'guide': (ROOT / 'AI_GUIDE.md').read_text(encoding='utf-8'), 'template': (ROOT / 'plugin_template.py').read_text(encoding='utf-8'),
-            'plugins': [f'{p.id}: {p.name} ({p.group}) {p.blurb}. actions: {", ".join(x.key for x in p.actions)}' for p in found.values()]}
+            'plugins': [f'{p.id}: {p.name} ({p.group}) {getattr(p, "use", "") or p.blurb}. actions: {", ".join(x.key for x in p.actions)}' for p in found.values()]}
 
 
 def cmd_run(a) -> dict:
