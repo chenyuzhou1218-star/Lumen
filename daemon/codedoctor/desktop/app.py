@@ -1102,12 +1102,25 @@ class MainWindow(QMainWindow):
 
         wanted = options.pop("branch", False)
         chat = options.get("chat_of")
+        draft = getattr(self, "next_workdir", None)
+        if draft:  # 自制插件: the plugin's own draft folder (web_chat.plugin_make), not the project
+            options["workdir"] = draft
+            return None
         if chat:
             for row in self.d.chat_turns(chat) or []:
                 rec = branches.of(self.d.s, row["id"])
                 if rec and rec["state"] == "open":
                     options["workdir"] = rec["info"]["workdir"]
                     return None
+            from codedoctor import user_plugins
+            from codedoctor.agents import orchestration as orch
+
+            first = orch.body_of(orch.task_row(self.d.s, chat) or {}).get("workdir")
+            if first and user_plugins.is_draft(first):  # a plugin's chat goes on in its draft folder, with CodeTools
+                options["workdir"] = first
+                if "codetools" not in (options.get("tools") or []):
+                    options["tools"] = [*(options.get("tools") or []), "codetools"]
+                return None
         if not wanted:
             return None
         info = branches.create(self.cfg.root, title)

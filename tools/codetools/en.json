@@ -575,5 +575,22 @@
 "打不开：{0}": "Cannot open: {0}",
 "陆地占 {0}，{1} 条河（{2} 格），{3} 座城": "Land {0}, {1} rivers ({2} cells), {3} cities",
 "地图 {0}×{1}，高度图和 world.json 是 {2}×{3} 的格子": "Map {0}×{1}; the height map and world.json are a {2}×{3} grid",
-"第 {0} / {1} 页": "page {0} of {1}"
+"第 {0} / {1} 页": "page {0} of {1}",
+"我的插件": "My plugins",
+"{0} 个插件没有载入": "{0} plugins did not load",
+"载入超过 {0} 秒，没有等它": "It took more than {0} s to load and was not waited for",
+"第 {0} 行：{1}": "Line {0}: {1}",
+"PLUGIN 要是 kit.Plugin(...)": "PLUGIN must be kit.Plugin(...)",
+"插件 id 只能用小写英文字母、数字、- 和 _（最多 40 个）：{0}": "A plugin id may only use lowercase letters, digits, - and _ (at most 40): {0}",
+"{0} 没有动作（Action）": "{0} has no action (Action)",
+"{0} 的动作要是 kit.Action(...)，并且带一个函数": "The actions of {0} must be kit.Action(...) with a function",
+"{0} 有两个动作都叫 {1}": "{0} has two actions called {1}",
+"{0} 的输入项要是 kit.Field(...)": "The fields of {0} must be kit.Field(...)",
+"文件里没有 PLUGIN = Plugin(...)": "The file has no PLUGIN = Plugin(...)",
+"和已有的插件 {0} 重名，换一个 id": "The plugin {0} already exists; choose another id",
+"没有这个插件文件：{0}": "No such plugin file: {0}",
+"样例的 {0} 是 {1}：样例要用 _setup 在它自己的文件夹里做文件，试的时候不碰你的真文件": "The sample's {0} is {1}: a sample must make its files with _setup in its own folder, so that a try never touches your real files",
+"{0} 会改文件（changes=True），它的样例要用 _setup 先做出自己的文件": "{0} changes files (changes=True): its sample must first make its own files with _setup",
+"{0} 没有载入：{1}": "{0} did not load: {1}",
+"说做了却没有的文件：{0}": "Files it said it made but did not: {0}"
 }

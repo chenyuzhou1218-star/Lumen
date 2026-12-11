@@ -149,6 +149,19 @@ h2 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.1; letter-spacing: -.03
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
 @media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
 .step { padding: 26px; border-radius: var(--radius); border: 1px solid var(--glass-edge); }
+.own { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+@media (max-width: 860px) { .own { grid-template-columns: 1fr; } }
+.way { padding: 28px; border: 1px solid var(--glass-edge); border-radius: var(--radius); display: flex; flex-direction: column; min-width: 0; }
+.way-tag { align-self: flex-start; font-size: 13px; color: var(--muted); background: var(--accent-soft); border-radius: 99px; padding: 3px 11px; margin-bottom: 14px; }
+.way h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.01em; }
+.way > p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.flow { list-style: none; margin: 20px 0 0; padding: 0; counter-reset: flow; display: grid; gap: 12px; }
+.flow li { position: relative; padding-left: 36px; color: var(--text); font-size: 15.5px; line-height: 1.55; }
+.flow li::before { counter-increment: flow; content: counter(flow); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid var(--line); display: grid; place-items: center; font-size: 12.5px; color: var(--muted); }
+.snippet { margin: 20px 0 0; padding: 18px 20px; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--line); overflow-x: auto;
+  font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre; }
+.snippet .c { color: var(--faint); }
 .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 34px; height: 34px;
   border-radius: 50%; background: var(--text); color: #fff; font-weight: 700; margin-bottom: 14px; }
 .step h3 { margin: 0 0 8px; font-size: 18px; }
@@ -258,6 +271,39 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
     </div>
   </section>
 
+  <section class="wrap" id="own">
+    <div class="head"><h2 data-i="own_title"></h2><p data-i="own_sub"></p></div>
+    <div class="own">
+      <div class="way">
+        <span class="way-tag" data-i="own_a_tag"></span>
+        <h3 data-i="own_a_t"></h3>
+        <p data-i="own_a_d"></p>
+        <ol class="flow"><li data-i="own_a_1"></li><li data-i="own_a_2"></li><li data-i="own_a_3"></li></ol>
+      </div>
+      <div class="way">
+        <span class="way-tag" data-i="own_b_tag"></span>
+        <h3 data-i="own_b_t"></h3>
+        <p data-i="own_b_d"></p>
+        <pre class="snippet" translate="no"><code>from pathlib import Path
+from kit import Action, Field, Plugin, done
+
+def count(a, out):
+    files = [p for p in Path(a[&#39;folder&#39;]).iterdir() if p.is_file()]
+    return done(f&#39;{len(files)} files&#39;, table=[[&#39;File&#39;], *[[p.name] for p in files]])
+
+def sample(out):                      <span class="c"># a try runs on files it makes itself</span>
+    (out / &#39;a.txt&#39;).write_text(&#39;a&#39;)
+    return {&#39;folder&#39;: str(out)}
+
+PLUGIN = Plugin(&#39;count-files&#39;, &#39;Count files&#39;, &#39;mine&#39;, &#39;Files in a folder&#39;, [
+    Action(&#39;count&#39;, &#39;Count&#39;, [Field(&#39;folder&#39;, &#39;Folder&#39;, &#39;folder&#39;)], count,
+           sample={&#39;_setup&#39;: sample}),
+])</code></pre>
+      </div>
+    </div>
+    <p class="req" data-i="own_note"></p>
+  </section>
+
   <section class="wrap" id="look">
     <div class="head"><h2 data-i="look_title"></h2></div>
     <div class="gallery">
@@ -348,6 +394,7 @@ en: {
   m_lumen: "Leads the work", m_spark: "Writes the code", m_prism: "Checks the details", m_torch: "Runs it for real",
   m_ray: "Searches the web", m_lantern: "Looks after files", m_beacon: "Reviews the result", m_iris: "Uses the computer",
   feat_title: "What it does", feat_sub: "Everything runs on your own computer. Lumen has no server of its own.",
+  own_title: "Make your own plugins", own_sub: "CodeTools' small plugins are one Python file each. Yours sit beside them in your own Lumen data, so an update never touches them.", own_a_tag: "Say it in a sentence", own_a_t: "Lumen's team writes it", own_a_d: "On the Plugins page, press Make a plugin and say what the tool should do, for example: rename the photos in a folder by the date they were taken.", own_a_1: "The team writes it as a plugin and runs it on a sample it makes itself.", own_a_2: "What came out is shown on the Plugins page. It joins the list only when you press Install.", own_a_3: "Then it works like the built-in ones: one click, its fields, its output. Change it or remove it any time.", own_b_tag: "Write it yourself", own_b_t: "Drop a file into the plugin folder", own_b_d: "The same format as the built-in plugins: a Plugin, its Actions and Fields, and a sample. Start from _template.py in the plugin folder and press Read again. A file with a mistake is named in words, with its line, and the others keep working.", own_note: "A plugin is code. A try touches only its own sample files; when Lumen's AI runs a plugin, it asks for the same permissions as its other making tools. Removing one moves its file into .removed, so it can come back.",
   f1_t: "Many chats at once", f1_d: "Start as many conversations as you like. Each one works on its own and none waits for another.",
   f2_t: "Remembers you", f2_d: "Before every new chat, an AI goes over the earlier ones and keeps what matters. You can read, edit or clear that memory in Settings.",
   f3_t: "Picks up its tools", f3_d: "CodeCut for video, CodePDF, Code3D and more: the team uses them by itself when the work needs them. No @ needed.",
@@ -401,6 +448,7 @@ zh: {
   m_lumen: "统筹全局", m_spark: "写代码", m_prism: "检查细节", m_torch: "实际跑一遍",
   m_ray: "上网查资料", m_lantern: "管理文件", m_beacon: "复查结果", m_iris: "操作电脑",
   feat_title: "它能做什么", feat_sub: "一切都在你自己的电脑上运行，Lumen 没有自己的服务器。",
+  own_title: "自制插件", own_sub: "CodeTools 的小插件每个都是一个 Python 文件。你自己的放在你的 Lumen 数据里，和自带的并排，更新时不会被碰到。", own_a_tag: "说一句话", own_a_t: "让 Lumen 的团队来写", own_a_d: "在“插件”页点“自制插件”，说你要的小工具做什么，比如：把文件夹里的图片按拍摄日期改名。", own_a_1: "团队把它写成插件，在它自己做的样例上先跑一遍。", own_a_2: "跑出来的结果放在“插件”页给你看。你点“装上”，它才会进列表。", own_a_3: "之后它和自带的插件一样：点一下，填几项，出结果。随时可以“改一下”或“删掉”。", own_b_tag: "自己写", own_b_t: "把文件放进插件文件夹", own_b_d: "格式和自带插件完全一样：一个 Plugin、它的 Action 和 Field，再加一个样例。从插件文件夹里的 _template.py 开始，写好后点“再读一遍”。写错的文件会用文字说清楚是哪一行，其它插件照常能用。", own_note: "插件就是代码。试插件时只碰它自己的样例文件；Lumen 的 AI 运行插件时，和用其它做东西的工具一样要你给权限。删掉的插件会移到 .removed 里，想要时可以拿回来。",
   f1_t: "多个对话同时进行", f1_d: "想开几个对话就开几个，每个对话各干各的，谁也不用等谁。",
   f2_t: "记得你", f2_d: "每次新建对话前，AI 会回顾以前的对话，留下重要的内容。你可以在设置里查看、修改或清空这份记忆。",
   f3_t: "自己会用工具", f3_d: "剪视频的 CodeCut、CodePDF、Code3D 等等：工作需要时，团队会自己拿来用，不用你 @。",
@@ -454,6 +502,7 @@ fr: {
   m_lumen: "Mène le travail", m_spark: "Écrit le code", m_prism: "Vérifie les détails", m_torch: "Le fait tourner pour de vrai",
   m_ray: "Cherche sur le web", m_lantern: "S'occupe des fichiers", m_beacon: "Relit le résultat", m_iris: "Utilise l'ordinateur",
   feat_title: "Ce qu'elle fait", feat_sub: "Tout tourne sur votre propre ordinateur. Lumen n'a aucun serveur à lui.",
+  own_title: "Créez vos propres plugins", own_sub: "Les petits plugins de CodeTools tiennent chacun dans un fichier Python. Les vôtres sont à côté, dans vos données Lumen : une mise à jour n'y touche jamais.", own_a_tag: "Dites-le en une phrase", own_a_t: "L'équipe de Lumen l'écrit", own_a_d: "Sur la page Plugins, cliquez sur Créer un plugin et dites ce que l'outil doit faire, par exemple : renommer les photos d'un dossier selon leur date de prise de vue.", own_a_1: "L'équipe l'écrit sous forme de plugin et l'essaie sur un exemple qu'elle crée elle-même.", own_a_2: "Le résultat s'affiche sur la page Plugins. Il n'entre dans la liste que lorsque vous cliquez sur Installer.", own_a_3: "Ensuite il fonctionne comme les plugins fournis : un clic, ses champs, son résultat. Modifiez-le ou retirez-le quand vous voulez.", own_b_tag: "Écrivez-le vous-même", own_b_t: "Déposez un fichier dans le dossier des plugins", own_b_d: "Le même format que les plugins fournis : un Plugin, ses Actions et ses Fields, et un exemple. Partez de _template.py dans le dossier des plugins, puis cliquez sur Relire. Un fichier qui contient une erreur est signalé en clair, avec sa ligne, et les autres continuent de marcher.", own_note: "Un plugin, c'est du code. Un essai ne touche que ses propres fichiers d'exemple ; quand l'IA de Lumen exécute un plugin, elle demande les mêmes autorisations que pour ses autres outils de création. Retirer un plugin déplace son fichier dans .removed : il peut revenir.",
   f1_t: "Plusieurs discussions à la fois", f1_d: "Lancez autant de conversations que vous voulez. Chacune avance seule, aucune n'attend une autre.",
   f2_t: "Elle se souvient de vous", f2_d: "Avant chaque nouvelle discussion, une IA relit les précédentes et garde l'essentiel. Vous pouvez lire, modifier ou effacer cette mémoire dans les Paramètres.",
   f3_t: "Elle prend ses outils", f3_d: "CodeCut pour la vidéo, CodePDF, Code3D et d'autres : l'équipe s'en sert d'elle-même quand le travail le demande. Pas besoin de @.",
@@ -507,6 +556,7 @@ es: {
   m_lumen: "Dirige el trabajo", m_spark: "Escribe el código", m_prism: "Revisa los detalles", m_torch: "Lo prueba de verdad",
   m_ray: "Busca en la web", m_lantern: "Cuida los archivos", m_beacon: "Revisa el resultado", m_iris: "Usa el ordenador",
   feat_title: "Qué hace", feat_sub: "Todo funciona en tu propio ordenador. Lumen no tiene servidor propio.",
+  own_title: "Crea tus propios plugins", own_sub: "Cada mini plugin de CodeTools es un archivo de Python. Los tuyos están a su lado, en tus datos de Lumen: una actualización nunca los toca.", own_a_tag: "Dilo en una frase", own_a_t: "El equipo de Lumen lo escribe", own_a_d: "En la página Plugins, pulsa Crear un plugin y di qué debe hacer la herramienta, por ejemplo: renombrar las fotos de una carpeta por la fecha en que se tomaron.", own_a_1: "El equipo lo escribe como plugin y lo prueba con un ejemplo que crea él mismo.", own_a_2: "El resultado aparece en la página Plugins. Solo entra en la lista cuando pulsas Instalar.", own_a_3: "Después funciona como los que vienen incluidos: un clic, sus campos, su resultado. Cámbialo o quítalo cuando quieras.", own_b_tag: "Escríbelo tú", own_b_t: "Pon un archivo en la carpeta de plugins", own_b_d: "El mismo formato que los plugins incluidos: un Plugin, sus Actions y Fields, y un ejemplo. Empieza por _template.py en la carpeta de plugins y pulsa Leer de nuevo. Un archivo con un error se indica con palabras, con su línea, y los demás siguen funcionando.", own_note: "Un plugin es código. Una prueba solo toca sus propios archivos de ejemplo; cuando la IA de Lumen ejecuta un plugin, pide los mismos permisos que con sus otras herramientas de creación. Quitar uno mueve su archivo a .removed, así que puede volver.",
   f1_t: "Varios chats a la vez", f1_d: "Abre todas las conversaciones que quieras. Cada una trabaja por su cuenta y ninguna espera a otra.",
   f2_t: "Te recuerda", f2_d: "Antes de cada chat nuevo, una IA repasa los anteriores y guarda lo importante. Puedes leer, editar o borrar esa memoria en Ajustes.",
   f3_t: "Usa sus herramientas", f3_d: "CodeCut para vídeo, CodePDF, Code3D y más: el equipo las usa por sí mismo cuando el trabajo lo pide. Sin necesidad de @.",
@@ -560,6 +610,7 @@ de: {
   m_lumen: "Leitet die Arbeit", m_spark: "Schreibt den Code", m_prism: "Prüft die Details", m_torch: "Lässt es echt laufen",
   m_ray: "Sucht im Web", m_lantern: "Kümmert sich um Dateien", m_beacon: "Prüft das Ergebnis", m_iris: "Bedient den Computer",
   feat_title: "Was es kann", feat_sub: "Alles läuft auf deinem eigenen Rechner. Lumen hat keinen eigenen Server.",
+  own_title: "Eigene Plugins machen", own_sub: "Jedes kleine Plugin von CodeTools ist eine Python-Datei. Deine liegen daneben in deinen eigenen Lumen-Daten, sodass ein Update sie nie berührt.", own_a_tag: "Sag es in einem Satz", own_a_t: "Das Lumen-Team schreibt es", own_a_d: "Drück auf der Seite Plugins auf Plugin selbst machen und sag, was das Werkzeug tun soll, zum Beispiel: die Fotos in einem Ordner nach Aufnahmedatum umbenennen.", own_a_1: "Das Team schreibt es als Plugin und probiert es an einem Beispiel aus, das es selbst anlegt.", own_a_2: "Das Ergebnis erscheint auf der Seite Plugins. In die Liste kommt es erst, wenn du auf Installieren drückst.", own_a_3: "Danach funktioniert es wie die mitgelieferten: ein Klick, seine Felder, sein Ergebnis. Ändern oder entfernen kannst du es jederzeit.", own_b_tag: "Selbst schreiben", own_b_t: "Eine Datei in den Plugin-Ordner legen", own_b_d: "Dasselbe Format wie die mitgelieferten Plugins: ein Plugin, seine Actions und Fields und ein Beispiel. Fang mit _template.py im Plugin-Ordner an und drück auf Neu lesen. Eine Datei mit einem Fehler wird in Worten genannt, mit ihrer Zeile, und die anderen laufen weiter.", own_note: "Ein Plugin ist Code. Ein Test berührt nur seine eigenen Beispieldateien; wenn die KI von Lumen ein Plugin ausführt, fragt sie nach denselben Rechten wie bei ihren anderen Werkzeugen. Entfernen verschiebt die Datei nach .removed, sodass sie zurückkommen kann.",
   f1_t: "Viele Chats gleichzeitig", f1_d: "Starte so viele Gespräche, wie du willst. Jedes arbeitet für sich, keines wartet auf ein anderes.",
   f2_t: "Es merkt sich dich", f2_d: "Vor jedem neuen Chat geht eine KI die früheren durch und behält das Wichtige. In den Einstellungen kannst du dieses Gedächtnis lesen, ändern oder löschen.",
   f3_t: "Greift zu seinen Werkzeugen", f3_d: "CodeCut für Video, CodePDF, Code3D und mehr: Das Team nutzt sie von selbst, wenn die Arbeit sie braucht. Kein @ nötig.",
@@ -613,6 +664,7 @@ it: {
   m_lumen: "Guida il lavoro", m_spark: "Scrive il codice", m_prism: "Controlla i dettagli", m_torch: "Lo prova davvero",
   m_ray: "Cerca sul web", m_lantern: "Si occupa dei file", m_beacon: "Rivede il risultato", m_iris: "Usa il computer",
   feat_title: "Cosa fa", feat_sub: "Tutto gira sul tuo computer. Lumen non ha un server suo.",
+  own_title: "Crea i tuoi plugin", own_sub: "Ogni piccolo plugin di CodeTools è un file Python. I tuoi stanno accanto, nei tuoi dati di Lumen, così un aggiornamento non li tocca mai.", own_a_tag: "Dillo in una frase", own_a_t: "Lo scrive il team di Lumen", own_a_d: "Nella pagina Plugin premi Crea un plugin e di cosa deve fare lo strumento, ad esempio: rinominare le foto di una cartella secondo la data di scatto.", own_a_1: "Il team lo scrive come plugin e lo prova su un esempio che crea da sé.", own_a_2: "Il risultato compare nella pagina Plugin. Entra nell'elenco solo quando premi Installa.", own_a_3: "Poi funziona come quelli inclusi: un clic, i suoi campi, il suo risultato. Modificalo o rimuovilo quando vuoi.", own_b_tag: "Scrivilo tu", own_b_t: "Metti un file nella cartella dei plugin", own_b_d: "Lo stesso formato dei plugin inclusi: un Plugin, le sue Actions e i suoi Fields, e un esempio. Parti da _template.py nella cartella dei plugin e premi Rileggi. Un file con un errore viene indicato a parole, con la sua riga, e gli altri continuano a funzionare.", own_note: "Un plugin è codice. Una prova tocca solo i suoi file di esempio; quando l'IA di Lumen esegue un plugin, chiede gli stessi permessi degli altri strumenti per creare. Rimuoverne uno sposta il file in .removed, così può tornare.",
   f1_t: "Più chat insieme", f1_d: "Apri tutte le conversazioni che vuoi. Ognuna lavora per conto suo e nessuna aspetta l'altra.",
   f2_t: "Si ricorda di te", f2_d: "Prima di ogni nuova chat, un'IA ripassa le precedenti e tiene ciò che conta. Puoi leggere, modificare o cancellare questa memoria nelle Impostazioni.",
   f3_t: "Prende i suoi strumenti", f3_d: "CodeCut per i video, CodePDF, Code3D e altri: il team li usa da sé quando il lavoro lo richiede. Niente @.",
@@ -666,6 +718,7 @@ pt: {
   m_lumen: "Lidera o trabalho", m_spark: "Escreve o código", m_prism: "Confere os detalhes", m_torch: "Roda de verdade",
   m_ray: "Pesquisa na web", m_lantern: "Cuida dos arquivos", m_beacon: "Revisa o resultado", m_iris: "Usa o computador",
   feat_title: "O que ela faz", feat_sub: "Tudo roda no seu próprio computador. Lumen não tem servidor próprio.",
+  own_title: "Crie os seus próprios plugins", own_sub: "Cada pequeno plugin do CodeTools é um ficheiro Python. Os seus ficam ao lado, nos seus dados do Lumen, por isso uma atualização nunca lhes toca.", own_a_tag: "Diga-o numa frase", own_a_t: "A equipa do Lumen escreve-o", own_a_d: "Na página Plugins, carregue em Criar um plugin e diga o que a ferramenta deve fazer, por exemplo: mudar o nome das fotos de uma pasta pela data em que foram tiradas.", own_a_1: "A equipa escreve-o como plugin e experimenta-o num exemplo que ela própria cria.", own_a_2: "O resultado aparece na página Plugins. Só entra na lista quando carregar em Instalar.", own_a_3: "Depois funciona como os incluídos: um clique, os seus campos, o seu resultado. Altere-o ou remova-o quando quiser.", own_b_tag: "Escreva-o você", own_b_t: "Ponha um ficheiro na pasta de plugins", own_b_d: "O mesmo formato dos plugins incluídos: um Plugin, as suas Actions e Fields, e um exemplo. Comece por _template.py na pasta de plugins e carregue em Ler de novo. Um ficheiro com um erro é indicado por palavras, com a sua linha, e os outros continuam a funcionar.", own_note: "Um plugin é código. Um teste só toca nos seus próprios ficheiros de exemplo; quando a IA do Lumen executa um plugin, pede as mesmas permissões que as suas outras ferramentas de criação. Remover um move o ficheiro para .removed, por isso pode voltar.",
   f1_t: "Vários chats ao mesmo tempo", f1_d: "Abra quantas conversas quiser. Cada uma trabalha sozinha e nenhuma espera pela outra.",
   f2_t: "Lembra de você", f2_d: "Antes de cada chat novo, uma IA revê os anteriores e guarda o que importa. Você pode ler, editar ou apagar essa memória nas Configurações.",
   f3_t: "Usa suas ferramentas", f3_d: "CodeCut para vídeo, CodePDF, Code3D e outras: a equipe as usa sozinha quando o trabalho pede. Sem precisar de @.",

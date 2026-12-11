@@ -471,6 +471,63 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .pabout { grid-column: 1 / -1; font-size: 0.7812rem; line-height: 1.55; color: var(--ink2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .loading-line { display: flex; align-items: center; gap: 10px; color: var(--ink3); font-size: 0.8438rem; margin: 28px 2px; }
 .empty-page { text-align: center; color: var(--ink3); font-size: 0.875rem; padding: 48px 0; }
+/* 我的插件 (Plugins.jsx): the user's own plugins, what waits for 装上, and the box that asks the team for one */
+.psection h3.mine-head { flex-wrap: wrap; row-gap: 2px; }
+.psection h3.mine-head > span:not(.grow), .psection h3.mine-head em { white-space: nowrap; flex: none; }
+.psection h3 .plink { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 8px; font-size: 0.75rem; font-weight: 400; color: var(--ink2);
+  white-space: nowrap; flex: none; }
+.psection h3 .plink-group { display: inline-flex; gap: 2px; flex: none; margin-left: auto; }
+.psection h3 .plink:hover { background: var(--hover); color: var(--ink); }
+.psection h3 .plink svg { color: currentColor; }
+.pmake, .pwait { border: 1px solid var(--edge); border-radius: 14px; background: var(--paper); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.pmake-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 0.875rem; }
+.pmake-head strong { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pmake-x { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--ink3); }
+.pmake-x:hover { background: var(--hover); color: var(--ink); }
+.pmake textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 72px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--paper);
+  font: inherit; font-size: 0.875rem; line-height: 1.55; color: var(--ink); outline: none; }
+.pmake textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 4px rgba(13,13,15,.05); }
+.pmake textarea::placeholder { color: var(--ink3); }
+.pmake-note { margin: 8px 2px 0; font-size: 0.7812rem; line-height: 1.55; color: var(--ink3); }
+.pmake-why { margin: 8px 2px 0; font-size: 0.8125rem; color: var(--bad); }
+.pmake-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.pwait-head { display: grid; grid-template-columns: 32px 1fr auto; column-gap: 12px; align-items: center; }
+.pwait-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pwait-name strong { font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwait-name span { font-size: 0.7812rem; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwait-chip { font-size: 0.7188rem; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-edge); border-radius: 99px; padding: 0 9px; line-height: 20px; white-space: nowrap; }
+.pwait-note { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 0.7812rem; color: var(--warn-ink); }
+.pwait-result { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.pwait-result h4 { margin: 0 0 8px; font-size: 0.75rem; font-weight: 600; color: var(--ink3); letter-spacing: .02em; }
+.pwait-run { padding: 10px 12px; border-radius: 10px; background: var(--tint); margin-bottom: 8px; font-size: 0.8125rem; line-height: 1.55; color: var(--ink); min-width: 0; }
+.pwait-run b { display: block; font-weight: 600; margin-bottom: 2px; }
+.pwait-run p { margin: 0; overflow-wrap: anywhere; }
+.pwait-run p.warn { color: var(--warn-ink); }
+.pwait-run p.files { color: var(--ink2); margin-top: 4px; }
+.pwait-run table { margin-top: 8px; border-collapse: collapse; font-size: 0.75rem; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; max-width: 100%; display: block; overflow-x: auto; }
+.pwait-run th, .pwait-run td { padding: 5px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+.pwait-run th { color: var(--ink2); font-weight: 600; background: var(--tint); }
+.pwait-run .pics { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pwait-run .pics img { max-width: min(260px, 100%); max-height: 180px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); }
+.pmine { position: relative; min-width: 0; display: flex; }
+.pmine .pcard { flex: 1; }
+.pmark.mine { color: var(--ink); }
+.pmine-more { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--ink3);
+  background: var(--paper); opacity: 0; transition: opacity .15s; }
+.pmine:hover .pmine-more, .pmine-more:focus-visible { opacity: 1; }
+.pmine-more:hover { background: var(--hover); color: var(--ink); }
+.pmine-menu { position: absolute; top: 44px; right: 10px; z-index: 20; min-width: 180px; max-width: min(320px, 90vw); padding: 5px; border: 1px solid var(--edge); border-radius: 12px;
+  background: var(--paper); box-shadow: var(--pop-shadow); }
+.pmine-menu > button { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 0.8125rem; color: var(--ink); text-align: left; }
+.pmine-menu > button:hover { background: var(--hover); }
+.pmine-menu > button svg { color: var(--ink3); }
+.pmine-menu > button.danger, .pmine-menu > button.danger svg { color: var(--bad); }
+.pmine-sure { padding: 8px 8px 4px; font-size: 0.8125rem; line-height: 1.55; color: var(--ink); }
+.pmine-sure p { margin: 0; }
+.pbroken { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; padding: 9px 12px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-edge);
+  font-size: 0.7812rem; line-height: 1.5; color: var(--warn-ink); overflow-wrap: anywhere; }
+.pbroken svg { flex: none; margin-top: 2px; }
+.pmine-empty { margin: 0; padding: 18px 16px; border: 1px dashed var(--edge); border-radius: 14px; font-size: 0.8125rem; line-height: 1.6; color: var(--ink2); }
 @media (max-width: 720px) { .page-inner { padding: 28px 18px 40px; } }
 
 /* --- the panel on the right: the browser above, the terminal below ---------------------------------------------- */

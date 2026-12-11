@@ -321,12 +321,36 @@ def plugins_json(found: list | None, done: bool) -> dict:
     from codedoctor.desktop import i18n
     from codedoctor.desktop.plugins_view import BIG, GLYPHS, GROUP_KEY
 
+    from codedoctor import user_plugins
+
     groups: dict[str, list] = {}
+    mine = []
     for p in found or []:
+        if p.get("mine"):  # 自制插件: the user's own, in a section of their own, with where the file is
+            mine.append({"id": p["id"], "name": p["name"], "about": p.get("blurb", ""), "file": p.get("file", "")})
+            continue
         groups.setdefault(p["group"], []).append({"id": p["id"], "name": p["name"], "about": p.get("blurb", "")})
+    broken = getattr(found, "broken", None) or []
     return {"big": [{"key": k, "name": n, "about": i18n.tr(f"{k}_sub")} for k, n in BIG],
             "groups": [{"name": _t(g), "glyph": GROUP_KEY.get(g.strip().lower(), "创作"), "items": [{**i, "name": _t(i["name"]), "about": _t(i["about"])} for i in items]} for g, items in groups.items()],
-            "done": done, "glyphs": GLYPHS}
+            "mine": mine, "broken": [b for b in broken if b.get("mine")], "waiting": user_plugins.waiting() if done else [],
+            "folder": str(user_plugins.folder()), "done": done, "glyphs": GLYPHS}
+
+
+def plugin_brief(change: bool) -> str:
+    """What the team is told behind the user's words when they ask for a plugin of their own (the plugins page: make one, or
+    change one), with the page's and the button's names as the user sees them."""
+    page, button = _t("插件"), _t("装上")
+    if change:
+        return ("The user wants to change one of their own plugins. Its file is plugin.py in your working folder (a draft folder in the "
+                "user's Lumen data, not their project): change it as they ask, keep its id, and follow the same steps (maker_read "
+                "tool=codetools action=schema, then maker_run tool=codetools action=plugin_try project=. file=plugin.py until it works). "
+                f"When they press '{button}' on the '{page}' page it replaces the installed one. Answer in the language they wrote in.")
+    return ("The user asked for a plugin of their own. Your working folder is a draft folder for this plugin in the user's Lumen data, "
+            "not their project. Read maker_read tool=codetools action=schema first: its guide (section 'Making a plugin of the user's "
+            "own') and its template say how. Write plugin.py here, try it with maker_run tool=codetools action=plugin_try project=. "
+            "file=plugin.py, fix it until every action works on its sample and does what they asked, then tell them what it does and "
+            f"what came out, and that it waits on the '{page}' page for them to press '{button}'. Answer in the language they wrote in.")
 
 
 class Bridge(QObject):
@@ -890,6 +914,99 @@ class Bridge(QObject):
         from codedoctor import makers
 
         makers.open_app(tool, plugin)
+
+    # --- 自制插件 (codedoctor/user_plugins.py) ----------------------------------------------------------------------------
+
+    def _plugin_chat(self, shown_text: str, context: str, draft) -> str:
+        """A chat with @CodeTools that works in the plugin's own draft folder. The home box's own words are kept."""
+        box = self.win.home.composer
+        before = box.edit.toPlainText()
+        self.win.next_workdir = str(draft)
+        try:
+            answer = json.loads(self.send_now("home", f"@CodeTools {shown_text}{HIDDEN}{context}"))
+        finally:
+            self.win.next_workdir = None
+            if before and not box.edit.toPlainText():
+                box.edit.setPlainText(before)
+        return json.dumps(answer, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def plugin_make(self, words: str) -> str:
+        """自制插件: the user said in their own words what the plugin should do; the team writes it, tries it, and it waits for 装上."""
+        from codedoctor import user_plugins
+
+        words = words.strip()
+        if not words:
+            return json.dumps({"ok": False, "why": _t("先说说这个插件要做什么。")}, ensure_ascii=False)
+        user_plugins.ensure()
+        return self._plugin_chat(_t("自制插件：") + words, plugin_brief(False), user_plugins.new_draft())
+
+    @Slot(str, str, result=str)
+    def plugin_change(self, file: str, words: str) -> str:
+        """改一下: the installed file is copied into a new draft folder, and the team changes it there."""
+        import shutil
+
+        from codedoctor import user_plugins
+
+        src = Path(file)
+        words = words.strip()
+        if not words:
+            return json.dumps({"ok": False, "why": _t("先说说要怎么改。")}, ensure_ascii=False)
+        if src.parent.resolve() != user_plugins.folder().resolve() or not src.is_file():
+            return json.dumps({"ok": False, "why": _t("没有找到这个插件的文件。")}, ensure_ascii=False)
+        draft = user_plugins.new_draft()
+        shutil.copyfile(src, draft / "plugin.py")
+        return self._plugin_chat(_t("改一下我的插件 {0}：").replace("{0}", src.stem) + words, plugin_brief(True), draft)
+
+    def _plugins_again(self) -> None:
+        page = self.win.plugins_page
+        self._plugins_done = False
+        page.plugins = None
+        page.load()
+
+    @Slot(str, result=str)
+    def plugin_install(self, pid: str) -> str:
+        """装上: the user's own click, the only way a plugin joins the list."""
+        from codedoctor import user_plugins
+
+        try:
+            user_plugins.install(pid)
+        except (OSError, ValueError) as e:
+            return json.dumps({"ok": False, "why": _t("没有装上：") + str(e)}, ensure_ascii=False)
+        self._plugins_again()
+        return json.dumps({"ok": True}, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def plugin_discard(self, pid: str) -> str:
+        from codedoctor import user_plugins
+
+        return json.dumps({"ok": user_plugins.discard(pid)}, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def plugin_remove(self, file: str) -> str:
+        """删掉: moved into .removed in the plugin folder, not deleted."""
+        from codedoctor import user_plugins
+
+        try:
+            user_plugins.remove(file)
+        except (OSError, ValueError) as e:
+            return json.dumps({"ok": False, "why": str(e)}, ensure_ascii=False)
+        self._plugins_again()
+        return json.dumps({"ok": True}, ensure_ascii=False)
+
+    @Slot()
+    def plugin_folder(self) -> None:
+        """The plugin folder in the file manager, with _template.py and _README.md in it, for writing one by hand."""
+        from PySide6.QtGui import QDesktopServices
+
+        from codedoctor import user_plugins
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(user_plugins.ensure())))
+
+    @Slot()
+    def plugins_reload(self) -> None:
+        """再读一遍: a file dropped into the folder by hand appears without restarting Lumen."""
+        self._plugins_again()
 
     # --- 设置 (web_settings.py) -------------------------------------------------------------------------------------------
 

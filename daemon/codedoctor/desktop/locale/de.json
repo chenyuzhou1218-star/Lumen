@@ -1970,7 +1970,35 @@
     "Lumen 在提交这次运行时退出了": "Lumen wurde beendet, während es diesen Lauf startete",
     "配置已保存。以下服务的密钥仍待保存，可以直接重试。": "Die Konfiguration ist gespeichert. Die Schlüssel dieser Dienste sind noch nicht gespeichert; du kannst es einfach erneut versuchen.",
     "任务不存在。": "Diese Aufgabe gibt es nicht.",
-    "这次的修改没能写进配置文件。": "Diese Änderung konnte nicht in die Konfigurationsdatei geschrieben werden."
+    "这次的修改没能写进配置文件。": "Diese Änderung konnte nicht in die Konfigurationsdatei geschrieben werden.",
+    "自制插件": "Plugin selbst machen",
+    "我的插件": "Meine Plugins",
+    "要怎么改？": "Was soll sich ändern?",
+    "用一句话说你要的小工具，比如：把文件夹里的图片按拍摄日期改名": "Sag in einem Satz, was das kleine Werkzeug tun soll, z. B.: die Bilder in einem Ordner nach Aufnahmedatum umbenennen",
+    "团队会把它写成插件，先在样例上跑一遍，结果放在这里给你看。你点“装上”，它才会进列表。": "Das Team schreibt es als Plugin und probiert es zuerst an einem Beispiel aus; das Ergebnis erscheint hier. In die Liste kommt es erst, wenn du auf Installieren drückst.",
+    "自己写：打开插件文件夹": "Selbst schreiben: Plugin-Ordner öffnen",
+    "正在交给团队……": "Wird ans Team übergeben…",
+    "交给团队做": "Ans Team geben",
+    "等你确认 · 替换已装的": "Wartet auf dich · ersetzt das installierte",
+    "等你确认": "Wartet auf dich",
+    "它会改动文件：每次运行前都会先问你。": "Es ändert Dateien: Vor jedem Lauf wirst du gefragt.",
+    "在样例上跑出来的结果": "Was es mit seinem Beispiel gemacht hat",
+    "做出的文件：": "Erstellte Dateien: ",
+    "不要": "Verwerfen",
+    "装上": "Installieren",
+    "改一下": "Ändern",
+    "打开插件文件夹": "Plugin-Ordner öffnen",
+    "删掉": "Entfernen",
+    "放进文件夹的插件，点这里重新读一遍": "In den Ordner gelegte Plugins: hier klicken, um sie neu zu lesen",
+    "再读一遍": "Neu lesen",
+    "插件文件夹": "Plugin-Ordner",
+    "还没有你自己的插件。点“自制插件”，用一句话说你要什么，团队来写；会写代码的话，也可以照着插件文件夹里的 _template.py 自己写一个。": "Du hast noch keine eigenen Plugins. Drück auf Plugin selbst machen und sag in einem Satz, was du brauchst – das Team schreibt es. Wenn du programmierst, kannst du auch selbst eines nach _template.py im Plugin-Ordner schreiben.",
+    "先说说这个插件要做什么。": "Sag zuerst, was das Plugin tun soll.",
+    "自制插件：": "Plugin selbst machen: ",
+    "先说说要怎么改。": "Sag zuerst, was sich ändern soll.",
+    "没有找到这个插件的文件。": "Die Datei dieses Plugins wurde nicht gefunden.",
+    "没有装上：": "Nicht installiert: ",
+    "改一下我的插件 {0}：": "Mein Plugin {0} ändern: "
   },
   "templates": {
     "浏览器打开 {0}": "Browser: {0} öffnen",
@@ -2246,6 +2274,10 @@
     "用 {0} 生成一张图片": "Ein Bild mit {0} erstellen",
     "用 {0} 生成一段音频": "Audio mit {0} erstellen",
     "{0} 的额度用完了，后面的活改用 {1}": "{0} hat kein Kontingent mehr; die übrige Arbeit übernimmt {1}",
-    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten"
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} hat kein Kontingent mehr und keine andere Engine kann übernehmen, daher wurde die Arbeit angehalten",
+    "改一下 {0}": "{0} ändern",
+    "删掉 {0}？文件会移到插件文件夹的 .removed 里，想要时可以拿回来。": "{0} entfernen? Die Datei wird nach .removed im Plugin-Ordner verschoben; dort kannst du sie zurückholen.",
+    "{0} 没有载入：{1}": "{0} wurde nicht geladen: {1}",
+    "改一下我的插件 {0}：": "Mein Plugin {0} ändern: "
   }
 }

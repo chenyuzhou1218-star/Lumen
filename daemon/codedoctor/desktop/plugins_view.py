@@ -54,6 +54,11 @@ CARD_WIDTH = 200
 TINT = {}  # kept for anything that still reads it; the cards are no longer coloured by tool
 
 
+class Listed(list):
+    """CodeTools' plugins as `codetools list` gave them, with `broken`: the files that did not load and why (the user's own too)."""
+    broken: list = []
+
+
 def _svg(name: str, color: str, stroke: float = 1.4) -> QByteArray:
     body = GLYPHS.get(name, GLYPHS["创作"])
     return QByteArray(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="{color}" stroke-width="{stroke}" '
@@ -161,7 +166,7 @@ class Card(QFrame):
 
 
 class PluginsPage(QWidget):
-    ready = Signal(list)
+    ready = Signal(object)   # a Listed: the plugins, and the files that did not load
 
     def __init__(self):
         super().__init__()
@@ -217,14 +222,16 @@ class PluginsPage(QWidget):
         from codedoctor.desktop import i18n
 
         where = makers.home("codetools")
-        found = []
+        found = Listed()
         if where is not None:
             try:  # the plugins say their names and notes in the language of the window (LUMEN_LANG, read by the tool's own i18n.py)
                 out = subprocess.run([video.python(), str(where / "codetools.py"), "list"], capture_output=True, timeout=60, creationflags=0x08000000 if os.name == "nt" else 0,
                                      env={**os.environ, "LUMEN_LANG": i18n.language(), "PYTHONIOENCODING": "utf-8"})
-                found = json.loads(out.stdout.decode("utf-8", "replace").strip().splitlines()[-1]).get("plugins", [])
-            except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-                found = []
+                said = json.loads(out.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
+                found = Listed(said.get("plugins", []))
+                found.broken = said.get("broken", [])
+            except (OSError, ValueError, IndexError, subprocess.SubprocessError, AttributeError):
+                found = Listed()
         self.ready.emit(found)
 
     def _loaded(self, found: list) -> None:

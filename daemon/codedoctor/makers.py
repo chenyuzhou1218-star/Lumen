@@ -46,13 +46,13 @@ MAKERS = {m.id: m for m in (
     Maker("codedata", "CodeData", "analysis.py", ("schema", "profile", "look"), ("init", "run", "recheck"), True),
     Maker("codecad", "CodeCAD", "part.py", ("schema", "check", "look"), ("init", "build"), True),
     Maker("codelab", "CodeLab", "", ("schema", "watch", "compare", "picture", "look"), ()),
-    Maker("codetools", "CodeTools", "", ("schema", "look"), ("plugin",)),
+    Maker("codetools", "CodeTools", "", ("schema", "look"), ("plugin", "plugin_try")),
     Maker("codefilm", "CodeFilm", "film.json", ("schema", "check", "look"), ("init", "plan", "build"), True),
     Maker("codepdf", "CodePDF", "", ("schema",), ("run",)),  # no project file; its own window (tool_view.NO_FOLDER) is not a folder follower
 )}
 IDS = tuple(MAKERS)
 READ_ACTIONS = ("schema", "check", "score", "profile", "look", "watch", "compare", "picture")
-RUN_ACTIONS = ("init", "render", "midi", "build", "play", "run", "recheck", "plugin", "plan")
+RUN_ACTIONS = ("init", "render", "midi", "build", "play", "run", "recheck", "plugin", "plugin_try", "plan")
 
 
 def home(tool: str) -> Path | None:
@@ -238,6 +238,8 @@ def maker_run(ctx: ToolContext, args: dict) -> ToolResult:
     root = _safe_path(ctx, ".")[0]
     folder = _safe_path(ctx, args["project"])[0]
     timeout = int(args.get("timeout_s", 1800))
+    if tool == "codetools" and action == "plugin_try":
+        return _plugin_try(ctx, args, root, folder, timeout)
     if tool == "codetools":
         return _plugin(ctx, args, root, folder, timeout)
     if tool == "codepdf":
@@ -321,6 +323,41 @@ def _plugin(ctx: ToolContext, args: dict, root: Path, folder: Path, timeout: int
     return _answer(ctx, f"codetools {args['plugin']} {args['plugin_action']}", root, res, folder)
 
 
+def _plugin_try(ctx: ToolContext, args: dict, root: Path, folder: Path, timeout: int) -> ToolResult:
+    """自制插件: a plugin file the team wrote (`file`, inside the project) is loaded and every action is run on its own sample
+    (codetools try). When all of it works it waits on the 插件 page for the user's 装上 (user_plugins.hold): an agent never
+    installs a plugin itself."""
+    from codedoctor import user_plugins
+
+    if not args.get("file"):
+        return _err("plugin_try needs file: the plugin's .py inside the project (maker_read tool=codetools action=schema has the format)")
+    path = _safe_path(ctx, args["file"])[0]
+    if path.suffix.lower() != ".py" or not path.is_file():
+        return _err(f"no plugin file at {args['file']}")
+    out = folder / "sample-run"
+    if out.exists():
+        import shutil
+
+        shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True, exist_ok=True)
+    res = run("codetools", ["try", str(path), "--out", str(out)], root, timeout)
+    res["pictures"] = [p for r in res.get("results") or [] for p in r.get("pictures") or []]
+    if res.get("ok") and not path.resolve().is_relative_to(root.resolve()):
+        # a copy tried somewhere else (2026-12-10: a test copy in the temp folder with its preview switched off was about to be what
+        # the user installs): it ran, but only the plugin in the task's own folder is put before the user
+        res["next"] = ("It ran, but it is not put on the 插件 page: only a plugin file inside your working folder is. Try that file "
+                       "(plugin.py) again when it is ready; the last version you try there is what the user gets.")
+    elif res.get("ok"):
+        try:
+            held = user_plugins.hold(path, res)
+        except (OSError, ValueError) as e:
+            return _err(f"it ran, but could not be put on the 插件 page: {e}")
+        res["next"] = (f"'{held['name']}' ran on its sample and now waits on Lumen's 插件 page for the user's 装上 (install). It is NOT installed: "
+                       "only the user can install it, there. Tell the user what it does and what came out on the sample, and that they can "
+                       "look at it on the 插件 page and press 装上. Never say it is installed.")
+    return _answer(ctx, f"codetools try {args['file']}", root, res, out)
+
+
 def change_line(args: dict, res: ToolResult) -> str:
     """One line of the hands' system-written report."""
     name = MAKERS[args["tool"]].name if args.get("tool") in MAKERS else args.get("tool", "")
@@ -359,12 +396,14 @@ MAKER_TOOLS = [
     Tool("maker_run", "Makes something with one of Lumen's tools, in the background. init: a new project folder (doc=true for a CodeDeck document). CodeSound: render (quality check, then final; "
                       "stems), midi. CodePage, CodeDeck, CodeCAD: build. CodeGame: build, play (a machine player; steps: a JSON file of key presses). CodeData: run, recheck. "
                       "CodeTools: action=plugin with plugin, plugin_action and args (its fields); project is where results go. "
+                      "action=plugin_try with file (a plugin .py the user asked you to make, written as the schema's guide says): runs it on its samples; "
+                      "when it all works it waits for the user to install it on the 插件 page. "
                       "CodePDF: action=run with plugin (images, merge, split, compress, size, rotate, pick) and args (its fields, see schema); the new PDFs go into project. "
                       "CodeFilm: plan (args: idea, lines, seconds), then write film.json yourself, then build (quality check means a draft, final the full film). "
                       "Answers come with measurements and warnings, and pictures you then see: look at them, fix the biggest thing, and run again. "
                       "Errors give the line. Write the project's files with your file tools.",
          _obj({"tool": TOOL_ID, "action": {"enum": list(RUN_ACTIONS)}, "project": PATH, "quality": {"enum": ["check", "final"]}, "stems": {"type": "boolean"}, "doc": {"type": "boolean"}, "steps": PATH,
-               "plugin": {"type": "string", "maxLength": 40}, "plugin_action": {"type": "string", "maxLength": 40}, "args": {"type": "object"},
+               "plugin": {"type": "string", "maxLength": 40}, "plugin_action": {"type": "string", "maxLength": 40}, "args": {"type": "object"}, "file": PATH,
                "timeout_s": {"type": "integer", "minimum": 30, "maximum": 86400}}, ["tool", "action", "project"]),
          maker_run, effect_class="external", retry_safe=False),
 ]

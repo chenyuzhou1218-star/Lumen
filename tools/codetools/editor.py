@@ -22,8 +22,8 @@ import codetools as core  # noqa: E402
 import look  # noqa: E402
 from look import AMBER, GREEN, INK2, INK3, RED, RULE, TINT, Card, Empty, Mark  # noqa: E402
 
-GROUPS = '创作 写作 文件 开发 科学 游戏'.split()
-GLYPH = {'创作': 'spark', '写作': 'file', '文件': 'folder', '开发': 'code', '科学': 'flask', '游戏': 'game'}
+GROUPS = '我的插件 创作 写作 文件 开发 科学 游戏'.split()   # the person's own plugins (codetools.user_folder) first
+GLYPH = {'我的插件': 'tools', '创作': 'spark', '写作': 'file', '文件': 'folder', '开发': 'code', '科学': 'flask', '游戏': 'game'}
 EXTRA = f"""
 QWidget#side {{ background: #ffffff; border-right: 1px solid {RULE}; }}
 QListWidget#plugins {{ background: transparent; padding: 0 8px 12px 8px; }}
@@ -98,11 +98,11 @@ class Window(QMainWindow):
         count.setObjectName('chip')
         count.setFixedHeight(20)
         top.addWidget(count)
-        if core.BROKEN:  # said, not hidden: which file did not load, and why
-            bad = QLabel(f'{len(core.BROKEN)} 个插件没有载入')
+        if core.BROKEN or core.BROKEN_MINE:  # said, not hidden: which file did not load, and why (the person's own ones too)
+            bad = QLabel(f'{len(core.BROKEN) + len(core.BROKEN_MINE)} 个插件没有载入')
             bad.setObjectName('chip')
             bad.setFixedHeight(20)
-            bad.setToolTip('\n'.join(f'{k}: {v}' for k, v in core.BROKEN.items()))
+            bad.setToolTip('\n'.join([f'{k}: {v}' for k, v in core.BROKEN.items()] + [f'{k}: {v}' for k, v in core.BROKEN_MINE.items()]))
             top.addWidget(bad)
         top.addStretch(1)
         top.addWidget(look.button('结果文件夹', self.open_results, 'ghost', 'folder', '打开这个插件做出来的文件'))
@@ -317,6 +317,7 @@ class Window(QMainWindow):
         self.title.setText(self.current.name)
         self.group.setText(self.current.group)
         self.blurb.setText(self.current.blurb)
+        self.blurb.setToolTip(getattr(self.current, 'file', ''))   # a plugin of the person's own: where its file is
         for b in self.seg_group.buttons():
             self.seg_group.removeButton(b)
             b.deleteLater()
@@ -510,6 +511,7 @@ class Window(QMainWindow):
 
     def add(self, w: QWidget) -> None:
         if getattr(self, '_empty', None) is not None:
+            self._empty.hide()   # gone at once, not only when the deferred delete comes round
             self._empty.deleteLater()
             self._empty = None
         self.rl.addWidget(w)

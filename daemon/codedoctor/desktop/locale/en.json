@@ -1970,7 +1970,35 @@
     "Lumen 在提交这次运行时退出了": "Lumen closed while it was starting this run",
     "配置已保存。以下服务的密钥仍待保存，可以直接重试。": "The configuration is saved. The keys of these services are not saved yet; you can simply try again.",
     "任务不存在。": "That task does not exist.",
-    "这次的修改没能写进配置文件。": "This change could not be written to the configuration file."
+    "这次的修改没能写进配置文件。": "This change could not be written to the configuration file.",
+    "自制插件": "Make a plugin",
+    "我的插件": "My plugins",
+    "要怎么改？": "What should change?",
+    "用一句话说你要的小工具，比如：把文件夹里的图片按拍摄日期改名": "Say in a sentence what the little tool should do, e.g. rename the pictures in a folder by the date they were taken",
+    "团队会把它写成插件，先在样例上跑一遍，结果放在这里给你看。你点“装上”，它才会进列表。": "The team writes it as a plugin and runs it on a sample first; the result appears here. It joins the list only when you press Install.",
+    "自己写：打开插件文件夹": "Write it yourself: open the plugin folder",
+    "正在交给团队……": "Handing it to the team…",
+    "交给团队做": "Hand it to the team",
+    "等你确认 · 替换已装的": "Waiting for you · replaces the installed one",
+    "等你确认": "Waiting for you",
+    "它会改动文件：每次运行前都会先问你。": "It changes files: it asks you before every run.",
+    "在样例上跑出来的结果": "What it did with its sample",
+    "做出的文件：": "Files made: ",
+    "不要": "Discard",
+    "装上": "Install",
+    "改一下": "Change it",
+    "打开插件文件夹": "Open the plugin folder",
+    "删掉": "Remove",
+    "放进文件夹的插件，点这里重新读一遍": "Plugins put into the folder: click to read them again",
+    "再读一遍": "Read again",
+    "插件文件夹": "Plugin folder",
+    "还没有你自己的插件。点“自制插件”，用一句话说你要什么，团队来写；会写代码的话，也可以照着插件文件夹里的 _template.py 自己写一个。": "You have no plugins of your own yet. Press Make a plugin and say in a sentence what you need, and the team writes it; if you code, you can also write one yourself from _template.py in the plugin folder.",
+    "先说说这个插件要做什么。": "First say what the plugin should do.",
+    "自制插件：": "Make a plugin: ",
+    "先说说要怎么改。": "First say what should change.",
+    "没有找到这个插件的文件。": "This plugin's file was not found.",
+    "没有装上：": "Not installed: ",
+    "改一下我的插件 {0}：": "Change my plugin {0}: "
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",
@@ -2246,6 +2274,10 @@
     "用 {0} 生成一张图片": "Make a picture with {0}",
     "用 {0} 生成一段音频": "Make audio with {0}",
     "{0} 的额度用完了，后面的活改用 {1}": "{0} has run out of quota; the rest of the work goes to {1}",
-    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} has run out of quota and no other engine can take over, so the work stopped"
+    "{0} 的额度用完了，别的引擎也都用不了，停下了": "{0} has run out of quota and no other engine can take over, so the work stopped",
+    "改一下 {0}": "Change {0}",
+    "删掉 {0}？文件会移到插件文件夹的 .removed 里，想要时可以拿回来。": "Remove {0}? The file is moved into .removed in the plugin folder, where you can take it back.",
+    "{0} 没有载入：{1}": "{0} did not load: {1}",
+    "改一下我的插件 {0}：": "Change my plugin {0}: "
   }
 }

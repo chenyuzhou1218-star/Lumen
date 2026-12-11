@@ -96,6 +96,14 @@ function wrap(obj) {
     restart: () => obj.restart(),
     replayWelcome: () => obj.replay_welcome(),
     openPlugin: (tool, id) => obj.open_plugin(tool, id || ''),
+    // 自制插件 (web_chat.plugin_make ...): the user's own plugins
+    pluginMake: (words) => call('plugin_make', words),
+    pluginChange: (file, words) => call('plugin_change', file, words),
+    pluginInstall: (id) => call('plugin_install', id),
+    pluginDiscard: (id) => call('plugin_discard', id),
+    pluginRemove: (file) => call('plugin_remove', file),
+    pluginFolder: () => obj.plugin_folder(),
+    pluginsReload: () => obj.plugins_reload(),
     // the browser on the right
     browserState: () => call('browser_state'),
     browserGo: (text) => obj.browser_go(text),

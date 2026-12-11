@@ -17,3 +17,8 @@ python codetools.py check
 ```
 
 会把所有插件在样例上实际跑一遍。
+
+## 自制插件
+
+你自己的插件（让 Lumen 的团队写，或者照 `plugin_template.py` 自己写）放在 Lumen 的数据文件夹里，不在这个文件夹里，更新不会覆盖它们。
+怎么写、怎么试、怎么装，见 [USER_PLUGINS.md](USER_PLUGINS.md)。
