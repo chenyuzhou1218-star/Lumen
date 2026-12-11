@@ -122,15 +122,26 @@ def _short(res: dict, root: Path) -> dict:
 
 
 def _version(folder: Path) -> str:
+    if not (folder / "scene.py").is_file() or not (folder / "project.json").is_file():
+        return ""
+    digest = hashlib.sha256()
     try:
-        return hashlib.sha256((folder / "scene.py").read_bytes() + (folder / "project.json").read_bytes()).hexdigest()
+        for base, dirs, files in os.walk(folder):
+            dirs[:] = sorted(d for d in dirs if d not in ("out", ".git", "__pycache__"))
+            for file in sorted(files):
+                path = Path(base) / file
+                with path.open("rb") as source:
+                    digest.update(path.relative_to(folder).as_posix().encode("utf-8") + b"\0")
+                    digest.update(hashlib.file_digest(source, "sha256").digest())
     except OSError:
         return ""
+    return digest.hexdigest()
 
 
 def _seen(folder: Path) -> bool:
     try:
-        return (folder / "out" / ".looked").read_text(encoding="utf-8") == _version(folder)
+        version = _version(folder)
+        return bool(version) and (folder / "out" / ".looked").read_text(encoding="utf-8") == version
     except OSError:
         return False
 

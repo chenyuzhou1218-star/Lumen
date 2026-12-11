@@ -123,7 +123,7 @@ class WebDock(QObject):
         self.web.bridge.term.emit(json.dumps({"ran": {"who": who, "command": command}}, ensure_ascii=False))
         self.ai_opens("terminal")
         line = command.replace("\r", "").replace("\n", "\r\n    ")
-        self.web.bridge.term.emit(json.dumps({"out": f"\r\n\x1b[38;5;214m● {who}\x1b[0m \x1b[2m›\x1b[0m {line}\r\n"}, ensure_ascii=False))
+        self._out(f"\r\n\x1b[38;5;214m● {who}\x1b[0m \x1b[2m›\x1b[0m {line}\r\n")
 
     def ai_opens(self, key: str) -> None:
         """The AI is working in this half (terminal or browser): it opens, unless the user closed it in the last minute."""

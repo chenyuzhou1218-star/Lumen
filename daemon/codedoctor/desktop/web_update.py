@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from codedoctor import __version__, update
@@ -14,6 +15,7 @@ from codedoctor.desktop import locale
 t = locale.t
 _job: dict = {"state": "idle"}  # idle | checking | downloading | staged | error, with info / got / total / error
 _lock = threading.Lock()
+_checking_callbacks: list = []
 
 
 def state(win) -> dict:
@@ -30,8 +32,16 @@ def state(win) -> dict:
 def check_now(done=None) -> None:
     """Ask GitHub (in a thread); done(result) is called in that thread."""
     with _lock:
-        if _job.get("state") in ("checking", "downloading"):
+        if _job.get("state") == "checking":
+            if done:
+                _checking_callbacks.append(done)
             return
+        if _job.get("state") == "downloading":
+            if done:
+                done({"ok": True, "info": _job["info"]})
+            return
+        if done:
+            _checking_callbacks.append(done)
         _job.clear()
         _job.update(state="checking")
 
@@ -39,27 +49,38 @@ def check_now(done=None) -> None:
         try:
             info = update.check()
             update.save_settings(last_check=time.time())
-            _job.update(state="checked", info=info)
-            if done:
-                done({"ok": True, "info": info})
-        except update.UpdateError as e:
-            _job.update(state="error", error=str(e))
-            if done:
-                done({"ok": False, "error": str(e)})
+            status, result = {"state": "checked", "info": info}, {"ok": True, "info": info}
+        except (update.UpdateError, OSError) as e:
+            status, result = {"state": "error", "error": str(e)}, {"ok": False, "error": str(e)}
+        with _lock:
+            _job.update(status)
+            callbacks = _checking_callbacks[:]
+            _checking_callbacks.clear()
+        for callback in callbacks:
+            try:
+                callback(result)
+            except RuntimeError:  # a window closed before the result arrived
+                pass
     threading.Thread(target=go, name="lumen-update-check", daemon=True).start()
 
 
 def _download() -> None:
     info = _job["info"]
     app = update.app_dir()
+    path = None
     try:
         path = update.download(info, app.parent / ".lumen-downloads", progress=lambda got, total: _job.update(got=got, total=total),
                                cancel=lambda: _job.get("cancel", False))
         out = update.stage(path, app)
-        path.unlink(missing_ok=True)
         _job.update(state="staged", staged=out)
-    except (update.UpdateError, OSError) as e:
+    except (update.UpdateError, OSError, zipfile.BadZipFile) as e:
         _job.update(state="error", error=str(e))
+    finally:
+        if path is not None:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 class Refused(ValueError):
@@ -92,8 +113,7 @@ def act(win, action: str, data: dict) -> dict:
             if not update.portable():
                 raise Refused(t("这个 Lumen 是从源码运行的，不是便携版：用 git pull 更新。"))
             script = update.switch_script() if action == "update_switch" else update.rollback_script()
-            update.run_detached(script)
-            _leave(win)
+            _leave(win, lambda: update.run_detached(script))
             return {"note": t("Lumen 关掉后会自动换好版本并重新打开")}
     except update.UpdateError as e:
         return {"error": t(str(e))}
@@ -102,14 +122,18 @@ def act(win, action: str, data: dict) -> dict:
     return {"error": t("没有这个操作：") + action}
 
 
-def _leave(win) -> None:
+def _leave(win, launch) -> None:
     """Close Lumen so the script can switch the folders (the window asks first if tasks are running)."""
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
     def go():
-        if win.close():
-            QApplication.instance().quit()
+        win._before_close = launch
+        try:
+            if win.close():
+                QApplication.instance().quit()
+        finally:
+            win._before_close = None
     QTimer.singleShot(400, go)
 
 

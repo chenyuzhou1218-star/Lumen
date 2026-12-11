@@ -59,12 +59,18 @@ class Phone(QObject):
     def watch(self, rows: list[dict]) -> None:
         """Every refresh: tasks of the user's that ended, and actions newly waiting for their yes."""
         roots = [r for r in rows if not r.get("parent_task_id")]
-        now = {r["id"] for r in roots if r["state"] != "finished"}
-        before, self.running = self.running, now
-        if before is not None:
+        current = {(r["id"], r.get("updated_at")) for r in roots if r["state"] == "finished"}
+        seen = self.__dict__.get("_completions")
+        if self.running is not None and seen is not None:
+            new = current - seen
+        else:
+            new = set()
+        self.__dict__.setdefault("_completions", set()).update(current)
+        self.running = {r["id"] for r in roots if r["state"] != "finished"}
+        if new:
             conf = notify.load()
             for r in roots:
-                if r["id"] not in before or r["state"] != "finished" or str(r.get("title", "")).startswith("⏰"):
+                if (r["id"], r.get("updated_at")) not in new or r["state"] != "finished" or str(r.get("title", "")).startswith("⏰"):
                     continue  # a scheduled run is told by the scheduler, with its report
                 if _minutes(r) < float(conf.get("min_minutes") or 0):
                     continue

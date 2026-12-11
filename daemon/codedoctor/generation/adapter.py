@@ -250,6 +250,21 @@ class _Job:
                 return
             await self.sleep(min(0.25, left))
 
+    async def io(self, awaitable):
+        """Keep the job deadline and cancellation effective while a network operation is pending."""
+        request = asyncio.ensure_future(awaitable)
+        try:
+            while True:
+                self.check()
+                done, _ = await asyncio.wait({request}, timeout=min(0.2, max(0, self.deadline - self.clock())))
+                if done:
+                    self.check()
+                    return request.result()
+        finally:
+            if not request.done():
+                request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
     async def request(self, method: str, url: str, *, body=None, retries: int = 0, what: str = "request",
                       submit: bool = False) -> httpx.Response:
         """submit: a job that may have been accepted is never sent twice (it would be paid twice): retried only when the
@@ -258,7 +273,8 @@ class _Job:
         for attempt in range(retries + 1):
             self.check()
             try:
-                r = await self.client.request(method, url, headers=self.headers(), json=body if method in ("POST", "PUT") and body is not None else None)
+                r = await self.io(self.client.request(method, url, headers=self.headers(),
+                                                      json=body if method in ("POST", "PUT") and body is not None else None))
             except (httpx.ConnectError, httpx.ConnectTimeout) as e:
                 if attempt < retries:
                     await self.wait(delay)
@@ -350,6 +366,16 @@ class _Job:
 
     async def fetch(self, url: str, dest: Path, with_key: bool) -> tuple[Path, str, int]:
         """Download into dest (+ the right extension); redirects followed by hand: the key never leaves the service's host."""
+        part = _part_file(dest)
+        try:
+            url, mime, size = await self.io(self._download(url, part, with_key))
+            self.check()
+            path = _publish(part, dest, _ext(mime, url, self.gen.kind))
+            return path, mime or mimetypes.guess_type(path.name)[0] or "", size
+        finally:
+            part.unlink(missing_ok=True)
+
+    async def _download(self, url: str, part: Path, with_key: bool) -> tuple[str, str, int]:
         for _ in range(6):
             self.check()
             same = urlparse(url).netloc.lower() == self.host
@@ -363,27 +389,28 @@ class _Job:
                         await r.aread()
                         raise _status_error(r, self.api, self.key, "download")
                     mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
-                    path = dest.with_suffix(_ext(mime, url, self.gen.kind))
-                    part = path.with_suffix(path.suffix + ".part")
                     size = 0
+                    head = b""
                     with part.open("wb") as f:
                         async for chunk in r.aiter_bytes(1 << 16):
+                            if len(head) < 1024:
+                                head += chunk[:1024 - len(head)]
                             size += len(chunk)
                             if size > MAX_BYTES:
                                 raise GenerationError(f"download: the file is larger than {MAX_BYTES // 1_000_000} MB")
-                            if self.cancelled():
-                                raise GenerationCancelled(self.job_id)
+                            self.check()
                             f.write(chunk)
-                    part.replace(path)
-                    return path, mime or mimetypes.guess_type(path.name)[0] or "", size
+                    _validate_file(head, mime)
+                    return url, mime, size
             except httpx.TimeoutException:
                 raise GenerationError("download: the service did not answer in time") from None
             except httpx.HTTPError as e:
                 raise GenerationError(_clean(f"download: {type(e).__name__}: {e}", self.key)) from None
-            finally:
-                for p in dest.parent.glob(dest.name + ".*.part"):
-                    p.unlink(missing_ok=True)
         raise GenerationError("download: too many redirects")
+
+    def write(self, dest: Path, data: bytes, mime: str) -> tuple[Path, str, int]:
+        self.check()
+        return _write(dest, data, mime, self.gen.kind)
 
 
 def _ext(mime: str, url: str, kind: str) -> str:
@@ -398,11 +425,48 @@ def _ext(mime: str, url: str, kind: str) -> str:
 def _write(dest: Path, data: bytes, mime: str, kind: str) -> tuple[Path, str, int]:
     if len(data) > MAX_BYTES:
         raise GenerationError(f"the file is larger than {MAX_BYTES // 1_000_000} MB")
-    path = dest.with_suffix(_ext(mime, "", kind))
-    part = path.with_suffix(path.suffix + ".part")
-    part.write_bytes(data)
-    part.replace(path)
+    _validate_file(data[:1024], mime)
+    part = _part_file(dest)
+    try:
+        part.write_bytes(data)
+        path = _publish(part, dest, _ext(mime, "", kind))
+    finally:
+        part.unlink(missing_ok=True)
     return path, mime, len(data)
+
+
+def _validate_file(head: bytes, mime: str) -> None:
+    sniff = head.removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+    if not head or mime.startswith(("text/", "application/json", "application/xhtml")) or sniff.startswith(
+            (b"<!doctype html", b"<html", b"<head", b"<body", b"<form")):
+        raise GenerationError("the service returned an empty file or a text page instead of media")
+
+
+def _part_file(dest: Path) -> Path:
+    import os
+    import tempfile
+
+    fd, name = tempfile.mkstemp(prefix=f".{dest.name}-", suffix=".part", dir=dest.parent)
+    os.close(fd)
+    return Path(name)
+
+
+def _publish(part: Path, dest: Path, extension: str) -> Path:
+    from itertools import count
+
+    for index in count(1):
+        suffix = "" if index == 1 else f"-{index}"
+        path = dest.with_name(f"{dest.name}{suffix}{extension}")
+        try:
+            with path.open("xb"):
+                pass
+        except FileExistsError:
+            continue
+        try:
+            return part.replace(path)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
 
 
 def image_value(api: dict, image: Path) -> str:
@@ -444,7 +508,7 @@ async def generate(gen, key: str | None, req: Request, dest: Path, *, transport:
                 mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
                 if mime.startswith(("application/json", "text/")):
                     raise GenerationError(_clean(f"the service answered with text instead of a file: {r.text[:200]}", key))
-                path, mime, size = _write(dest, r.content, mime, gen.kind)
+                path, mime, size = job.write(dest, r.content, mime)
                 return Result(path, mime, job.job_id, clock() - t0, size)
             if api.get("download_path"):
                 url = _url(gen.base_url, _text(api["download_path"], {**vals, "id": job.job_id or ""}))
@@ -457,7 +521,7 @@ async def generate(gen, key: str | None, req: Request, dest: Path, *, transport:
                     data = bytes.fromhex(hexed.strip())
                 except ValueError:
                     raise GenerationError(f"the result at {api['result_hex_path']!r} is not hex: {hexed[:40]!r}") from None
-                path, mime, size = _write(dest, data, str(api.get("result_mime") or ""), gen.kind)
+                path, mime, size = job.write(dest, data, str(api.get("result_mime") or ""))
                 return Result(path, mime, job.job_id, clock() - t0, size)
             found = get(doc, api.get("result_path") or "data.0.url")
             if isinstance(found, list):
@@ -468,7 +532,7 @@ async def generate(gen, key: str | None, req: Request, dest: Path, *, transport:
                 b64 = get(doc, api["result_b64_path"])
                 if isinstance(b64, str):
                     data, mime = _decode(b64)
-                    path, mime, size = _write(dest, data, mime, gen.kind)
+                    path, mime, size = job.write(dest, data, mime)
                     return Result(path, mime, job.job_id, clock() - t0, size)
             if found is None:
                 why = get(doc, api.get("error_path") or "error.message|error|message")
@@ -489,7 +553,7 @@ async def generate(gen, key: str | None, req: Request, dest: Path, *, transport:
                 data, mime = _decode(found)
             except (binascii.Error, ValueError):
                 raise GenerationError(f"the result is neither an address nor base64: {found[:80]!r}") from None
-            path, mime, size = _write(dest, data, mime, gen.kind)
+            path, mime, size = job.write(dest, data, mime)
             return Result(path, mime, job.job_id, clock() - t0, size)
         except (GenerationCancelled, GenerationTimeout):
             await job.cancel()

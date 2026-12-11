@@ -24,7 +24,11 @@ import os
 import re
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+from codedoctor import ids
+from codedoctor.store.lock import AlreadyRunning, InstanceLock
 
 # characters each (the user, 2026-11-15: "从零 k 到八十 k 左右"): nothing while there is no history, growing with it, together
 # some 80K at most; the model writes only as much as the history is worth
@@ -114,26 +118,57 @@ def _state(services) -> dict:
         return {}
 
 
+@contextmanager
+def _memory_lock():
+    lock = InstanceLock(user_file().parent)
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            lock.acquire()
+            break
+        except AlreadyRunning:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _cleared_file() -> Path:
+    return user_file().with_name(".cleared_at")
+
+
+def _since(services) -> str:
+    return max(_read(_cleared_file()), _state(services).get("since") or "")
+
+
 def write_text(path: Path, text: str) -> None:
     """The user's own wording of a part (设置 → 长期记忆): written as it is, secrets left out."""
-    _write(path, _clean(text))
+    with _memory_lock():
+        if text.strip():
+            _write(path, _clean(text))
+        else:
+            path.unlink(missing_ok=True)
 
 
 def forget_pending(services) -> None:
     """The user cleared the memory (设置 → 长期记忆): nothing waiting is folded in, and a review reads only what is said from now
     on - the memory is not rebuilt from the conversations before."""
-    key = str(services.config.data_dir)
-    _pending.pop(key, None)
-    job = _jobs.pop(key, None)
-    if job is not None and not job.done():
-        job.cancel()
-    state = _state(services)
-    state["since"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
-    state["reviewed_at_chat"] = int(state.get("chats", 0))
-    try:
+    with _memory_lock():
+        state = _state(services)
+        state["since"] = ids.now()
+        state["reviewed_at_chat"] = int(state.get("chats", 0))
+        _write(_cleared_file(), state["since"])
         _write(_state_file(services), json.dumps(state))
-    except OSError:
-        pass
+        user_file().unlink(missing_ok=True)
+        project_file(services).unlink(missing_ok=True)
+        key = str(services.config.data_dir)
+        _pending.pop(key, None)
+        job = _jobs.pop(key, None)
+        if job is not None and not job.done():
+            job.get_loop().call_soon_threadsafe(job.cancel)
 
 
 def text(services) -> str:
@@ -186,10 +221,15 @@ def note_turn(rt, body: dict, outcome: str, summary: str) -> None:
     choice = choice_of(rt, body)
     if choice is None:
         return
+    row = rt.s.db.one("SELECT created_at FROM tasks WHERE id = ?", (body["task_id"],))
+    created_at = row["created_at"] if row else ids.now()
+    if created_at <= _since(rt.s):
+        return
     key = str(rt.s.config.data_dir)
     _pending.setdefault(key, []).append({"chat": body.get("chat_of") or body["task_id"], "at": time.strftime("%Y-%m-%d %H:%M"),
                                          "user": _cut(_clean(body.get("instructions", ""))),
-                                         "answer": _cut(_clean(summary)), "outcome": outcome, "choice": choice})
+                                         "answer": _cut(_clean(summary)), "outcome": outcome, "choice": choice,
+                                         "created_at": created_at})
     job = _jobs.get(key)
     if job is None or job.done():
         try:
@@ -211,11 +251,12 @@ async def _later(services, key: str) -> None:
 
 async def _fold(services, key: str) -> bool:
     async with _locks.setdefault(key, asyncio.Lock()):
-        turns = _pending.pop(key, [])
+        since = _since(services)
+        turns = [turn for turn in _pending.pop(key, []) if turn.get("created_at", "~") > since]
         if not turns:
             return False
         try:
-            return await rewrite(services, turns)
+            return await rewrite(services, turns, since=since)
         except Exception as e:  # the memory stays as it was; the reason is in the journal
             _journal(services, "memory_error", f"{type(e).__name__}: {str(e)[:300]}")
             return False
@@ -231,18 +272,20 @@ async def before_new_chat(rt, body: dict) -> None:
     choice = choice_of(rt, body)
     if choice is None:
         return
-    state = _state(s)
-    state["chats"] = int(state.get("chats", 0)) + 1
-    review = (not _read(project_file(s)) or state["chats"] - int(state.get("reviewed_at_chat", 0)) >= REVIEW_EVERY)
     try:
-        _write(_state_file(s), json.dumps(state))
+        with _memory_lock():
+            state = _state(s)
+            since = _since(s)
+            state["chats"] = int(state.get("chats", 0)) + 1
+            review = (not _read(project_file(s)) or state["chats"] - int(state.get("reviewed_at_chat", 0)) >= REVIEW_EVERY)
+            _write(_state_file(s), json.dumps(state))
     except OSError:
-        pass
+        return
     work = None
     if review:
         past = conversations(s, exclude=body["task_id"])
         if past:
-            work = asyncio.ensure_future(_review(s, key, past, choice, state["chats"]))
+            work = asyncio.ensure_future(_review(s, key, past, choice, state["chats"], since))
     elif _pending.get(key):
         job = _jobs.pop(key, None)
         if job is not None and not job.done():
@@ -262,19 +305,23 @@ async def before_new_chat(rt, body: dict) -> None:
         s.journal.append("lumen", "state_change", {"state": "remembered", "late": True}, task_id=task_id)
 
 
-async def _review(services, key: str, past: str, choice: dict, chats: int) -> bool:
+async def _review(services, key: str, past: str, choice: dict, chats: int, since: str) -> bool:
     async with _locks.setdefault(key, asyncio.Lock()):
+        if _since(services) != since:
+            return False
         _pending.pop(key, None)  # the review reads them from the database anyway
         try:
-            ok = await rewrite(services, [], choice=choice, history=past)
+            ok = await rewrite(services, [], choice=choice, history=past, since=since)
         except Exception as e:
             _journal(services, "memory_error", f"{type(e).__name__}: {str(e)[:300]}")
             return False
         if ok:
-            state = _state(services)
-            state["reviewed_at_chat"] = chats
             try:
-                _write(_state_file(services), json.dumps(state))
+                with _memory_lock():
+                    if _since(services) == since:
+                        state = _state(services)
+                        state["reviewed_at_chat"] = chats
+                        _write(_state_file(services), json.dumps(state))
             except OSError:
                 pass
         return ok
@@ -285,7 +332,7 @@ def conversations(services, exclude: str | None = None, limit_chars: int = HISTO
     written oldest first, each turn as the user's words and Lumen's answer."""
     from codedoctor.agents import orchestration as orch
 
-    since = _state(services).get("since") or ""  # the user cleared the memory then: nothing older comes back
+    since = _since(services)
     rows = services.db.query("SELECT id, title, created_at, body FROM tasks WHERE requester = 'user' AND parent_task_id IS NULL "
                              "AND state = 'finished' AND created_at > ? ORDER BY created_at DESC LIMIT 400", (since,))
     chats: dict[str, list[str]] = {}
@@ -378,31 +425,44 @@ def _journal(services, state: str, reason: str) -> None:
         pass
 
 
-async def rewrite(services, turns: list[dict], choice: dict | None = None, history: str | None = None) -> bool:
+async def rewrite(services, turns: list[dict], choice: dict | None = None, history: str | None = None,
+                  since: str | None = None) -> bool:
     """turns: what just ended (folded into the memory); history: the earlier conversations themselves (a review)."""
     if history is not None:
         what, heading, body = ("the user's earlier conversations in this project, read again from the start (newest kept "
                                "when there were too many)"), "EARLIER CONVERSATIONS", history
     else:
         what, heading, body = "the conversation turns that just ended", "TURNS THAT JUST ENDED", _turns_text(turns)
-    prompt = ASK.format(what=what, heading=heading, **_asked(),
-                        normal=min(NORMAL_MAX, int((USER_MAX + PROJECT_MAX) * 0.62)),
-                        project=services.config.name, about_user=_read(user_file()) or "(nothing yet)",
-                        project_text=_read(project_file(services)) or "(nothing yet)", turns=body)
     choice = choice or turns[-1]["choice"]
-    answer = await ask_model(services, choice, prompt)
-    got = parse(answer)
-    if got is None:
-        _journal(services, "memory_error", "the memory came back in another shape: kept the old one")
-        return False
-    about, project = await _fit(services, choice, *got)
-    if about:
-        _write(user_file(), about)
-    if project:
-        _write(project_file(services), project)
-    _journal(services, "memory_updated", f"{'review of the earlier conversations' if history is not None else f'{len(turns)} turn(s)'}; "
-                                         f"{len(about)} + {len(project)} characters")
-    return True
+    since = _since(services) if since is None else since
+    for _ in range(3):
+        with _memory_lock():
+            if _since(services) != since:
+                return False
+            old = (_read(user_file()), _read(project_file(services)))
+        prompt = ASK.format(what=what, heading=heading, **_asked(),
+                            normal=min(NORMAL_MAX, int((USER_MAX + PROJECT_MAX) * 0.62)),
+                            project=services.config.name, about_user=old[0] or "(nothing yet)",
+                            project_text=old[1] or "(nothing yet)", turns=body)
+        got = parse(await ask_model(services, choice, prompt))
+        if got is None:
+            _journal(services, "memory_error", "the memory came back in another shape: kept the old one")
+            return False
+        about, project = await _fit(services, choice, *got)
+        with _memory_lock():
+            if _since(services) != since:
+                return False
+            if old != (_read(user_file()), _read(project_file(services))):
+                continue
+            if about:
+                _write(user_file(), about)
+            if project:
+                _write(project_file(services), project)
+        _journal(services, "memory_updated", f"{'review of the earlier conversations' if history is not None else f'{len(turns)} turn(s)'}; "
+                                             f"{len(about)} + {len(project)} characters")
+        return True
+    _journal(services, "memory_error", "the shared memory kept changing; the latest version was kept")
+    return False
 
 
 async def ask_model(services, choice: dict, prompt: str, timeout_s: float = 420) -> str:  # writing 80K takes a while

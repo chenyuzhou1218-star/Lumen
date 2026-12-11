@@ -80,6 +80,11 @@ def take_follow_up(services, qid: str) -> dict | None:
     return q
 
 
+def follow_up_task(services, qid: str) -> str | None:
+    q = _store(services).get(qid)
+    return q["task_id"] if q and q.get("followup") and q["answer"] is None else None
+
+
 async def ask_user(ctx: ToolContext, args: dict) -> ToolResult:
     services = ctx.services
     qid = f"q_{secrets.token_hex(6)}"

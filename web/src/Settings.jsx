@@ -739,6 +739,11 @@ export function Settings({ api, view }) {
     setBusy(false);
     if (!r.ok) { setDialog({ title: t('没有保存'), text: r.error, buttons: [{ label: t('知道了'), primary: true }] }); return; }
     setS(await api.settings());
+    if (r.problems?.length) {
+      setDialog({ title: t('密钥没有写进凭据管理器'), text: t('配置已保存。以下服务的密钥仍待保存，可以直接重试。'),
+        details: r.problems, buttons: [{ label: t('知道了'), primary: true }] });
+      return;
+    }
     setDialog({ title: t('已保存'), text: t('配置已保存（旧版本备份为 .bak）。重启 Lumen 后，新的服务、AI 和模型才会生效。'),
       details: [...(r.problems || []), ...(r.warnings || [])],
       buttons: [{ label: t('稍后') }, { label: t('立即重启'), primary: true, act: () => api.restart() }] });

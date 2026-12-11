@@ -93,10 +93,7 @@ def _detected(services) -> str:
 def start(services, root_task: str, root=None) -> None:
     """Before an investigation's first change: the baseline - or, when the project has no tests yet, a note that it had
     none, so tests added later are new tests (open until they pass), never "already failing before this work"."""
-    if command(services):
-        baseline(services, root_task, root)
-    else:
-        services.__dict__.setdefault("_no_tests_before", set()).add((root_task, str(root or "")))
+    baseline(services, root_task, root)
 
 
 def lumen_python() -> str:
@@ -126,7 +123,9 @@ def detect(root) -> str:
     if any((root / d).is_dir() for d in ("tests", "test")) or list(root.glob("test_*.py")):
         own = next((p for p in (root / ".venv" / "Scripts" / "python.exe", root / "venv" / "Scripts" / "python.exe",
                                 root / ".venv" / "bin" / "python") if p.exists()), None)  # the project's own packages
-        return f"{own.as_posix() if own else lumen_python()} -m pytest -q -p no:cacheprovider"
+        executable = own.as_posix() if own else lumen_python()
+        quoted = subprocess.list2cmdline([executable]) if os.name == "nt" else shlex.quote(executable)
+        return f"{quoted} -m pytest -q -p no:cacheprovider"
     return ""
 
 
@@ -146,7 +145,23 @@ def missing_pytest(output: str) -> bool:
 
 
 def _argv(cmd: str) -> list[str]:
-    argv = shlex.split(cmd, posix=True)
+    if os.name == "nt" and cmd.strip():
+        import ctypes
+        from ctypes import wintypes
+
+        shell = ctypes.windll.shell32.CommandLineToArgvW
+        shell.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+        shell.restype = ctypes.POINTER(wintypes.LPWSTR)
+        count = ctypes.c_int()
+        args = shell("test-command " + cmd, ctypes.byref(count))
+        if not args:
+            raise OSError("the test command could not be parsed")
+        try:
+            argv = list(args[1:count.value])
+        finally:
+            ctypes.windll.kernel32.LocalFree(ctypes.cast(args, ctypes.c_void_p))
+    else:
+        argv = shlex.split(cmd)
     if argv and not os.path.isabs(argv[0]):
         # Windows keeps npm as npm.CMD, which only a shell finds by the bare name: the full path is what subprocess needs
         # (Haiku check item 13: "npm test" failed with WinError 2)
@@ -212,8 +227,13 @@ def baseline(services, root_task: str, root=None) -> Result:
     """The tests before this investigation changed anything (run once per work folder, at its first change). Kept in
     the project's database, so a service that restarts and carries on still compares with the tests as they were
     before the change (Haiku check item 7: it used to be taken again on the already changed code)."""
-    cache = services.__dict__.setdefault("_test_baseline", {})
     key = (root_task, str(root or ""))
+    with _lock_for("baseline:" + _baseline_key(*key)):
+        return _load_baseline(services, key, root)
+
+
+def _load_baseline(services, key: tuple[str, str], root) -> Result:
+    cache = services.__dict__.setdefault("_test_baseline", {})
     if key in cache:
         return cache[key]
     _ensure_baselines(services)
@@ -223,10 +243,7 @@ def baseline(services, root_task: str, root=None) -> Result:
         cache[key] = Result(ran=True, exit_code=d["exit_code"], failed=set(d["failed"]), passed=set(d["passed"]),
                             summary=d["summary"], evidence=d["evidence"])
         return cache[key]
-    if key in services.__dict__.get("_no_tests_before", ()):
-        cache[key] = Result(ran=True, summary="no tests before this work")  # start(): the project had none then
-    else:
-        cache[key] = run(services, root=root)
+    cache[key] = run(services, root=root) if command(services) else Result(ran=True, summary="no tests before this work")
     if cache[key].ran:
         doc = {"exit_code": cache[key].exit_code, "failed": sorted(cache[key].failed), "passed": sorted(cache[key].passed),
                "summary": cache[key].summary, "evidence": cache[key].evidence}
@@ -245,13 +262,33 @@ def _ensure_baselines(services) -> None:
         c.execute("CREATE TABLE IF NOT EXISTS test_baselines (key TEXT PRIMARY KEY, doc TEXT NOT NULL)")
 
 
+def has_baseline(services, task_id: str, root=None) -> bool:
+    key = (task_id, str(root or ""))
+    if key in services.__dict__.get("_test_baseline", {}):
+        return True
+    _ensure_baselines(services)
+    return services.db.one("SELECT 1 FROM test_baselines WHERE key = ?", (_baseline_key(*key),)) is not None
+
+
 def check(services, root_task: str, agent_id: str, root=None) -> Change:
     base = baseline(services, root_task, root)
     res = run(services, agent_id, root=root)
     known = base.passed | base.failed
     whole_run_broke = {f for f in res.failed if f.startswith("<the test run itself")} - base.failed
-    regressions = {f for f in res.failed if f in base.passed} | whole_run_broke
+    missing = base.passed - res.passed - res.failed if res.ran else set()
+    regressions = (res.failed & base.passed) | whole_run_broke | {f"<test not run: {f}>" for f in missing}
     return Change(res, regressions, {f for f in res.failed if f not in known and f not in whole_run_broke})
+
+
+def journal_check(services, task_id: str, agent_id: str, change: Change, base: Result) -> None:
+    res = change.result
+    if res.ran:
+        services.journal.append("system", "test_run",
+                                {"after": agent_id, "exit_code": res.exit_code, "summary": res.summary,
+                                 "regressions": sorted(change.regressions), "open": sorted(change.open),
+                                 "new_failures": sorted(change.new), "failed": sorted(res.failed),
+                                 "passed": sorted(res.passed), "baseline_failed": sorted(base.failed), "evidence": res.evidence},
+                                task_id=task_id)
 
 
 def own_test_files(services, task_id: str) -> set[str]:
@@ -325,9 +362,10 @@ def _culprit(edits: list[dict], regressions: set[str]) -> dict | None:
 
 def _undo(services, edits: list[dict], culprit: dict) -> list[dict]:
     """Undo the culprit and the later changes to the same file (newest first), all or nothing."""
-    import os
+    from codedoctor import workspace
+    from codedoctor.agents import orchestration as orch
 
-    path = services.config.root / culprit["path"]
+    path = orch.workdir(services, culprit["task"]) / culprit["path"]
     later = [e for e in edits[edits.index(culprit):] if e["path"] == culprit["path"] and not e.get("undone")]
     try:
         text = path.read_bytes().decode("utf-8")
@@ -347,10 +385,7 @@ def _undo(services, edits: list[dict], culprit: dict) -> list[dict]:
     if text is None:
         path.unlink()
     else:
-        tmp = path.with_name(path.name + ".cd-tmp")
-        with open(tmp, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-        os.replace(tmp, path)
+        workspace.replace_bytes(path, text.encode("utf-8"))
     for e in undone:
         e["undone"] = True
     return undone
@@ -362,7 +397,11 @@ def safety_net(services, root_task: str) -> str:
     edits = services.__dict__.get("_edits", {}).get(root_task)
     if not command(services) or not edits:
         return ""
-    change = check(services, root_task, "system")
+    from codedoctor import workspace
+    from codedoctor.agents import orchestration as orch
+
+    workdir = orch.body_of(orch.task_row(services, root_task) or {}).get("workdir")
+    change = check(services, root_task, "system", root=workdir)
     if not change.regressions:
         return ""
     broken = set(change.regressions)
@@ -376,7 +415,7 @@ def safety_net(services, root_task: str) -> str:
             culprit["stuck"] = True
             continue
         undone += done
-        change = check(services, root_task, "system")
+        change = check(services, root_task, "system", root=workdir)
         if not change.regressions:
             break
     if not undone:
@@ -394,6 +433,9 @@ def safety_net(services, root_task: str) -> str:
                                                                     for e in undone][:50],
         "still_failing": sorted(change.regressions)[:50], "tests": change.result.summary, "evidence": change.result.evidence},
         task_id=root_task)
+    journal_check(services, root_task, "system", change, baseline(services, root_task, workdir))
+    if undone and workspace.get(services, root_task, "start"):
+        workspace.snapshot(services, root_task, "end")
     return text
 
 

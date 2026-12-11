@@ -656,9 +656,8 @@ class TaskView(QWidget):
         body = orch.body_of(row) or {"instructions": row["title"]}
         self._question(body.get("instructions", row["title"]), row["created_at"])
         self.stream.addWidget(self._assistant(row))
-        reports = [m for m in self.d.s.bus.list(thread_id=row["thread_id"])
-                   if m["kind"] == "report" and m["body"].get("task_id") == row["id"]]
-        text = reports[-1]["body"].get("summary", "") if reports else task_status(row)
+        report = orch.report_of(self.d.s, row["id"])
+        text = report.get("summary", "") if report else task_status(row)
         self.stream.addWidget(Markdown(_without_system_block(text), size=15))
         self.stream.addWidget(self._answer_tools(_without_system_block(text), row["id"]))
         self.stream.addSpacing(10)

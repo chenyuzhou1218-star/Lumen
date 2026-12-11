@@ -68,7 +68,8 @@ def test_download_is_checked_by_size_and_sha256(tmp_path):
 
 def make_zip(path: Path, version: str, extra: dict | None = None) -> Path:
     files = {"Lumen/Lumen.cmd": "@echo off\r\necho %~dp0> \"%~dp0..\\started.txt\"\r\n",
-             "Lumen/daemon/codedoctor/__init__.py": f'__version__ = "{version}"\n', "Lumen/README.md": "new\n", **(extra or {})}
+             "Lumen/daemon/codedoctor/__init__.py": f'__version__ = "{version}"\n', "Lumen/README.md": "new\n",
+             "Lumen/python/pythonw.exe": "new runtime", **(extra or {})}
     with zipfile.ZipFile(path, "w") as z:
         for name, text in files.items():
             z.writestr(name, text)
@@ -97,7 +98,7 @@ def test_stage_unpacks_beside_and_keeps_the_users_files(tmp_path):
     assert new == app.parent / "Lumen.new" and out["version"] == "0.2.0"
     assert (new / "README.md").read_text(encoding="utf-8") == "new\n"  # the new version wins
     assert (new / "models" / "voice" / "m.bin").read_bytes() == b"model" and (new / "tools" / "codecut" / "state" / "current.json").exists()
-    assert not (new / "python").exists() and "python/pythonw.exe" not in out["carried"]
+    assert (new / "python" / "pythonw.exe").read_bytes() == b"new runtime" and "python/pythonw.exe" not in out["carried"]
     assert (app / "README.md").read_text(encoding="utf-8") == "old\n"  # the running version is untouched
     assert update.staged(app)["version"] == "0.2.0" and update.previous(app) is None
     bad = tmp_path / "bad.zip"
@@ -175,7 +176,7 @@ def test_the_settings_page_downloads_only_when_asked_and_switches_through_the_sc
     assert st["staged"]["version"] == "0.2.0"
     ran, left = [], []
     monkeypatch.setattr(update, "run_detached", lambda script: ran.append(script))
-    monkeypatch.setattr(web_update, "_leave", lambda win: left.append(win))
+    monkeypatch.setattr(web_update, "_leave", lambda win, launch: (left.append(win), launch()))
     assert "note" in web_update.act("WIN", "update_switch", {})
     assert ran[0].name == "lumen-switch.cmd" and left == ["WIN"]
     assert "error" in web_update.act("WIN", "update_rollback", {})  # nothing to go back to yet

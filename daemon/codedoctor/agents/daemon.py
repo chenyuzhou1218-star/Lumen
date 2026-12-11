@@ -25,13 +25,9 @@ from codedoctor.store.lock import InstanceLock
 
 def conversation_turns(services, chat_id: str) -> list[dict]:
     """The task rows of one conversation, oldest first: the first message's task, then every one continuing it."""
-    out = []
-    for r in services.db.query("SELECT * FROM tasks WHERE parent_task_id IS NULL AND (id = ? OR body LIKE ?) "
-                               "ORDER BY created_at", (chat_id, f'%{chat_id}%')):
-        r = dict(r)
-        if r["id"] == chat_id or orch.body_of(r).get("chat_of") == chat_id:
-            out.append(r)
-    return out
+    return [dict(r) for r in services.db.query(
+        "SELECT * FROM tasks WHERE parent_task_id IS NULL AND (id = ? OR json_extract(body, '$.chat_of') = ?) "
+        "ORDER BY created_at, rowid", (chat_id, chat_id))]
 
 
 def conversation_history(services, chat_id: str, exclude: str | None = None) -> list[dict]:
@@ -45,12 +41,13 @@ def conversation_history(services, chat_id: str, exclude: str | None = None) -> 
     lead = services.config.agents.get(first["agent"]) if first else None
     turns_n, chars = (Daemon.TEAM_TURNS, Daemon.TEAM_CHARS) if lead is not None and lead.team else (Daemon.HISTORY_TURNS,
                                                                                                     Daemon.HISTORY_CHARS)
-    rows = [r for r in conversation_turns(services, chat_id) if r["id"] != exclude]
+    rows = conversation_turns(services, chat_id)
+    if exclude is not None:
+        rows = rows[:next((i for i, row in enumerate(rows) if row["id"] == exclude), len(rows))]
     for r in rows[-turns_n:]:
         body = orch.body_of(r)
-        reports = [m for m in services.bus.list(thread_id=r["thread_id"])
-                   if m["kind"] == "report" and m["body"].get("task_id") == r["id"]]
-        answer = reports[-1]["body"].get("summary", "") if reports else "(no answer yet)"
+        report = orch.report_of(services, r["id"])
+        answer = report.get("summary", "") if report else "(no answer yet)"
         turns.append({"user": body.get("instructions", r["title"])[:3000], "assistant": answer[:4000]})
     while turns and sum(len(t["user"]) + len(t["assistant"]) for t in turns) > chars:
         turns.pop(0)
@@ -58,6 +55,11 @@ def conversation_history(services, chat_id: str, exclude: str | None = None) -> 
 
 
 HIDDEN = "\n\n<<lumen:context>>\n"  # the same marker as desktop/web_chat.HIDDEN: what follows it is not shown as the user's
+
+
+def shown(question: str) -> str:
+    """The user's own words, before the context Lumen adds for the model."""
+    return str(question or "").split(HIDDEN.strip(), 1)[0].rstrip()
 
 # what each of Lumen's tools is for, for the lead when the user named none (Daemon.submit_task)
 TOOL_KINDS = {
@@ -160,6 +162,7 @@ class Daemon:
         self._lock.acquire()  # raises AlreadyRunning if another service owns this project
         # Tasks left running by a stop or crash are reported as interrupted before anything else runs.
         self.recovered = {a.id: a.recover_interrupted() for a in self.agents.values()}
+        self._recover_queue()
         # Conclusions about code that changed while the service was down are no longer current facts.
         self.refreshed = await asyncio.to_thread(claim_rules.refresh_all, self.s)
         self._loops = [asyncio.create_task(self._loop(a), name=f"agent:{a.id}") for a in self.agents.values()]
@@ -167,6 +170,28 @@ class Daemon:
             self._loops.append(asyncio.create_task(self._foresight_loop(), name="cluster:foresight"))
         if self.s.vectors.enabled:
             self._loops.append(asyncio.create_task(self._index_loop(), name="memory:vectors"))
+
+    def _recover_queue(self, *, retired: str | None = None) -> None:
+        """Put waiting turns back into their inbox. Close tasks whose member has since been removed."""
+        with self.s.db.tx() as c:
+            rows = c.execute("SELECT * FROM tasks WHERE state IN ('queued', 'running') AND (? IS NULL OR agent=?)",
+                             (retired, retired)).fetchall()
+            for row in rows:
+                if row["agent"] in self.agents:
+                    if row["state"] == "queued":
+                        c.execute("UPDATE messages SET delivered_at=NULL WHERE id=?", (row["message_id"],))
+                    continue
+                from codedoctor.agents.runtime import Usage
+
+                report = {"task_id": row["id"], "outcome": "cancelled",
+                          "summary": f"任务已取消：执行成员 {row['agent']} 已移除。",
+                          "claims": [], "evidence": [], "usage": Usage().as_dict()}
+                message = self.s.bus.prepare(sender=row["agent"], recipient=row["requester"], kind="report", body=report,
+                                             thread_id=row["thread_id"], reply_to=row["message_id"])
+                self.s.bus.insert(c, message)
+                c.execute("UPDATE messages SET delivered_at=? WHERE id=?", (message["created_at"], row["message_id"]))
+                c.execute("UPDATE tasks SET state='finished', outcome='cancelled', cancel_requested=1, usage=?, updated_at=? WHERE id=?",
+                          (dumps(report["usage"]), message["created_at"], row["id"]))
 
     async def _foresight_loop(self) -> None:
         while True:
@@ -214,8 +239,11 @@ class Daemon:
         for t in [t for t in self._loops if t.get_name() == f"agent:{agent_id}"]:
             t.cancel()
             self._loops.remove(t)
-        self.agents.pop(agent_id, None)
+        retired = self.agents.pop(agent_id, None)
         self.s.config.agents.pop(agent_id, None)
+        if retired is not None:
+            retired.cancel_side()
+            self._recover_queue(retired=agent_id)
 
     async def halt(self) -> None:
         """Stop the agent loops but keep the database open (for inspection)."""
@@ -410,6 +438,9 @@ class Daemon:
             "json_extract(body, '$.chat_of') AS chat_of FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,))
         return [dict(r) for r in rows]
 
+    def active_tasks(self) -> list[dict]:
+        return [dict(r) for r in self.s.db.query("SELECT id, agent, state FROM tasks WHERE state != 'finished'")]
+
     def agent_states(self) -> list[dict]:
         rows = {r["id"]: dict(r) for r in self.s.db.query("SELECT * FROM agents")}
         return [
@@ -424,9 +455,13 @@ class Daemon:
     async def wait_for_report(self, task_id: str, timeout_s: float = 600) -> dict:
         deadline = asyncio.get_running_loop().time() + timeout_s
         while True:
-            for m in self.s.bus.list(task_id=task_id):
-                if m["kind"] == "report":
-                    return m
+            task = self.s.db.one("SELECT state FROM tasks WHERE id = ?", (task_id,))
+            if task is not None and task["state"] == "finished":
+                report = self.s.bus.latest_report(task_id)
+                resuming = self.s.db.one("SELECT 1 FROM messages WHERE task_id=? AND kind='control' AND delivered_at IS NULL "
+                                         "AND json_extract(doc, '$.body.command')='resume_task' LIMIT 1", (task_id,))
+                if report is not None and not resuming:
+                    return report
             if asyncio.get_running_loop().time() > deadline:
                 raise TimeoutError(f"no report for {task_id} within {timeout_s}s")
             await asyncio.sleep(0.05)

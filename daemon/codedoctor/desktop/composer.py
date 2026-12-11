@@ -484,23 +484,32 @@ class Composer(QFrame):
         """Files picked, dropped or pasted: their text goes with the question."""
         total = sum(len(t) for _, t in self.attached)
         for p in paths:
+            path = Path(p)
             try:
-                text = Path(p).read_bytes()[:ATTACH_MAX * 4].decode("utf-8")
-            except UnicodeDecodeError:
-                try:
-                    text = Path(p).read_bytes()[:ATTACH_MAX * 4].decode("gbk")
-                except UnicodeDecodeError:
-                    self._attach_note(tr("att_not_text", name=Path(p).name))
+                with path.open("rb") as source:
+                    data = source.read(ATTACH_MAX * 4 + 1)
+                if len(data) > ATTACH_MAX * 4:
+                    self._attach_note(tr("att_too_much"))
                     continue
             except OSError as e:
-                self._attach_note(tr("att_unreadable", name=Path(p).name, why=e))
+                self._attach_note(tr("att_unreadable", name=path.name, why=e))
                 continue
-            text = text[:ATTACH_MAX]
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                try:
+                    text = data.decode("gbk")
+                except UnicodeDecodeError:
+                    self._attach_note(tr("att_not_text", name=path.name))
+                    continue
+            if len(text) > ATTACH_MAX:
+                self._attach_note(tr("att_too_much"))
+                continue
             if total + len(text) > ATTACH_TOTAL:
                 self._attach_note(tr("att_too_much"))
                 break
             total += len(text)
-            self.attached.append((Path(p).name, text))
+            self.attached.append((path.name, text))
         self._show_attached()
 
     def _attach_note(self, text: str) -> None:

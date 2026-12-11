@@ -10,12 +10,15 @@ project whatever happens to these files.
 
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
 from pathlib import Path
 import re
+import tempfile
 import time
 
+from codedoctor.agents.daemon import shown
 from codedoctor.agents import orchestration as orch
 
 MOST_PHRASES = 60
@@ -92,8 +95,8 @@ def bring_back(config: str) -> int:
 # --- a chat as a file -------------------------------------------------------------------------------------------------
 
 def _answer_of(daemon, row: dict) -> str:
-    reports = [m for m in daemon.s.bus.list(thread_id=row["thread_id"]) if m["kind"] == "report" and m["body"].get("task_id") == row["id"]]
-    return reports[-1]["body"].get("summary", "") if reports else ""
+    report = orch.report_of(daemon.s, row["id"])
+    return report.get("summary", "") if report else ""
 
 
 def as_markdown(daemon, chat_id: str, title: str | None = None) -> str:
@@ -105,7 +108,7 @@ def as_markdown(daemon, chat_id: str, title: str | None = None) -> str:
     for row in turns:
         body = orch.body_of(row) or {}
         when = str(row.get("created_at") or "")[:16].replace("T", " ")
-        lines += [f"## 问 · {when}", "", body.get("instructions", row["title"]).strip(), ""]
+        lines += [f"## 问 · {when}", "", shown(body.get("instructions", row["title"])).strip(), ""]
         answer = _answer_of(daemon, row).strip()
         lines += ["## 答", "", answer or "（这一轮没有回答）", ""]
     return "\n".join(lines).rstrip() + "\n"
@@ -115,8 +118,9 @@ def export_all(daemon, config: str, folder: Path) -> int:
     """Every chat of this project as a file in folder (a new one is made under it); returns how many."""
     rows = daemon.s.db.query("SELECT id, title, json_extract(body, '$.chat_of') AS chat_of FROM tasks WHERE parent_task_id IS NULL ORDER BY created_at")
     names = names_of(config)["titles"]
-    target = folder / f"{daemon.s.config.name} 聊天 {time.strftime('%Y%m%d-%H%M')}"
-    target.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    name = file_name(daemon.s.config.name).removesuffix(".md")
+    target = Path(tempfile.mkdtemp(prefix=f"{name} 聊天 {time.strftime('%Y%m%d-%H%M')}" + "-", dir=folder))
     count = 0
     for r in rows:
         if r["chat_of"]:  # a later turn of a chat: it goes with the chat
@@ -148,19 +152,22 @@ def _snippet(text: str, needle: str, width: int = 26) -> str:
 def search_chats(daemon, needle: str, most: int = 12) -> list[dict]:
     """Chats that say this, in a question or an answer, newest first: {"task", "title", "snippet"}. The list on the left only
     looks at first messages."""
-    like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    found: dict[str, dict] = {}
-    for r in daemon.s.db.query("SELECT id, title, body, json_extract(body, '$.chat_of') AS chat_of FROM tasks WHERE parent_task_id IS NULL "
-                               "AND body LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT ?", (like, most)):
-        text = (json.loads(r["body"]).get("instructions") or "") if r["body"] else ""
-        if needle.lower() in text.lower():
-            found[r["id"]] = {"task": r["id"], "title": r["title"], "snippet": _snippet(text, needle)}
-    for r in daemon.s.db.query("SELECT m.task_id AS task_id, m.doc AS doc, t.title AS title FROM messages m JOIN tasks t ON t.id = m.task_id "
-                               "WHERE m.kind = 'report' AND t.parent_task_id IS NULL AND m.doc LIKE ? ESCAPE '\\' ORDER BY m.seq DESC LIMIT ?", (like, most)):
-        text = (json.loads(r["doc"]).get("body") or {}).get("summary") or ""
-        if needle.lower() in text.lower() and r["task_id"] not in found:
-            found[r["task_id"]] = {"task": r["task_id"], "title": r["title"], "snippet": _snippet(text, needle)}
-    return list(found.values())[:most]
+    if not needle.strip() or most <= 0:
+        return []
+    found = []
+    rows = daemon.s.db.query("""
+        SELECT t.id, t.title, json_extract(t.body, '$.instructions') AS question,
+               (SELECT json_extract(m.doc, '$.body.summary') FROM messages m
+                WHERE m.task_id = t.id AND m.kind = 'report' ORDER BY m.seq DESC LIMIT 1) AS answer
+        FROM tasks t WHERE t.parent_task_id IS NULL ORDER BY t.created_at DESC, t.rowid DESC
+    """)
+    for row in rows:
+        snippet = _snippet(shown(row["question"]), needle) or _snippet(row["answer"] or "", needle)
+        if snippet:
+            found.append({"task": row["id"], "title": row["title"], "snippet": snippet})
+            if len(found) >= most:
+                break
+    return found
 
 
 # --- what was being written when the window closed --------------------------------------------------------------------
@@ -235,7 +242,8 @@ def usage_rows(daemon) -> list[dict]:
         data = (json.loads(r["doc"]).get("data") or {})
         cached = int(data.get("cached_tokens") or 0)
         whole = int(data.get("input_tokens") or 0) + int(data.get("output_tokens") or 0)
-        out.append({"day": str(r["at"])[:10], "who": str(data.get("engine") or data.get("model") or r["agent"]), "fresh": max(0, whole - cached), "cached": cached,
+        at = datetime.fromisoformat(r["at"])
+        out.append({"day": at.astimezone().date().isoformat(), "who": str(data.get("engine") or data.get("model") or r["agent"]), "fresh": max(0, whole - cached), "cached": cached,
                     "cost": float(data.get("cost_usd") or 0)})
     return out
 

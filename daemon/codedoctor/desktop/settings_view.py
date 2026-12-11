@@ -387,6 +387,24 @@ def watched_ids(a: dict) -> list[str]:
                                                                  if w != a.get("supervises")]
 
 
+def without_agent(agents: list[dict], aid: str) -> list[dict]:
+    remaining = []
+    for agent in agents:
+        if agent["id"] == aid:
+            continue
+        watched = watched_ids(agent)
+        if aid in watched:
+            if watched == [aid]:
+                continue
+            agent = dict(agent)
+            if agent.get("supervises") == aid:
+                agent.pop("supervises")
+            if "supervises_workers" in agent:
+                agent["supervises_workers"] = [worker for worker in agent["supervises_workers"] if worker != aid]
+        remaining.append(agent)
+    return remaining
+
+
 def agents_summary(ids: list[str]) -> str:
     """'doctor、head-dispatch' - or for many: '41 个（doctor、head-dispatch、head-logic 和 19 对执行者 / 监督者）'."""
     if not ids:
@@ -1495,12 +1513,11 @@ class ModelsPage(QWidget):
 
     def remove_agent(self, aid: str) -> None:
         agents = self.raw["agents"]
-        guards = [a["id"] for a in agents if aid in watched_ids(a)]
+        guards = [a["id"] for a in agents if watched_ids(a) == [aid]]
         what = f"{aid}" + (f" 和监督它的 {'、'.join(guards)}" if guards else "")
         if QMessageBox.question(self, "移除 Agent", f"移除 {what}？它们的历史记忆会保留。") != QMessageBox.Yes:
             return
-        drop = {aid, *guards}
-        self.raw["agents"] = [a for a in agents if a["id"] not in drop]
+        self.raw["agents"] = without_agent(agents, aid)
         self.dirty = True
         self.render()
 
@@ -1542,7 +1559,7 @@ class ModelsPage(QWidget):
             notice(self, "保存失败", "配置没有保存，文件保持原样。原因：", kind="error", details=[str(e)])
             return False
         problems = []
-        for eid, key in self.pending_keys.items():  # keys follow the configuration: written only now
+        for eid, key in list(self.pending_keys.items()):  # keys follow the configuration: written only now
             try:
                 if key:
                     secrets.set_key(eid, key)
@@ -1550,16 +1567,19 @@ class ModelsPage(QWidget):
                     secrets.delete_key(eid)
             except Exception as e:
                 problems.append(f"{eid}：{e}")
-        self.pending_keys.clear()
+            else:
+                self.pending_keys.pop(eid)
         self.keys_changed.emit()
         if problems:
-            notice(self, "密钥没有写进凭据管理器", "配置已保存，但下面这些服务的密钥没能写进 Windows 凭据管理器，请重新填写：",
+            notice(self, "密钥没有写进凭据管理器", "配置已保存。以下服务的密钥仍待保存，可以直接重试。",
                    kind="warning", details=problems)
-        self.dirty = False
+        self.dirty = bool(self.pending_keys)
         self.saved_agents = len(saved.agents)
         self.render()  # the Save button is outside the content, so re-rendering here is safe; hints now say "saved"
         self._update_bar()
         self.last_warnings = config_mod.independence_warnings(saved)  # suggestions only; nothing is changed for the user
+        if problems:
+            return False
         choice = notice(self, "已保存", "配置已保存（旧版本备份为 .bak）。重启 Lumen 后，新的服务、Agent 和模型才会生效。",
                         kind="ok", details=self.last_warnings or None,
                         details_title=f"{len(self.last_warnings)} 条建议（不影响运行）" if self.last_warnings else "",

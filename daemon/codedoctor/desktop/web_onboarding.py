@@ -86,20 +86,22 @@ class OnboardingBridge(QObject):
 
     @Slot()
     def check_engines(self) -> None:
-        """Installed? Signed in? Each program asked on a worker thread (Codex takes seconds), once per run of Lumen."""
+        """Check the current install and sign-in state on demand."""
         from codedoctor import engines
         from codedoctor.desktop.first_run import _KNOWN
+        checking = self.__dict__.setdefault("_checking_engines", set())
 
         def ask(name: str) -> None:
-            status = _KNOWN[name] = engines.status(name)
             try:
+                status = _KNOWN[name] = engines.status(name)
                 self.status.emit(json.dumps({"name": name, "status": status, "text": _status_text(name, status)}, ensure_ascii=False))
             except RuntimeError:  # the window went meanwhile
                 pass
+            finally:
+                checking.discard(name)
         for name in engines.NAMES:
-            if name in _KNOWN:
-                self.status.emit(json.dumps({"name": name, "status": _KNOWN[name], "text": _status_text(name, _KNOWN[name])}, ensure_ascii=False))
-            else:
+            if name not in checking:
+                checking.add(name)
                 threading.Thread(target=ask, args=(name,), daemon=True).start()
 
     @Slot(str)

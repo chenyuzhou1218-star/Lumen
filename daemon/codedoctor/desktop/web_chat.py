@@ -21,18 +21,11 @@ from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtWidgets import QWidget
 
 from codedoctor.agents import orchestration as orch
-from codedoctor.ui_text import describe_tool_call, duration, parse_ts, task_status
+from codedoctor.agents.daemon import HIDDEN, shown
+from codedoctor.ui_text import RESUMABLE, describe_tool_call, duration, parse_ts, task_status
 
 DIST = Path(__file__).resolve().parent / "web_dist"
 ASSETS = Path(__file__).resolve().parent / "assets" / "team"
-# What Lumen adds behind the user's words for the AI (the tool on the right, its project): never shown in the chat (the user,
-# 2026-11-14: "必须写到明面上啊！...直接放到背后的提示词").
-HIDDEN = "\n\n<<lumen:context>>\n"
-
-
-def shown(question: str) -> str:
-    """The user's own words of a question, without what Lumen added behind them."""
-    return str(question or "").split(HIDDEN.strip())[0].rstrip()
 
 
 def _t(text):
@@ -95,25 +88,25 @@ def _media(daemon, task_id: str) -> list[dict]:
 
 
 def _report(daemon, row: dict) -> dict | None:
-    reports = [m for m in daemon.s.bus.list(thread_id=row["thread_id"]) if m["kind"] == "report" and m["body"].get("task_id") == row["id"]]
-    return reports[-1]["body"] if reports else None
+    return orch.report_of(daemon.s, row["id"])
 
 
 def _steps(daemon, task_id: str, limit: int = 400) -> list[dict]:
     """What the agent did, as the old window listed it: one line per tool call (with whether it worked), its thoughts
     between calls, the system's test runs, errors and stops."""
     out, by_call = [], {}
-    for e in daemon.s.journal.read(task_id=task_id, after_seq=0, limit=limit):
+    for e in daemon.s.journal.read(task_id=task_id, limit=-1):
         t, d = e["type"], e["data"]
         if e["agent"] == "system" and t != "test_run":
             continue
-        if d.get("truncated") and "tool" not in d and t in ("tool_call", "tool_result"):
+        if d.get("truncated") and t in ("tool_call", "tool_result", "test_run"):
             d = (daemon.s.journal.original(e) or {}).get("data") or d
         if t == "tool_call":
-            step = {"kind": "tool", "tool": d["tool"], "text": _t(describe_tool_call(d["tool"], d.get("arguments", {}))), "ok": None, "at": e["at"]}
+            tool = d.get("tool", "")
+            step = {"kind": "tool", "tool": tool, "text": _t(describe_tool_call(tool, d.get("arguments", {}))), "ok": None, "at": e["at"]}
             by_call[d.get("call_id")] = step
             out.append(step)
-        elif t == "tool_result" and d.get("call_id") in by_call and not d.get("truncated"):
+        elif t == "tool_result" and d.get("call_id") in by_call:
             by_call[d["call_id"]]["ok"] = d.get("ok")
         elif t == "model_response" and d.get("tool_calls") and d.get("total_ms") is None:
             payload = (daemon.s.journal.original(e) or {}).get("payload") or {}
@@ -121,8 +114,8 @@ def _steps(daemon, task_id: str, limit: int = 400) -> list[dict]:
             if text:
                 out.append({"kind": "thought", "text": text[:400], "at": e["at"]})
         elif t == "test_run":
-            reg, opn = d.get("regressions") or [], d.get("open") or []
-            out.append({"kind": "test", "text": _t(f"系统自动跑测试：{d.get('summary', '')}"), "ok": not reg and not opn, "at": e["at"]})
+            ok = d.get("exit_code", 0) == 0 and not any(d.get(k) for k in ("failed", "regressions", "open"))
+            out.append({"kind": "test", "text": _t(f"系统自动跑测试：{d.get('summary', '')}"), "ok": ok, "at": e["at"]})
         elif t == "model_error":
             busy = d.get("status") == 429 and d.get("retryable")
             out.append({"kind": "note" if busy else "error", "text": _t("模型服务正忙，自动等一会儿再试") if busy else _t("模型出错：") + str(d.get('error', ''))[:200], "at": e["at"]})
@@ -140,7 +133,7 @@ def _steps(daemon, task_id: str, limit: int = 400) -> list[dict]:
             out.append({"kind": "note", "text": _t("正在回顾以前的对话……"), "at": e["at"]})
         elif t == "state_change" and d.get("state") == "remembered":
             out.append({"kind": "note", "text": _t("记忆还在整理，先用已有的开始" if d.get("late") else "已经回顾了以前的对话"), "at": e["at"]})
-    return out
+    return out[-limit:] if limit > 0 else out
 
 
 def _who(daemon, row: dict) -> str:
@@ -200,7 +193,7 @@ def chat_json(daemon, task_id: str) -> dict:
         elapsed = time.time() - parse_ts(row["created_at"]) if row["state"] != "finished" else (usage.get("wall_ms") or 0) / 1000
         whole = orch.tree_tokens(daemon.s, row["id"]) or (usage.get("input_tokens", 0) + usage.get("output_tokens", 0))
         cached = orch.tree_cached(daemon.s, row["id"]) or usage.get("cached_tokens", 0)
-        msgs = daemon.s.bus.list(thread_id=row["thread_id"])
+        msgs = daemon.s.bus.list(task_id=row["id"], kind="escalation", limit=-1)
         over = [e["data"] for e in daemon.s.journal.read(task_id=row["id"], after_seq=0, limit=2000) if e["type"] == "spend_stop"]
         turns.append({
             "id": row["id"], "fold": folds.get(row["id"]), "question": shown(b.get("instructions", row["title"])), "at": row["created_at"], "who": _who(daemon, row),
@@ -214,7 +207,7 @@ def chat_json(daemon, task_id: str) -> dict:
         })
     last = rows[-1]
     return {"chat_id": chat_id, "task_id": last["id"], "title": titles.get(chat_id) or rows[0]["title"], "turns": turns,
-            "running": last["state"] != "finished", "resumable": last["state"] == "finished" and last.get("outcome") in ("interrupted", "budget", "stalled")}
+            "running": last["state"] != "finished", "resumable": last["state"] == "finished" and last.get("outcome") in RESUMABLE}
 
 
 _branch_files: dict[tuple, list] = {}
@@ -609,6 +602,8 @@ class Bridge(QObject):
             for k in mentions:
                 c.add_mention(k)
             return json.dumps({"ok": False, "box": self._box(c)}, ensure_ascii=False)
+        if where == "home":
+            self.win.web_draft = ""  # Accepted sends can navigate away before the page's draft callback runs.
         return json.dumps({"ok": True}, ensure_ascii=False)
 
     @Slot(str, str, result=str)
@@ -738,8 +733,9 @@ class Bridge(QObject):
 
         c = self._composer(where)
         paths, _ = QFileDialog.getOpenFileNames(self.win, _t("加文件"), "", "*.*")
+        c.hint.clear()
         c.add_files(paths)
-        return json.dumps(self._box(c), ensure_ascii=False)
+        return json.dumps({**self._box(c), "attach_note": c.hint.text()}, ensure_ascii=False)
 
     @Slot(str, int, result=str)
     def drop_file(self, where: str, index: int) -> str:
@@ -1063,23 +1059,37 @@ class Bridge(QObject):
             pass  # already decided, timed out or stopped meanwhile
         self.win.web.push_asks()
 
-    @Slot(str, str)
-    def answer_ask(self, qid: str, answers: str) -> None:
+    @Slot(str, str, result=str)
+    def answer_ask(self, qid: str, answers: str) -> str:
         """The question panel's answers go straight back to the agent that asked."""
         from codedoctor.agents import ask_user
 
         given = json.loads(answers or "[]")
-        ask_user.answer(self.win.d.s, qid, given)
-        q = ask_user.take_follow_up(self.win.d.s, qid)
+        services = self.win.d.s
+        source = ask_user.follow_up_task(services, qid)
+        if source is not None:
+            a = given[0] if given else {}
+            words = [str(c) for c in (a.get("choices") or [])]
+            other = str(a.get("other") or "").strip()
+            if other:
+                words.append(other)
+            if words and not a.get("skipped") and words != [_t("先不做了")]:
+                row = orch.task_row(services, source)
+                if row is None:
+                    return json.dumps({"ok": False, "why": _t("任务不存在。")}, ensure_ascii=False)
+                c = self._composer("chat" if self.win._in_chat() else "home")
+                if not c.model_choice:
+                    return json.dumps({"ok": False, "why": _t("先在输入框右下角选一个模型。")}, ensure_ascii=False)
+                options = c.options()
+                options.pop("tools", None)  # The active chat's attachments and tool picks belong to its own draft.
+                options["chat_of"] = orch.body_of(row).get("chat_of") or source
+                self.win.submit("；".join(words), c.mode_agent(), options)
+                if not self.win.last_submit_ok:
+                    return json.dumps({"ok": False, "why": _t("提交失败")}, ensure_ascii=False)
+        ask_user.answer(services, qid, given)
+        ask_user.take_follow_up(services, qid)
         self.win.web.push_asks()
-        if q is None:
-            return
-        # a turn that ended 被拦下 (_ask_when_blocked): the answer is the user's next message in that chat, unless they said stop
-        a = given[0] if given else {}
-        words = [str(c) for c in (a.get("choices") or [])] + ([str(a.get("other")).strip()] if str(a.get("other") or "").strip() else [])
-        if not words or a.get("skipped") or words == [_t("先不做了")]:
-            return
-        self.send("chat", "；".join(words))
+        return '{"ok":true}'
 
     @Slot(str, bool)
     def fold_turn(self, turn_id: str, folded: bool) -> None:

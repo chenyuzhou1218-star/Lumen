@@ -116,7 +116,7 @@ function wrap(obj) {
     closeTool: () => obj.close_tool(),
     asks: () => call('asks_now'),
     decideAsk: (id, ok) => obj.decide_ask(id, ok),
-    answerAsk: (id, answers) => obj.answer_ask(id, JSON.stringify(answers)),
+    answerAsk: (id, answers) => call('answer_ask', id, JSON.stringify(answers)),
     foldTurn: (id, folded) => obj.fold_turn(id, folded),
     pickTool: (key) => obj.pick_tool(key),
     // before any window (desktop/web_onboarding.py)

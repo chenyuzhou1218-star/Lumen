@@ -18,7 +18,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -128,11 +127,11 @@ def merge(info: dict, message: str) -> dict:
                                                     "切回去再合并，或者自己用 git 合并 " + info["branch"]}
     if _merging(repo):
         return {"ok": False, "conflicts": [], "why": "你的项目里有一个没做完的合并，先处理它"}
-    n = len(_git(repo, "diff", "--name-only", info["base"], info["branch"]).stdout.split())
+    n = _git(repo, "diff", "--name-only", "-z", info["base"], info["branch"]).stdout.count("\0")
     r = _git(repo, "merge", "--no-ff", "--no-edit", "-m", message, info["branch"], check=False)
     if r.returncode == 0:
         return {"ok": True, "files": n}
-    conflicts = _git(repo, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+    conflicts = [p for p in _git(repo, "diff", "--name-only", "-z", "--diff-filter=U", check=False).stdout.split("\0") if p]
     if _merging(repo) or conflicts:
         _git(repo, "merge", "--abort", check=False)
     text = (r.stderr + r.stdout)
@@ -148,12 +147,9 @@ def remove(info: dict, delete_branch: bool = True) -> None:
     """The branch's folder goes; its branch too (丢弃, or after a merge)."""
     repo = info["repo"]
     if Path(info["path"]).exists():
-        r = _git(repo, "worktree", "remove", "--force", info["path"], check=False)
-        if r.returncode != 0:
-            shutil.rmtree(info["path"], ignore_errors=True)
-            _git(repo, "worktree", "prune", check=False)
-    if delete_branch:
-        _git(repo, "branch", "-D", info["branch"], check=False)
+        _git(repo, "worktree", "remove", "--force", info["path"])
+    if delete_branch and _git(repo, "show-ref", "--verify", "--quiet", f"refs/heads/{info['branch']}", check=False).returncode == 0:
+        _git(repo, "branch", "-D", info["branch"])
 
 
 # --- the record of each task's branch (the project's own database) ----------------------------------------------------
@@ -193,8 +189,11 @@ def merge_task(services, task_id: str, title: str) -> dict:
         raise BranchError("这个任务没有待合并的分支")
     out = merge(rec["info"], f"Lumen: {title}"[:200])
     if out["ok"]:
-        remove(rec["info"])
         _mark(services, task_id, "merged", str(out.get("files", 0)))
+        try:
+            remove(rec["info"])
+        except BranchError as error:
+            out["cleanup_error"] = str(error)
     return out
 
 

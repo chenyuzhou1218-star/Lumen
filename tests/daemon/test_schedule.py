@@ -139,11 +139,11 @@ def test_another_projects_task_runs_in_the_background(monkeypatch, tmp_path):
 
     class Proc:
         pid, returncode = 4242, None
-        stdout = type("O", (), {"read": lambda self: json.dumps({"task_id": "task_1", "answer": "## 报告\n测试全过"}).encode()})()
-        stderr = type("E", (), {"read": lambda self: b""})()
 
         def __init__(self, argv, **kw):
             started.update(argv=argv, cwd=kw.get("cwd"))
+            kw["stdout"].write(b"Started edit of file {draft}.txt\n")
+            kw["stdout"].write(json.dumps({"task_id": "task_1", "answer": "## 报告\n测试全过"}, indent=2).encode())
 
         def poll(self):
             return 0

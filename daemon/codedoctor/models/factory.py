@@ -86,6 +86,44 @@ def build_client(endpoint: Endpoint, transport: httpx.AsyncBaseTransport | None 
     raise ValueError(f"unsupported endpoint kind {endpoint.kind!r}")
 
 
+class EndpointLimit:
+    """A concurrency limit that can change while existing requests hold slots."""
+
+    def __init__(self, capacity: int):
+        self.capacity = capacity
+        self.active = 0
+        self.changed = asyncio.Event()
+        self.loop = None
+
+    def locked(self) -> bool:
+        return self.active >= self.capacity
+
+    async def acquire(self) -> bool:
+        self.loop = asyncio.get_running_loop()
+        while self.locked():
+            self.changed.clear()
+            if self.locked():
+                await self.changed.wait()
+        self.active += 1
+        return True
+
+    def release(self) -> None:
+        self.active -= 1
+        self.changed.set()
+
+    def resize(self, capacity: int) -> None:
+        self.capacity = capacity
+        if self.loop is not None and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self.changed.set)
+
+    async def __aenter__(self):
+        await self.acquire()
+        return self
+
+    async def __aexit__(self, *exc):
+        self.release()
+
+
 class ModelPool:
     """Clients and per-endpoint semaphores. Shared by all agents of a project."""
 
@@ -94,7 +132,7 @@ class ModelPool:
         self._transport = transport
         self._keys = {eid: self._key(ep) for eid, ep in config.endpoints.items()}
         self.clients: dict[str, ModelClient] = {eid: build_client(ep, transport) for eid, ep in config.endpoints.items()}
-        self._limits = {eid: asyncio.Semaphore(ep.max_concurrency) for eid, ep in config.endpoints.items()}
+        self._limits = {eid: EndpointLimit(ep.max_concurrency) for eid, ep in config.endpoints.items()}
         self._stale: list[ModelClient] = []
 
     @staticmethod
@@ -113,7 +151,7 @@ class ModelPool:
                 self.clients[endpoint_id] = build_client(ep, self._transport)
         return self.clients[endpoint_id]
 
-    def limit(self, endpoint_id: str) -> asyncio.Semaphore:
+    def limit(self, endpoint_id: str) -> EndpointLimit:
         return self._limits[endpoint_id]
 
     def update(self, endpoints: dict[str, Endpoint]) -> None:
@@ -127,7 +165,9 @@ class ModelPool:
                 self.clients[eid] = build_client(ep, self._transport)
                 self._keys[eid] = self._key(ep)
             if eid not in self._limits:
-                self._limits[eid] = asyncio.Semaphore(ep.max_concurrency)
+                self._limits[eid] = EndpointLimit(ep.max_concurrency)
+            elif self._limits[eid].capacity != ep.max_concurrency:
+                self._limits[eid].resize(ep.max_concurrency)
         self.endpoints = endpoints
 
     async def aclose(self) -> None:

@@ -79,8 +79,10 @@ class OpenAICompatClient:
             data = resp.json()
             choice = data["choices"][0]
             msg = choice["message"]
-        except (ValueError, KeyError, IndexError) as e:
-            raise ModelError(f"malformed response: {resp.text[:300]}", retryable=True) from e
+            if not isinstance(msg, dict):
+                raise TypeError("choice.message must be an object")
+        except (TypeError, ValueError, KeyError, IndexError) as e:
+            raise ModelError(f"malformed response: {e}", retryable=True) from e
 
         calls = []
         for i, tc in enumerate(msg.get("tool_calls") or []):

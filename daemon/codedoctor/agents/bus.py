@@ -109,11 +109,16 @@ class MessageBus:
         ev.clear()
 
     def list(self, *, recipient: str | None = None, thread_id: str | None = None, task_id: str | None = None,
-             after_seq: int = 0, limit: int = 200) -> list[dict]:
+             kind: str | None = None, after_seq: int = 0, limit: int = 200, newest: bool = False) -> list[dict]:
         where, params = ["seq > ?"], [after_seq]
-        for col, val in (("recipient", recipient), ("thread_id", thread_id), ("task_id", task_id)):
+        for col, val in (("recipient", recipient), ("thread_id", thread_id), ("task_id", task_id), ("kind", kind)):
             if val:
                 where.append(f"{col} = ?")
                 params.append(val)
-        rows = self.db.query(f"SELECT seq, doc FROM messages WHERE {' AND '.join(where)} ORDER BY seq LIMIT ?", (*params, limit))
+        order = "DESC" if newest else "ASC"
+        rows = self.db.query(f"SELECT seq, doc FROM messages WHERE {' AND '.join(where)} ORDER BY seq {order} LIMIT ?", (*params, limit))
         return [{**json.loads(r["doc"]), "_seq": r["seq"]} for r in rows]
+
+    def latest_report(self, task_id: str) -> dict | None:
+        reports = self.list(task_id=task_id, kind="report", newest=True, limit=1)
+        return reports[0] if reports else None

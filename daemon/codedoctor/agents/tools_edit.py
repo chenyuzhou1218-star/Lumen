@@ -10,7 +10,6 @@ of landing in the wrong place, which also makes two workers editing one file saf
 from __future__ import annotations
 
 import difflib
-import os
 import threading
 
 from codedoctor.agents.tools import (DEFAULT_TOOLS, SKIP_DIRS, TOOLS, Tool, ToolContext, ToolResult, _code_class, _err, _obj,
@@ -92,7 +91,8 @@ def _tests_after(ctx: ToolContext, rel: str = "", old: str | None = None, new: s
                       "behaviour, which may be the very bug - unless the README backs it, the bug-finding test wins. Do "
                       "not satisfy one test by undoing a fix another test confirms; if a test is wrong, say so in one "
                       "line instead of changing code for it.")
-    if rel and undoable and not ctx.root:  # the safety net watches the project, not an alternate's copy
+    workdir = orch.body_of(orch.task_row(ctx.services, root_task) or {}).get("workdir")
+    if rel and undoable and (not ctx.root or ctx.root == workdir):
         testrun.note_edit(ctx.services, root_task, ctx.task_id, ctx.agent_id, rel, old, new, change.regressions)
     res = change.result
     found = ""
@@ -115,11 +115,7 @@ def _tests_after(ctx: ToolContext, rel: str = "", old: str | None = None, new: s
     from codedoctor.agents import orchestration as orch
 
     base = testrun.baseline(ctx.services, orch.root_of(ctx.services, ctx.task_id), root=ctx.root)  # cached: taken before the first change
-    ctx.services.journal.append("system", "test_run", {"after": ctx.agent_id, "exit_code": res.exit_code,
-                                                       "summary": res.summary, "regressions": sorted(change.regressions)[:50],
-                                                       "open": sorted(change.open)[:50], "new_failures": sorted(change.new)[:50],
-                                                       "failed": sorted(res.failed), "baseline_failed": sorted(base.failed),
-                                                       "evidence": res.evidence}, task_id=ctx.task_id)
+    testrun.journal_check(ctx.services, ctx.task_id, ctx.agent_id, change, base)
     mine = testrun.own_test_files(ctx.services, ctx.task_id)
     return "\n\n" + testrun.describe(change, mine) + flip_note + found, [res.evidence]
 
@@ -144,11 +140,11 @@ def _protected(rel: str) -> str | None:
     return None
 
 
-def _read(p) -> tuple[str, str]:
+def _read(p, raw: bytes | None = None) -> tuple[str, str]:
     """A file's text and the encoding to write it back in: UTF-8 (a BOM stays as the first character), UTF-16 with a
     BOM, else GB18030 (Chinese Windows projects are often GBK, which it contains). Bytes GB18030 cannot read survive
     a round trip (surrogateescape), so an edit never corrupts the rest of the file."""
-    raw = p.read_bytes()
+    raw = p.read_bytes() if raw is None else raw
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16"), "utf-16"
     try:
@@ -157,14 +153,26 @@ def _read(p) -> tuple[str, str]:
         return raw.decode("gb18030", errors="surrogateescape"), "gb18030"
 
 
-def _write(p, text: str, encoding: str = "utf-8") -> None:
-    tmp = p.with_name(p.name + ".cd-tmp")
-    with open(tmp, "w", encoding=encoding, errors="surrogateescape" if encoding == "gb18030" else "strict", newline="") as f:
-        f.write(text)
-    os.replace(tmp, p)
+def _write(p, text: str, encoding: str = "utf-8") -> bytes:
+    from codedoctor.workspace import replace_bytes
+
+    data = text.encode(encoding, errors="surrogateescape" if encoding == "gb18030" else "strict")
+    replace_bytes(p, data)
     from codedoctor import engine_changes
 
     engine_changes.tool_wrote(p)  # journaled by this tool: an engine running meanwhile does not count it again
+    return data
+
+
+def _record_write(ctx: ToolContext, path: str, before: bytes | None, after: bytes, old: str, new: str) -> None:
+    from codedoctor.engine_changes import _count
+
+    added, removed = _count(old, new)
+    ctx.services.journal.append(ctx.agent_id, "file_changed",
+                                {"path": path, "kind": "created" if before is None else "modified",
+                                 "added": added, "removed": removed, "owned": True,
+                                 "before": ctx.services.blobs.put(before) if before is not None else None,
+                                 "after": ctx.services.blobs.put(after)}, task_id=ctx.task_id)
 
 
 def _lines_of(text: str) -> list[str]:
@@ -288,7 +296,8 @@ def edit_file(ctx: ToolContext, args: dict) -> ToolResult:
     _baseline_first(ctx)
     loose: list[str] = []
     with _lock(p):
-        before, encoding = _read(p)
+        original = p.read_bytes()
+        before, encoding = _read(p, original)
         after = before
         swaps: list[tuple[str, str]] = []
         for k, e in enumerate(edits, 1):  # in order, each on the result of the one before; all or nothing
@@ -303,7 +312,8 @@ def edit_file(ctx: ToolContext, args: dict) -> ToolResult:
                 loose.append(f"edit {k}: matched {how}" if len(edits) > 1 else f"matched {how}")
         if after == before:
             return _err("the edits leave the file as it was: nothing to change")
-        _write(p, after, encoding)
+        written = _write(p, after, encoding)
+        _record_write(ctx, rel, original, written, before, after)
     summary, ev, diff = _record(ctx, rel, before, after, "edit_file")
     single = len(swaps) == 1 and not edits[0].get("replace_all")
     old, new = swaps[0] if single else (before, after)  # several edits: undone as a whole
@@ -325,18 +335,21 @@ def create_file(ctx: ToolContext, args: dict) -> ToolResult:
     content = args["content"]
     with _lock(p):
         before = None
+        original = None
         if p.exists():
             if not args.get("overwrite"):
                 return _err(f"{rel} already exists: change it with edit_file, or set overwrite to replace all of it")
             if not p.is_file():
                 return _err(f"{rel} is a folder")
-            before, encoding = _read(p)
+            original = p.read_bytes()
+            before, encoding = _read(p, original)
             if "\r\n" in before and "\r\n" not in content:  # the file keeps its line endings
                 content = content.replace("\n", "\r\n")
-            _write(p, content, encoding)
+            written = _write(p, content, encoding)
         else:
             p.parent.mkdir(parents=True, exist_ok=True)
-            _write(p, content)
+            written = _write(p, content)
+        _record_write(ctx, rel, original, written, before or "", content)
     summary, ev, diff = _record(ctx, rel, before or "", content, "create_file")
     tests, test_ev = _tests_after(ctx, rel, before, content)
     head = f"created {rel}" if before is None else f"replaced all of {rel}"

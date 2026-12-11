@@ -61,17 +61,18 @@ def begin(rt, body: dict) -> dict | None:
     if not may_write(rt):
         return None
     s = rt.s
-    root = Path(s.config.root)
     task_id = body["task_id"]
+    root = Path(body.get("workdir") or orch.workdir(s, task_id)).resolve()
+    test_root = str(root) if root != s.config.root.resolve() else None
     try:
         root_task = orch.root_of(s, task_id)
     except Exception:
         root_task = task_id
-    testrun.start(s, root_task)  # the baseline, taken once per investigation before its first change (or: no tests yet)
+    testrun.start(s, root_task, root=test_root)
     files, _ = workspace._scan(root, s.blobs)
     seq = s.db.one("SELECT MAX(seq) AS n FROM journal")["n"] or 0
-    run = {"id": next(_ids), "root": str(root).lower(), "files": files, "t0": time.monotonic(), "seq": seq,
-           "overlap": False, "task_id": task_id, "root_task": root_task}
+    run = {"id": next(_ids), "root": str(root).lower(), "folder": root, "test_root": test_root,
+           "files": files, "t0": time.monotonic(), "seq": seq, "overlap": False, "task_id": task_id, "root_task": root_task}
     with _lock:
         others = _active.setdefault(run["root"], {})
         if others:
@@ -82,15 +83,24 @@ def begin(rt, body: dict) -> dict | None:
     return run
 
 
-def _named(s, task_id: str, after_seq: int) -> set[str]:
+def _named(s, task_id: str, after_seq: int, root: Path) -> tuple[set[str], bool]:
     """Project paths this run's own steps say it wrote."""
     out = set()
-    for e in s.journal.read(task_id=task_id, after_seq=after_seq, limit=20000):
-        a = e["data"].get("arguments")
-        if e["type"] == "tool_call" and e["data"].get("tool") in ENGINES and isinstance(a, dict) \
-                and a.get("tool") in WRITES and a.get("path"):
-            out.add(str(a["path"]).replace("\\", "/").lstrip("./"))
-    return out
+    shell = False
+    for e in s.journal.read(task_id=task_id, after_seq=after_seq, limit=-1):
+        data = e["data"]
+        if e["type"] != "tool_call" or data.get("tool") not in ENGINES:
+            continue
+        a = data.get("arguments") or {}
+        if a.get("tool") in ("Bash", "Shell", "Terminal"):
+            shell = True
+        if a.get("tool") in WRITES and a.get("path"):
+            try:
+                path = (root / a["path"]).resolve().relative_to(root)
+            except (OSError, ValueError):
+                continue
+            out.add(path.as_posix())
+    return out, shell
 
 
 def _text(data: bytes | None) -> str | None:
@@ -120,15 +130,17 @@ def end(rt, body: dict, run: dict | None) -> list[dict]:
         (_active.get(run["root"]) or {}).pop(run["id"], None)
         written = {k for k, t in _tool_writes.items() if t >= run["t0"]}
     s = rt.s
-    root = Path(s.config.root)
-    now, _ = workspace._scan(root)
+    root = run["folder"]
+    now, _ = workspace._scan(root, s.blobs)
     before = run["files"]
-    named = _named(s, run["task_id"], run["seq"]) if run["overlap"] else None
+    # Alone, the engine owns whatever changed while it ran (its shell's writes too). With another engine writing at the same
+    # time it owns only the files its own steps name (ChatGPT's 2026-12-07 rule asked for named steps even when alone, so
+    # 撤回 skipped every file an engine modified).
+    named, _shell = _named(s, run["task_id"], run["seq"], root)
     out = []
     for path in sorted(set(before) | set(now)):
         a, b = before.get(path), now.get(path)
-        if a is not None and b is not None and (a.get("sha256") == b.get("sha256") if "sha256" in a and "sha256" in b
-                                                else (a["size"], a["mtime_ns"]) == (b["size"], b["mtime_ns"])):
+        if workspace.same_entry(a, b):
             continue
         try:
             key = str((root / path).resolve()).lower()
@@ -136,8 +148,9 @@ def end(rt, body: dict, run: dict | None) -> list[dict]:
             key = str(root / path).lower()
         if key in written:
             continue  # the team's own edit_file / create_file: journaled by the tool itself
-        if named is not None and path not in named:
+        if run["overlap"] and path not in named:
             continue  # another engine was writing at the same time and this one's steps do not name the file
+        owned = True
         old = _text(s.blobs.get(a["sha256"])) if a and a.get("sha256") and s.blobs.exists(a["sha256"]) else None
         new = None
         if b is not None and "sha256" in b:
@@ -147,9 +160,14 @@ def end(rt, body: dict, run: dict | None) -> list[dict]:
                 new = None
         kind = "created" if a is None else "deleted" if b is None else "modified"
         added, removed = _count(old, new)
-        out.append({"path": path, "kind": kind, "added": added, "removed": removed, "old": old, "new": new})
+        versions = {"before": (a or {}).get("sha256"), "after": (b or {}).get("sha256")}
+        if (a and not versions["before"]) or (b and not versions["after"]):
+            versions = {}
+        out.append({"path": path, "kind": kind, "added": added, "removed": removed, "old": old, "new": new,
+                    "reversible": new is not None and (kind == "created" or old is not None)})
         s.journal.append(rt.id, "file_changed", {"path": path, "kind": kind, "added": added, "removed": removed,
-                                                 "engine": body.get("engine", ""), "text": new is not None or old is not None},
+                                                 "engine": body.get("engine", ""), "text": new is not None or old is not None,
+                                                 "owned": owned, **versions},
                          task_id=run["task_id"])
     return out
 
@@ -162,18 +180,15 @@ def tests_after(rt, body: dict, run: dict, changed: list[dict]) -> tuple[str, st
     s = rt.s
     if not changed or not testrun.command(s):
         return "", None
-    change = testrun.check(s, run["root_task"], rt.id)
+    workdir = run["test_root"]
+    change = testrun.check(s, run["root_task"], rt.id, root=workdir)
     res = change.result
     if not res.ran:
         return "", None
-    base = testrun.baseline(s, run["root_task"])
-    s.journal.append("system", "test_run", {"after": rt.id, "exit_code": res.exit_code, "summary": res.summary,
-                                            "regressions": sorted(change.regressions)[:50], "open": sorted(change.open)[:50],
-                                            "new_failures": sorted(change.new)[:50], "failed": sorted(res.failed),
-                                            "baseline_failed": sorted(base.failed), "evidence": res.evidence},
-                     task_id=run["task_id"])
+    base = testrun.baseline(s, run["root_task"], root=workdir)
+    testrun.journal_check(s, run["task_id"], rt.id, change, base)
     for c in changed:
-        if c["new"] is not None and (c["kind"] == "created" or c["old"] is not None):
+        if c["reversible"] and c["new"] is not None and (c["kind"] == "created" or c["old"] is not None):
             testrun.note_edit(s, run["root_task"], run["task_id"], rt.id, c["path"], c["old"] if c["kind"] != "created" else None,
                               c["new"], change.regressions)
     text = f"\n\n系统跑了测试（这一步结束后 Lumen 自动运行，不是模型自己说的）：{res.summary}"

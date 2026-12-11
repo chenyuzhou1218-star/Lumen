@@ -19,6 +19,8 @@ import hashlib
 import json
 import os
 import re
+import stat
+import tempfile
 from pathlib import Path
 
 from codedoctor import ids
@@ -59,8 +61,10 @@ def _scan(root: Path, blobs=None) -> tuple[dict, bool]:
                     data = p.read_bytes()
                 except OSError:
                     data = None
+                if data is not None:
+                    entry["digest"] = hashlib.sha256(data).hexdigest()
                 if data is not None and b"\0" not in data[:8192]:
-                    entry["sha256"] = hashlib.sha256(data).hexdigest()
+                    entry["sha256"] = entry["digest"]
                     if blobs is not None:
                         blobs.put(data)
             files[rel] = entry
@@ -70,8 +74,8 @@ def _scan(root: Path, blobs=None) -> tuple[dict, bool]:
 def snapshot(services, task_id: str, phase: str) -> dict:
     """Record the project as it is now ('start' once per task, 'end' when it finishes). Idempotent for 'start'."""
     _ensure(services)
-    if phase == "start" and get(services, task_id, "start"):
-        return get(services, task_id, "start")
+    if phase == "start" and (existing := get(services, task_id, "start")):
+        return existing
     files, truncated = _scan(orch.workdir(services, task_id), services.blobs)
     doc = {"task_id": task_id, "phase": phase, "at": ids.now(), "files": files, "truncated": truncated}
     with services.db.tx() as c:
@@ -99,13 +103,20 @@ def changes(services, task_id: str) -> dict | None:
     modified = []
     for path in sorted(set(before) & set(after)):
         a, b = before[path], after[path]
-        if "sha256" in a and "sha256" in b:
-            if a["sha256"] != b["sha256"]:
-                modified.append({"path": path, "text": True})
-        elif (a["size"], a["mtime_ns"]) != (b["size"], b["mtime_ns"]):
-            modified.append({"path": path, "text": False})
+        if not same_entry(a, b):
+            modified.append({"path": path, "text": "sha256" in a and "sha256" in b})
     return {"task_id": task_id, "since": start["at"], "until": end["at"] if end else None, "against": against,
             "added": added, "deleted": deleted, "modified": modified, "truncated": start["truncated"]}
+
+
+def same_entry(a: dict | None, b: dict | None) -> bool:
+    if a is None or b is None:
+        return a is b
+    before = a.get("digest") or a.get("sha256")
+    after = b.get("digest") or b.get("sha256")
+    if before and after:
+        return before == after
+    return (a["size"], a["mtime_ns"]) == (b["size"], b["mtime_ns"])
 
 
 def diff(services, task_id: str, path: str) -> str:
@@ -232,17 +243,18 @@ def claims_and_notes(services, root_id: str) -> dict:
 # --- undo ---------------------------------------------------------------------------------------------
 
 ENGINE_WRITES = ("Edit", "MultiEdit", "Write", "NotebookEdit", "Create", "Delete", "Rename")
-_WROTE = re.compile(r"^changed (\S+?): \+(\d+) -(\d+) lines")
+_WROTE = re.compile(r"^changed (.+?): \+(\d+) -(\d+) lines")
 
 
 def written_by_agents(services, task_id: str) -> set[str]:
     """Project paths the investigation's agents wrote, from the journal (edit_file / create_file results)."""
     paths: set[str] = set()
     for tid in orch.tree(services, task_id):
-        for e in services.journal.read(task_id=tid, limit=5000):
-            if e["type"] == "file_changed" and e["data"].get("path"):
-                # what an engine changed, by the scans around its run (engine_changes.py) - its shell's writes too
-                paths.add(str(e["data"]["path"]))
+        for e in services.journal.read(task_id=tid, limit=-1):
+            if e["type"] == "file_changed":
+                data = services.journal.original(e)["data"] if e["data"].get("truncated") else e["data"]
+                if data.get("path") and data.get("owned", True):
+                    paths.add(str(data["path"]))
                 continue
             a = e["data"].get("arguments") or {}
             if e["type"] == "tool_call" and e["data"].get("tool") in ("claude_code", "codex", "antigravity") and isinstance(a, dict) \
@@ -252,16 +264,108 @@ def written_by_agents(services, task_id: str) -> set[str]:
                 continue
             if e["type"] != "tool_result" or e["data"].get("tool") not in ("edit_file", "create_file") or not e["data"].get("ok"):
                 continue
-            text = str((services.journal.original(e) or {}).get("payload") or "")
-            first = text.splitlines()[0] if text else ""
-            if first.startswith("created "):
-                m = re.search(r"changed (\S+?): ", text)
-                paths.add(m.group(1) if m else first[8:])
-            else:
-                m = _WROTE.match(first)
-                if m:
-                    paths.add(m.group(1))
+            path = _edited_path(services, e)
+            if path:
+                paths.add(path)
     return paths
+
+
+def _edited_path(services, e: dict) -> str | None:
+    """The path an edit_file / create_file result names in its first lines."""
+    text = str((services.journal.original(e) or {}).get("payload") or "")
+    first = text.splitlines()[:2]
+    match = next((m for line in first if (m := _WROTE.match(line))), None)
+    if match:
+        return match.group(1)
+    if first and first[0].startswith("created "):
+        return first[0][8:]
+    return None
+
+
+def _write_records(services, task_id: str) -> tuple[dict[str, list[dict]], set[str]]:
+    """The agents' writes per path, newest first, when each carries its before / after content ("versioned": edit_file and
+    create_file since 2026-12-07, an engine's run as a whole); and the paths also written without that record ("loose": older
+    journals), which can only be undone by the start snapshot."""
+    entries, loose = [], set()
+    for tid in orch.tree(services, task_id):
+        for event in services.journal.read(task_id=tid, limit=-1):
+            data = event["data"]
+            if event["type"] == "file_changed":
+                data = services.journal.original(event)["data"] if data.get("truncated") else data
+                if not data.get("path") or not data.get("owned", True):
+                    continue
+                if "before" in data and "after" in data:
+                    entries.append((event["seq"], data))
+                else:
+                    loose.add(str(data["path"]))
+            elif event["type"] == "tool_result" and data.get("tool") in ("edit_file", "create_file") and data.get("ok") \
+                    and not data.get("write_recorded"):
+                path = _edited_path(services, event)  # an older edit: its path is only in its text
+                if path:
+                    loose.add(path)
+    by_path: dict[str, list[dict]] = {}
+    for _, data in sorted(entries, key=lambda item: item[0], reverse=True):
+        by_path.setdefault(str(data["path"]), []).append(data)
+    return by_path, loose
+
+
+def _reverse_edit(before: bytes, after: bytes, current: bytes) -> bytes:
+    """Apply the inverse of one write only where its exact lines still stand (ChatGPT, 2026-12-07): what the user changed
+    elsewhere in the same file stays."""
+    if any(b"\0" in data for data in (before, after, current)):
+        raise ValueError("二进制内容又被修改，无法安全撤回")
+    old, new, live = (data.splitlines(keepends=True) for data in (before, after, current))
+    if max(map(len, (old, new, live))) > 10000:
+        raise ValueError("文件在写入后又有较多改动，无法安全撤回")
+    target = difflib.SequenceMatcher(None, new, live, autojunk=False).get_matching_blocks()
+    inverse = difflib.SequenceMatcher(None, new, old, autojunk=False).get_opcodes()
+    changes = []
+    for kind, left, right, start, stop in inverse:
+        if kind == "equal":
+            continue
+        positions = {b + left - a for a, b, size in target if a <= left <= right <= a + size and size}
+        if left == right == 0:
+            positions.add(0)
+        if left == right == len(new):
+            positions.add(len(live))
+        if len(positions) != 1:
+            raise ValueError("同一处内容又被修改，或无法定位原来的改动")
+        at = positions.pop()
+        changes.append((at, at + (right - left), old[start:stop]))
+    for left, right, put in reversed(changes):
+        live[left:right] = put
+    return b"".join(live)
+
+
+def _reversed_bytes(services, writes: list[dict], current: bytes | None) -> bytes | None:
+    for write in writes:
+        if (write["before"] is not None and not services.blobs.exists(write["before"])) or \
+                (write["after"] is not None and not services.blobs.exists(write["after"])):
+            raise ValueError("写入时的内容没有保存，无法安全撤回")
+        before = services.blobs.get(write["before"]) if write["before"] is not None else None
+        after = services.blobs.get(write["after"]) if write["after"] is not None else None
+        if current == after:
+            current = before
+        elif None in (before, after, current):
+            raise ValueError("文件在写入后又被添加、删除或修改")
+        else:
+            current = _reverse_edit(before, after, current)
+    return current
+
+
+def replace_bytes(path: Path, data: bytes) -> None:
+    """Replace a file with a temporary file that cannot collide with an existing item."""
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
+    fd, name = tempfile.mkstemp(prefix=".lumen-", dir=path.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as target:
+            target.write(data)
+        if mode is not None:
+            temp.chmod(mode)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def revert(services, task_id: str) -> dict:
@@ -274,13 +378,40 @@ def revert(services, task_id: str) -> dict:
     if start is None or end is None:
         out["skipped"].append({"path": "*", "why": "这次调查还没结束或没有快照，不能撤回"})
         return out
-    root = orch.workdir(services, task_id)
+    # Two ways, per file. Every write of it recorded with its before / after content (edit_file, an engine's run): undo exactly
+    # those writes, so a line the user changed in the same file meanwhile stays (ChatGPT, 2026-12-07). Otherwise the rule
+    # from before: back to the start snapshot, only while the file is still as the investigation left it. ChatGPT had
+    # dropped that second way, so 撤回 left alone every file written without the new record.
+    from codedoctor.agents.tools_edit import _lock
+
+    root = orch.workdir(services, task_id).resolve()
     now, _ = _scan(root)
     before, after = start["files"], end["files"]
     mine = written_by_agents(services, task_id)
-    for path in sorted(set(before) | set(after)):
+    by_path, loose = _write_records(services, task_id)
+    for path in sorted(set(before) | set(after) | set(by_path)):
         a, b, cur = before.get(path), after.get(path), now.get(path)
-        if a == b or (a and b and a.get("sha256") and a.get("sha256") == b.get("sha256")):
+        p = root / path
+        if path in by_path and path not in loose:
+            try:
+                if not p.resolve().is_relative_to(root):
+                    raise ValueError("文件指向项目以外的位置，没有撤回")
+                with _lock(p):
+                    current = p.read_bytes() if p.exists() else None
+                    restored = _reversed_bytes(services, by_path[path], current)
+                    if restored == current:
+                        continue
+                    if restored is None:
+                        p.unlink()
+                        out["removed"].append(path)
+                    else:
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        replace_bytes(p, restored)
+                        out["restored"].append(path)
+            except (OSError, ValueError) as error:
+                out["skipped"].append({"path": path, "why": str(error)})
+            continue
+        if same_entry(a, b):
             continue  # not changed by the investigation
         if path not in mine:
             out["skipped"].append({"path": path, "why": "不是这次调查的 Agent 写的（你或别的程序改的），没有撤回"})
@@ -288,22 +419,25 @@ def revert(services, task_id: str) -> dict:
         if (cur or {}).get("sha256") != (b or {}).get("sha256") or (cur is None) != (b is None):
             out["skipped"].append({"path": path, "why": "调查结束后又被改过，为免覆盖你的修改，没有撤回"})
             continue
-        p = root / path
-        if a is None:  # created during the investigation
-            if b and "sha256" in b:
-                p.unlink()
-                out["removed"].append(path)
-            else:
-                out["skipped"].append({"path": path, "why": "不是文本文件，没有删除"})
-            continue
-        if "sha256" not in a or not services.blobs.exists(a["sha256"]):
-            out["skipped"].append({"path": path, "why": "开始时的内容没有保存（二进制或过大），无法恢复"})
-            continue
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name(p.name + ".cd-undo")
-        tmp.write_bytes(services.blobs.get(a["sha256"]))
-        os.replace(tmp, p)
-        out["restored"].append(path)
+        try:
+            if not p.resolve().is_relative_to(root):
+                raise ValueError("文件指向项目以外的位置，没有撤回")
+            with _lock(p):
+                if a is None:  # created during the investigation
+                    if b and "sha256" in b:
+                        p.unlink()
+                        out["removed"].append(path)
+                    else:
+                        out["skipped"].append({"path": path, "why": "不是文本文件，没有删除"})
+                    continue
+                if "sha256" not in a or not services.blobs.exists(a["sha256"]):
+                    out["skipped"].append({"path": path, "why": "开始时的内容没有保存（二进制或过大），无法恢复"})
+                    continue
+                p.parent.mkdir(parents=True, exist_ok=True)
+                replace_bytes(p, services.blobs.get(a["sha256"]))
+                out["restored"].append(path)
+        except (OSError, ValueError) as error:
+            out["skipped"].append({"path": path, "why": str(error)})
     services.journal.append("system", "state_change", {"state": "reverted", "restored": out["restored"][:200],
                                                        "removed": out["removed"][:200],
                                                        "skipped": [s["path"] for s in out["skipped"]][:200]},

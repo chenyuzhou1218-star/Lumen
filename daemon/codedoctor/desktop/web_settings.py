@@ -325,7 +325,7 @@ class Refused(ValueError):
 
 
 AT_ONCE = ("code", "code_detect", "computer", "memory")  # these take effect as soon as they change
-SAVE_FAILED = "这次的修改没能写进配置文件，但在这次运行里照样有效。"
+SAVE_FAILED = "这次的修改没能写进配置文件。"
 
 
 def apply_now(win, saved) -> None:
@@ -353,7 +353,7 @@ def apply_now(win, saved) -> None:
     if win.cfg is not win.d.s.config:
         for aid, agent in win.cfg.agents.items():
             if aid in saved.agents:
-                for field in ("primary", "fallbacks", "reasoning"):
+                for field in ("recall_k", "primary", "fallbacks", "reasoning"):
                     object.__setattr__(agent, field, getattr(saved.agents[aid], field))
     _join_new_members(win, saved)
 
@@ -372,7 +372,7 @@ def _join_new_members(win, saved) -> None:
     for aid, cfg in saved.agents.items():
         if getattr(cfg, "member", ()) and aid in win.d.s.config.agents:
             object.__setattr__(win.d.s.config.agents[aid], "member", cfg.member)
-    for aid in [aid for aid in team.CUSTOM if aid not in saved.agents]:
+    for aid in [aid for aid, cfg in win.d.s.config.agents.items() if getattr(cfg, "member", ()) and aid not in saved.agents]:
         team.CUSTOM.pop(aid, None)
         if aid in win.d.agents:
             try:
@@ -381,22 +381,30 @@ def _join_new_members(win, saved) -> None:
                 pass  # gone at the next start
 
 
-def at_once(win) -> str:
+def _apply_immediate(raw: dict, action: str, data: dict) -> None:
+    if action == "memory" and "recall" in data:
+        for agent in raw["agents"]:
+            mem = agent.setdefault("memory", {})
+            value = int(mem.get("recall_k", 8))
+            mem["recall_k"] = (value if value > 0 else 8) if data["recall"] else 0
+    elif action in ("code", "code_detect"):
+        web_cfgpages.act_code(raw, action, data)
+    elif action == "computer":
+        web_cfgpages.act_computer(raw, data, DATA_CLASS_CN)
+
+
+def at_once(win, action: str, data: dict) -> str:
     """Take what changed (permissions, computer use, memory) into the running window now, and write it to the file. "" when all went
     well, else one sentence in words (never the schema's). Nothing else the page changed is touched: those wait for 保存."""
     page = win.models_page
-    if page.pending_keys or any(not a.get("model") for a in page.raw["agents"]):
-        return ""  # a service or an AI is half done: 保存 handles it, with its own words
     try:
-        saved = config_mod.parse(copy.deepcopy(page.raw), base_dir=page.path.parent if page.path else None, source=page.path)
+        raw = config_mod.load_raw(page.path)
+        _apply_immediate(raw, action, data)
+        saved = config_mod.save_raw(raw, page.path)
     except Exception:
         return t(SAVE_FAILED)
     apply_now(win, saved)
-    try:
-        config_mod.save_raw(page.raw, page.path)
-    except Exception:
-        return t(SAVE_FAILED)
-    page.dirty = False
+    page.dirty = bool(page.pending_keys or page.raw != raw)
     page.saved_agents = len(saved.agents)
     return ""
 
@@ -508,8 +516,6 @@ def act(win, action: str, data: dict) -> dict:
 
             files = {"about": digest.user_file(), "project": digest.project_file(win.d.s)}
             if action == "known_clear":
-                for f in files.values():
-                    f.unlink(missing_ok=True)
                 digest.forget_pending(win.d.s)
             else:
                 part, text = data.get("part"), str(data.get("text", ""))
@@ -518,10 +524,7 @@ def act(win, action: str, data: dict) -> dict:
                 limit = digest.USER_MAX if part == "about" else digest.PROJECT_MAX
                 if len(text) > limit:
                     raise Refused(t("太长了：最多 {0} 个字。").replace("{0}", str(limit)))
-                if text.strip():
-                    digest.write_text(files[part], text)
-                else:
-                    files[part].unlink(missing_ok=True)
+                digest.write_text(files[part], text)
             return state(win)
         if page.raw is None:
             raise Refused(t("这个窗口没有从配置文件启动，不能在这里修改。"))
@@ -667,19 +670,11 @@ def act(win, action: str, data: dict) -> dict:
                         a["endpoint"], a["model"] = pick
                 raw["agents"].append(a)
         elif action == "remove_agent":
-            guards = [a["id"] for a in raw["agents"] if data["id"] in watched_ids(a)]
-            drop = {data["id"], *guards}
-            raw["agents"] = [a for a in raw["agents"] if a["id"] not in drop]
-        elif action == "memory":
-            if "recall" in data:  # one switch: 回忆以前的记忆 (how many it recalls is the system's own choice)
-                for a in raw["agents"]:
-                    mem = a.setdefault("memory", {})
-                    cur = int(mem.get("recall_k", 8))
-                    mem["recall_k"] = (cur if cur > 0 else 8) if data["recall"] else 0
-        elif action in ("code", "code_detect"):
-            web_cfgpages.act_code(raw, action, data)
-        elif action == "computer":
-            web_cfgpages.act_computer(raw, data, DATA_CLASS_CN)
+            from codedoctor.desktop.settings_view import without_agent
+
+            raw["agents"] = without_agent(raw["agents"], data["id"])
+        elif action in AT_ONCE:
+            _apply_immediate(raw, action, data)
         elif action == "embedding":
             eid, model = data.get("endpoint") or "", str(data.get("model", "")).strip()
             mem = raw.get("memory", {})
@@ -703,7 +698,7 @@ def act(win, action: str, data: dict) -> dict:
         return {"error": str(e)}
     _changed(page)
     if action in AT_ONCE:
-        note = at_once(win)
+        note = at_once(win, action, data)
         out = state(win)
         if note:
             out["note"] = note
@@ -747,7 +742,7 @@ def save(win) -> dict:
         return {"ok": False, "error": t(SAVE_FAILED)}
     apply_now(win, saved)
     problems = []
-    for eid, key in page.pending_keys.items():  # keys follow the configuration: written only now
+    for eid, key in list(page.pending_keys.items()):  # keys follow the configuration: written only now
         try:
             if key:
                 secrets.set_key(eid, key)
@@ -755,8 +750,9 @@ def save(win) -> dict:
                 secrets.delete_key(eid)
         except Exception as e:
             problems.append(f"{eid}: {e}")
-    page.pending_keys.clear()
-    page.dirty = False
+        else:
+            page.pending_keys.pop(eid)
+    page.dirty = bool(page.pending_keys)
     page.saved_agents = len(saved.agents)
     page._web_stale = True
     page.keys_changed.emit()

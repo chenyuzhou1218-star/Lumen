@@ -73,16 +73,40 @@ def other_project_tasks(config_path: str, limit: int = 8) -> list[dict]:
         db = cfg.data_dir / "codedoctor.sqlite3"
         if not db.exists():
             return []
-        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute("SELECT id, title, state, outcome, json_extract(body, '$.chat_of') AS chat_of FROM tasks "
-                               "WHERE parent_task_id IS NULL ORDER BY created_at DESC LIMIT ?", (limit * 4,)).fetchall()
+            from codedoctor.desktop.chat_tools import names_of
+
+            names = names_of(config_path)
+            rows = recent_chat_rows(lambda sql, params: con.execute(sql, params), limit, hidden=names["hidden"])
         finally:
             con.close()
-        return chats([dict(r) for r in rows])[:limit]
+        return [{**c, "title": names["titles"].get(c["id"], c["title"])} for c in chats(rows)]
     except Exception:  # an old or broken folder must not break the list
         return []
+
+
+def recent_chat_rows(query, limit: int, *, include=(), hidden=()) -> list[dict]:
+    """The newest turn of each conversation, including selected and pinned conversations beyond the usual limit."""
+    import json
+
+    return [dict(r) for r in query("""
+        WITH turns AS (
+            SELECT id, title, state, outcome, created_at, rowid AS sequence,
+                   COALESCE(NULLIF(json_extract(body, '$.chat_of'), ''), id) AS chat_of
+            FROM tasks WHERE parent_task_id IS NULL
+        ), latest AS (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY chat_of ORDER BY created_at DESC, sequence DESC) AS turn
+            FROM turns WHERE chat_of NOT IN (SELECT value FROM json_each(?))
+        ), recent AS (
+            SELECT * FROM latest WHERE turn = 1 ORDER BY created_at DESC, sequence DESC LIMIT ?
+        )
+        SELECT l.id, COALESCE(t.title, l.title) AS title, l.state, l.outcome, l.chat_of
+        FROM latest l LEFT JOIN tasks t ON t.id = l.chat_of
+        WHERE l.turn = 1 AND (l.id IN (SELECT id FROM recent) OR l.chat_of IN (SELECT value FROM json_each(?)))
+        ORDER BY l.created_at DESC, l.sequence DESC
+    """, (json.dumps(list(hidden)), limit, json.dumps([i for i in include if i])))]
 
 
 def chats(rows: list[dict]) -> list[dict]:

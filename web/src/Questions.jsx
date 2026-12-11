@@ -16,6 +16,7 @@ export function AskPanel({ q, api }) {
   const [other, setOther] = useState(() => q.items.map(() => ''));
   const [skipped, setSkipped] = useState(() => q.items.map(() => false));
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
   const i = Math.min(step, n - 1);
   const it = q.items[i];
   const last = i === n - 1;
@@ -29,9 +30,17 @@ export function AskPanel({ q, api }) {
   };
   const answered = (k) => picked[k].length > 0 || other[k].trim() !== '';
   const send = async (skips = skipped) => {
+    if (busy) return;
     setBusy(true);
-    await api.answerAsk(q.id, q.items.map((_, k) => ({ choices: skips[k] ? [] : picked[k], other: skips[k] ? '' : other[k], skipped: skips[k] || !answered(k) })));
-    setBusy(false);
+    setWhy('');
+    try {
+      const result = await api.answerAsk(q.id, q.items.map((_, k) => ({ choices: skips[k] ? [] : picked[k], other: skips[k] ? '' : other[k], skipped: skips[k] || !answered(k) })));
+      if (result?.ok === false) setWhy(result.why || t('提交失败'));
+    } catch {
+      setWhy(t('提交失败'));
+    } finally {
+      setBusy(false);
+    }
   };
   const skip = () => {
     const skips = skipped.map((x, k) => (k === i ? true : x));
@@ -61,6 +70,7 @@ export function AskPanel({ q, api }) {
           </label>
         </div>
       </fieldset>
+      {why && <p role="alert" className="result bad">{why}</p>}
       <div className="ask-foot">
         {i > 0 && <button className="btn" disabled={busy} onClick={() => setStep(i - 1)}>{t('上一步')}</button>}
         <span className="ask-gap" />

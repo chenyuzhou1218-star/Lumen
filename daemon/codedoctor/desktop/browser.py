@@ -91,10 +91,18 @@ def profile():
 def looks_like_address(text: str) -> bool:
     text = text.strip()
     head = text.split("/")[0]
-    return "://" in text or text.startswith(("localhost", "127.0.0.1")) or (" " not in text and "." in head and not head.endswith("."))
+    return "://" in text or _loopback_address(text) or (" " not in text and "." in head and not head.endswith("."))
 
 
 ENGINES = {"google": "https://www.google.com/search?q=", "bing": "https://www.bing.com/search?q="}
+
+
+def _loopback_address(text: str) -> bool:
+    try:
+        host = urlparse("//" + text).hostname
+        return host == "localhost" or bool(host and ipaddress.ip_address(host).is_loopback)
+    except ValueError:
+        return False
 
 
 def typed_url(text: str, engine: str = "google") -> str:
@@ -102,8 +110,7 @@ def typed_url(text: str, engine: str = "google") -> str:
     text = text.strip()
     if "://" in text or text.startswith("about:"):
         return text
-    host = text.split("/")[0].split(":")[0]
-    if host in ("localhost", "127.0.0.1"):  # this computer: a development server speaks plain http (Haiku check item 18)
+    if _loopback_address(text):  # a local development server speaks plain HTTP
         return "http://" + text
     if " " not in text and "." in text.split("/")[0] and not text.split("/")[0].endswith("."):
         return "https://" + text

@@ -1965,7 +1965,12 @@
     "这个服务没有列出模型，填一个模型名：": "Ce service ne liste aucun modèle. Saisissez un nom de modèle :",
     "模型名不能为空，也不能有空格。": "Le nom du modèle ne peut pas être vide ni contenir d'espaces.",
     "MiniMax H3 视频": "Vidéo MiniMax H3",
-    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Saisissez vous-même le nom du modèle ; le moins cher est MiniMax-H3-Lite en 480P. Les valeurs de départ pour la taille, la durée et le format (480P, 5 s, 16:9) se changent dans values, sous « Détails de l'API ». Les comptes hors de Chine utilisent https://api.minimax.io ; https://api.minimax.cn fonctionne aussi"
+    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Saisissez vous-même le nom du modèle ; le moins cher est MiniMax-H3-Lite en 480P. Les valeurs de départ pour la taille, la durée et le format (480P, 5 s, 16:9) se changent dans values, sous « Détails de l'API ». Les comptes hors de Chine utilisent https://api.minimax.io ; https://api.minimax.cn fonctionne aussi",
+    "没能启动更新。": "Impossible de lancer la mise à jour.",
+    "Lumen 在提交这次运行时退出了": "Lumen s'est fermé pendant le lancement de cette exécution",
+    "配置已保存。以下服务的密钥仍待保存，可以直接重试。": "La configuration est enregistrée. Les clés de ces services ne le sont pas encore ; vous pouvez simplement réessayer.",
+    "任务不存在。": "Cette tâche n'existe pas.",
+    "这次的修改没能写进配置文件。": "Cette modification n'a pas pu être écrite dans le fichier de configuration."
   },
   "templates": {
     "浏览器打开 {0}": "Navigateur : ouvrir {0}",

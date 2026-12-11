@@ -208,6 +208,8 @@ def add(data: dict, *, project: str, config: str, now: datetime | None = None) -
     task.update(id="sch_" + secrets.token_hex(5), project=project, config=str(Path(config).resolve()),
                 created_at=fmt(now), last=None, history=[])
     task["next_at"] = _next(task, now)
+    if task["when"]["kind"] == "once" and not task["next_at"]:
+        raise ValueError("一次性任务的运行时间必须晚于现在")
     with _locked():
         items = _read()
         items.append(task)
@@ -230,8 +232,11 @@ def update(task_id: str, data: dict, now: datetime | None = None) -> dict:
         for i, old in enumerate(items):
             if old["id"] == task_id:
                 task = _clean(data, old)
-                if "when" in data or "paused" in data or not task.get("next_at"):
+                changed_time = task["when"] != old["when"]
+                if changed_time or (old.get("paused") and not task.get("paused") and task["when"]["kind"] != "once"):
                     task["next_at"] = _next(task, now)
+                if changed_time and task["when"]["kind"] == "once" and not task["next_at"]:
+                    raise ValueError("一次性任务的运行时间必须晚于现在")
                 items[i] = task
                 _write(items)
                 return task
@@ -251,17 +256,33 @@ def record(task_id: str, run: dict) -> dict | None:
         for task in items:
             if task["id"] != task_id:
                 continue
-            hist = [h for h in task.get("history") or [] if h.get("at") != run.get("at")]
-            old = next((h for h in task.get("history") or [] if h.get("at") == run.get("at")), {})
-            merged = {**old, **run}
-            task["history"] = ([merged] + hist)[:HISTORY]
-            if merged.get("status") != "missed":
-                task["last"] = merged
-            else:
-                task["missed"] = merged
+            _record(task, run)
             _write(items)
             return task
     return None
+
+
+def run_info(now: datetime, slot: str | None = None) -> dict:
+    return {"run_id": "run_" + secrets.token_hex(8), "at": fmt(now), "started_at": now.isoformat(),
+            **({"slot": slot} if slot else {})}
+
+
+def run_key(run: dict) -> str:
+    return run.get("run_id") or run["at"]
+
+
+def _record(task: dict, run: dict) -> None:
+    history = list(task.get("history") or [])
+    i = next((i for i, h in enumerate(history) if run_key(h) == run_key(run)), None)
+    if i is None:
+        history.insert(0, run)
+    else:
+        history[i] = {**history[i], **run}
+    history.sort(key=lambda h: h.get("started_at") or h["at"], reverse=True)
+    task["history"] = [h for i, h in enumerate(history) if i < HISTORY or h.get("status") in ("starting", "running")]
+    task["last"] = next((h for h in history if h.get("status") != "missed"), None)
+    if miss := next((h for h in history if h.get("status") == "missed"), None):
+        task["missed"] = miss
 
 
 # --- what is due -----------------------------------------------------------------------------------------------------
@@ -271,7 +292,8 @@ def claim_due(now: datetime | None = None, config: str | None = None, starting: 
     both take the same run. config: only that project's tasks. starting: Lumen just opened (a run more than GRACE late
     was missed while it was closed). A missed run is given back to run once if the task catches up; never more than
     once however many were missed."""
-    now = (now or datetime.now()).replace(second=0, microsecond=0)
+    started = now or datetime.now()
+    now = started.replace(second=0, microsecond=0)
     run, missed = [], []
     with _locked():
         items = _read()
@@ -289,9 +311,13 @@ def claim_due(now: datetime | None = None, config: str | None = None, starting: 
                 task["next_at"] = None
             changed = True
             if late and not task.get("catch_up", True):
-                missed.append({**task, "slot": slot})
+                ticket = {**run_info(started, slot), "at": slot, "status": "missed"}
+                _record(task, ticket)
+                missed.append({**task, **ticket})
             else:
-                run.append({**task, "slot": slot, "late": late})
+                ticket = {**run_info(started, slot), "status": "starting", "owner_pid": os.getpid()}
+                _record(task, ticket)
+                run.append({**task, **ticket, "late": late})
         if changed:
             _write(items)
     return run, missed
@@ -313,7 +339,7 @@ _CN_NUM = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
 _DAYS = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6, "七": 6}
 _NUM = r"(\d{1,3}|[零一二两三四五六七八九十]{1,3})"
 _CLOCK = (r"(?P<part>凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*(?P<h>\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*"
-          r"(?:[:：](?P<m>\d{2})|[点时](?:\s*(?P<m2>\d{1,2}|[零一二三四五六七八九十]{1,3})\s*分?|(?P<half>半)|(?P<q>一刻))?)")
+          r"(?:[:：](?P<m>\d{2})|[点时](?:\s*(?:(?P<half>半)|(?P<q>[一三]刻)|(?P<m2>\d{1,2}|[零一二三四五六七八九十]{1,3})\s*分?))?)")
 
 
 def _num(s: str) -> int:
@@ -329,7 +355,9 @@ def _num(s: str) -> int:
 
 def _clock(m: re.Match) -> str | None:
     h = _num(m.group("h"))
-    mm = int(m.group("m")) if m.group("m") else _num(m.group("m2")) if m.group("m2") else 30 if m.group("half") else 15 if m.group("q") else 0
+    mm = int(m.group("m")) if m.group("m") else _num(m.group("m2")) if m.group("m2") else 30 if m.group("half") else 0
+    if m.group("q"):
+        mm = 15 * _num(m.group("q")[0])
     part = m.group("part") or ""
     if part in ("下午", "傍晚", "晚上", "夜里") and h < 12:
         h += 12
@@ -402,19 +430,23 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
         return {"when": {"kind": "hours", "hours": int(m.group(1))}, "text": _rest(s, m.span())}
     m = re.search(r"\bevery\s+day\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", s, re.I)
     if m:
-        h = int(m.group(1)) + (12 if (m.group(3) or "").lower() == "pm" and int(m.group(1)) < 12 else 0)
-        if h <= 23:
-            return {"when": {"kind": "daily", "time": f"{h:02d}:{m.group(2) or '00'}"}, "text": _rest(s, m.span())}
+        h, minute, period = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").lower()
+        if period:
+            if not 1 <= h <= 12:
+                return None
+            h = h % 12 + (12 if period == "pm" else 0)
+        if h <= 23 and minute <= 59:
+            return {"when": {"kind": "daily", "time": f"{h:02d}:{minute:02d}"}, "text": _rest(s, m.span())}
     return None
 
 
 def _days(spec: str) -> list[int]:
-    spec = spec.replace(" ", "")
-    m = re.fullmatch(r"([一二三四五六日天七])[到至-]([一二三四五六日天七])", spec)
-    if m:
-        a, b = _DAYS[m.group(1)], _DAYS[m.group(2)]
-        return list(range(a, b + 1)) if a <= b else [*range(a, 7), *range(0, b + 1)]
-    return sorted({_DAYS[c] for c in spec if c in _DAYS})
+    days = set()
+    for part in re.split(r"[、,，和及]", re.sub(r"\s+", "", spec)):
+        bits = re.split(r"[到至-]", part)
+        start, end = _DAYS[bits[0]], _DAYS[bits[-1]]
+        days.update(i % 7 for i in range(start, end + 1 + (7 if end < start else 0)))
+    return sorted(days)
 
 
 def context(task: dict) -> str:

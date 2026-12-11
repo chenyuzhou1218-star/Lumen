@@ -279,7 +279,6 @@ class AgentRuntime:
         self.s = services
         self.known_agents = known_agents - {cfg.id}
         self._side: set = set()  # the user's conversations running beside each other (step)
-        self._turns: dict[str, asyncio.Lock] = {}
         self._working: set[str] = set()
         self.tools = {t.name: t for t in tools_for(cfg.role, cfg.tools)
                       if offered(t.name, services.config.computer) and usable(t.name, services.config, cfg.role, cfg.team)}
@@ -322,7 +321,8 @@ class AgentRuntime:
         elif msg["kind"] == "question":
             text = msg["body"]["text"]
             body = {"task_id": ids.new_id("task"), "title": text[:80], "instructions": text}
-        if body is not None:
+        parallel_turn = (msg["kind"] == "task" and parallel and msg["from"] == "user" and not body.get("parent_task_id"))
+        if body is not None and not parallel_turn:
             # The task is marked running BEFORE the message counts as delivered, so a crash in
             # between can never lose it: recovery will find a running task and report it.
             self._begin_task(msg, body)
@@ -331,7 +331,7 @@ class AgentRuntime:
                               task_id=(body or msg["body"]).get("task_id"), payload=msg)
         if msg["kind"] == "control":
             await self._control(msg)
-        elif body is not None and parallel and msg["from"] == "user" and not body.get("parent_task_id"):
+        elif parallel_turn:
             # Each conversation runs on its own (the 2026-11-14 Haiku flow run: a question panel left open in one chat kept
             # every other chat's message queued for 30 minutes). Turns of the same conversation still go one after another.
             key = body.get("chat_of") or body["task_id"]
@@ -344,15 +344,22 @@ class AgentRuntime:
         return True
 
     async def _run_in_turn(self, key: str, msg: dict, body: dict) -> None:
-        lock = self._turns.setdefault(key, asyncio.Lock())
-        async with lock:  # asyncio.Lock is first come, first served: the conversation's turns keep their order
-            try:
-                await self._run_task(msg, body)
-            except Exception as e:  # _run_task answers for itself; this only keeps a stray error in the journal
-                self.s.journal.append(self.id, "state_change", {"state": "error", "reason": f"{type(e).__name__}: {e}"},
-                                      task_id=body["task_id"])
-        if not lock.locked() and self._turns.get(key) is lock:
-            self._turns.pop(key, None)
+        task_id = body["task_id"]
+        # A later turn waits even if the user selected a different member or model for that message.
+        while key != task_id and not self._cancel_requested(task_id) and self.s.db.one("""
+            SELECT 1 FROM tasks
+            WHERE parent_task_id IS NULL AND state != 'finished'
+              AND (id = ? OR json_extract(body, '$.chat_of') = ?)
+              AND rowid < (SELECT rowid FROM tasks WHERE id = ?)
+            LIMIT 1
+        """, (key, key, task_id)):
+            await asyncio.sleep(0.05)
+        try:
+            self._begin_task(msg, body)
+            await self._run_task(msg, body)
+        except Exception as e:
+            self.s.journal.append(self.id, "state_change", {"state": "error", "reason": f"{type(e).__name__}: {e}"},
+                                  task_id=task_id)
 
     def cancel_side(self) -> list:
         jobs = list(self._side)
@@ -613,6 +620,8 @@ class AgentRuntime:
                                                                       "input_tokens": result.input_tokens,
                                                                       "output_tokens": result.output_tokens},
                                           task_id=task_id, payload={"text": reply})
+                    if result.finish in ("length", "max_tokens"):
+                        outcome, reply = "budget_exhausted", f"The model stopped at its output limit.\n\n{reply}".strip()
                 except Cancelled:  # 停止 while the model was answering: its words are not kept
                     outcome, reply = "cancelled", "Stopped on request while waiting for the model."
                 except Exception as e:  # said as it is: no canned reply stands in for the model
@@ -624,11 +633,7 @@ class AgentRuntime:
         report = {"task_id": task_id, "outcome": outcome, "summary": reply, "claims": [], "evidence": [],
                   "usage": usage.as_dict()}
         recipient = msg["from"] if msg["from"] != self.id else "user"
-        self.s.bus.post(sender=self.id, recipient=recipient, kind="report", body=report, thread_id=msg["thread_id"],
-                        reply_to=msg["id"], data_class=self.s.config.code_data_class)
-        with self.s.db.tx() as c:
-            c.execute("UPDATE tasks SET state='finished', outcome=?, usage=?, updated_at=? WHERE id=?",
-                      (outcome, dumps(usage.as_dict()), ids.now(), task_id))
+        self._publish_report(msg, recipient, report, self.s.config.code_data_class)
         self._working.discard(task_id)
         if not self._working:
             self._set_state("idle")
@@ -840,7 +845,7 @@ class AgentRuntime:
             self._task_tools(task_id)  # the tools this request sends: what the budget counts (_tools_chars)
             memo = self._working_memory(task_id, evidence, convo) if self.policy.working_memory else None
             rewritten = self._fit_context(convo, reserve=len(memo.content) if memo else 0)
-            reset = False
+            reset = bool(resume and sent_upto == 0)
             if self.policy.compact and step - compacted_at >= 3 and self._over_compact_mark(convo, memo):
                 try:
                     compacted, (tokens_in, tokens_out) = await self._compact(convo, task_id, data_class)
@@ -887,6 +892,15 @@ class AgentRuntime:
                 outcome, summary = "cancelled", "Cancelled while the model request was pending. No further tools executed."
                 break
 
+            spent = usage.input_tokens + usage.output_tokens
+            if result.finish in ("length", "max_tokens"):  # cut off mid-answer: what it wrote is not the whole answer
+                self.s.journal.append(self.id, "budget_stop", {"tokens": spent, "max_tokens": max_tokens,
+                                                                "truncated": True}, task_id=task_id)
+                outcome, summary = "budget_exhausted", f"The model stopped at its output limit.\nLast notes: {last_text}"
+                break
+            # A finished answer over the token budget is still the answer (ChatGPT's 2026-12-07 change had moved the budget
+            # check here and called it budget_exhausted): the budget stops only a model that keeps calling tools, below.
+
             if not result.tool_calls:
                 gated = conf.permissions.write_files and self.cfg.role in ("worker", "guardian")
                 pushback = None if final else (self._tests_gate(task_id, reviews) if gated
@@ -907,7 +921,6 @@ class AgentRuntime:
                     continue
                 outcome, summary = "done", result.text or "(the model returned an empty answer)"
                 break
-            spent = usage.input_tokens + usage.output_tokens
             next_request = result.input_tokens
             # a head over its share may still wait for its workers (waiting costs nothing); anything else ends it
             waiting = final and all(tc.name in ("wait_for", "task_status") for tc in result.tool_calls)
@@ -1018,7 +1031,8 @@ class AgentRuntime:
         result_entry = self.s.journal.append(
             self.id, "tool_result",
             {"tool": tc.name, "call_id": tc.id, "ok": res.ok, "external": res.external, "data_class": res.data_class,
-             "evidence": res.evidence, "notes": res.notes, "claims": res.claims},
+             "evidence": res.evidence, "notes": res.notes, "claims": res.claims,
+             **({"write_recorded": True} if tc.name in ("edit_file", "create_file") and res.ok else {})},
             task_id=task_id, payload=res.content,
         )
         if effect:
@@ -1034,11 +1048,25 @@ class AgentRuntime:
         recovered = []
         for row in rows:
             task_id = row["id"]
+            self.s.bus.mark_delivered(row["message_id"])
+            published = self.s.bus.latest_report(task_id)
+            if published and published["created_at"] >= row["updated_at"]:
+                report = published["body"]
+                with self.s.db.tx() as c:
+                    c.execute("UPDATE tasks SET state='finished', outcome=?, usage=?, updated_at=? WHERE id=?",
+                              (report["outcome"], dumps(report["usage"]), published["created_at"], task_id))
+                continue
             self.s.effects.mark_unknown(task_id)
             ledger = self.s.effects.for_task(task_id)
             msg = self._task_message(row)
             body = json.loads(row["body"]) if row["body"] else {"task_id": task_id, "title": row["title"], "instructions": row["title"]}
             prev = self._previous_found(task_id)
+            if not row["parent_task_id"]:
+                try:
+                    if workspace.get(self.s, task_id, "start") and not workspace.get(self.s, task_id, "end"):
+                        workspace.snapshot(self.s, task_id, "end")
+                except OSError as e:
+                    self.s.journal.append(self.id, "state_change", {"state": "error", "reason": str(e)}, task_id=task_id)
             summary = ("The Lumen service stopped while this task was running. Nothing was retried automatically.\n"
                        f"Side-effect ledger:\n{describe(ledger)}\n"
                        f"Send control 'resume_task' with task_id {task_id} to continue from where it stopped.")
@@ -1064,6 +1092,7 @@ class AgentRuntime:
                 usage.model_calls += 1
                 usage.input_tokens += e["data"].get("input_tokens", 0)
                 usage.output_tokens += e["data"].get("output_tokens", 0)
+                usage.cached_tokens += e["data"].get("cached_tokens", 0)
             elif e["type"] == "tool_result":
                 data = self.s.journal.original(e)["data"]
                 evidence += data.get("evidence", [])
@@ -1086,6 +1115,8 @@ class AgentRuntime:
                 payload = self.s.journal.original(e)["payload"]
                 if isinstance(payload, list):  # journals written before ADR 0008
                     payload = {"messages": payload}
+                if not isinstance(payload, dict) or "messages" not in payload:
+                    continue
                 if payload.get("reset"):  # compacted: this request carries the whole conversation
                     convo = []
                 for i, content in payload.get("rewritten", {}).items():
@@ -1094,7 +1125,9 @@ class AgentRuntime:
                 last, results = None, {}
             elif e["type"] == "model_response":
                 p = self.s.journal.original(e)["payload"]
-                last = ChatMessage("assistant", p["text"], [ToolCall(c["id"], c["name"], c["arguments"]) for c in p["tool_calls"]],
+                if not isinstance(p, dict) or "text" not in p:
+                    continue  # engine usage records do not carry a conversational response
+                last = ChatMessage("assistant", p["text"], [ToolCall(c["id"], c["name"], c["arguments"]) for c in p.get("tool_calls", [])],
                                    reasoning=p.get("reasoning"))
             elif e["type"] == "tool_result":
                 orig = self.s.journal.original(e)
@@ -1125,6 +1158,8 @@ class AgentRuntime:
         msg = self._task_message(row)
         body = json.loads(row["body"])
         convo, data_class = self._rebuild_convo(task_id)
+        with self.s.db.tx() as c:
+            c.execute("UPDATE tasks SET state='running', outcome=NULL, cancel_requested=0, updated_at=? WHERE id=?", (ids.now(), task_id))
         if not convo:
             convo, data_class = await self._initial_convo(body, stricter(data_class, msg.get("data_class", "internal")))
         ledger = self.s.effects.for_task(task_id)
@@ -1134,8 +1169,6 @@ class AgentRuntime:
             "Do NOT repeat any action whose outcome is UNKNOWN or that is NOT safe to retry. First check its actual effect "
             "with read-only tools, or ask the user. Then continue the task.")))
         prev = self._previous_found(task_id)
-        with self.s.db.tx() as c:
-            c.execute("UPDATE tasks SET state='running', outcome=NULL, cancel_requested=0, updated_at=? WHERE id=?", (ids.now(), task_id))
         self.s.journal.append(self.id, "state_change", {"state": "resumed", "reason": f"resume_task from {control_msg['from']}"}, task_id=task_id)
         await self._run_task(msg, body, resume={"convo": convo, "data_class": stricter(data_class, msg.get("data_class", "internal")),
                                                 "usage": prev["usage"].as_dict(), "evidence": prev["evidence"], "claims": prev["claims"]})
@@ -1183,8 +1216,9 @@ class AgentRuntime:
                                 "所以没有发给它。改法：在首页的提示里点“改成内部代码”，或给 Agent 换一个本地模型。")
                 reason = "permission_needed"
                 continue
+            client = self.s.models.client(ep.id)
             paused = self.s.__dict__.setdefault("_account_paused", {}).get(ep.id)
-            if paused and time.monotonic() - paused[0] < ACCOUNT_PAUSE_S:
+            if paused and paused[2] is client and time.monotonic() - paused[0] < ACCOUNT_PAUSE_S:
                 problems.append(f"{ep.name or ep.id}：{paused[1]}")
                 reason = "account"
                 continue  # another agent already found this account unusable: do not send it more requests
@@ -1197,7 +1231,8 @@ class AgentRuntime:
                                       task_id=task_id, model=ident, payload=payload)
                 try:
                     async with self.s.models.limit(ep.id):
-                        result = await self._unless_cancelled(task_id, self.s.models.client(ep.id).chat(
+                        client = self.s.models.client(ep.id)
+                        result = await self._unless_cancelled(task_id, client.chat(
                             choice.model, request, [] if purpose else [t.spec() for t in self._task_tools(task_id).values()],
                             temperature=self.cfg.temperature, max_output_tokens=self.cfg.max_output_tokens,
                             reasoning=level,
@@ -1207,7 +1242,7 @@ class AgentRuntime:
                                           task_id=task_id, model=ident)
                     why = account_problem(e)
                     if why:
-                        self.s.__dict__.setdefault("_account_paused", {})[ep.id] = (time.monotonic(), why)
+                        self.s.__dict__.setdefault("_account_paused", {})[ep.id] = (time.monotonic(), why, client)
                         problems.append(f"{ep.name or ep.id}：{why}")
                         reason = "account"
                         break
@@ -1563,8 +1598,10 @@ class AgentRuntime:
         if self.cfg.role == "head_dispatch" and self.s.config.permissions.write_files and not in_squad:
             from codedoctor.agents import testrun
 
-            if testrun.command(self.s) and task_id in self.s.__dict__.get("_test_baseline", {}):
-                change = testrun.check(self.s, task_id, self.id, root=orch.body_of(orch.task_row(self.s, task_id) or {}).get("workdir"))
+            workdir = orch.body_of(orch.task_row(self.s, task_id) or {}).get("workdir")
+            if testrun.command(self.s) and testrun.has_baseline(self.s, task_id, workdir):
+                change = testrun.check(self.s, task_id, self.id, root=workdir)
+                testrun.journal_check(self.s, task_id, self.id, change, testrun.baseline(self.s, task_id, workdir))
                 if change.new:
                     broken = ("\nThe project's tests are not green - give each failing test to the worker that owns the "
                               "code it tests (regressions first):\n" + testrun.describe(change))
@@ -1648,8 +1685,6 @@ class AgentRuntime:
         report = {"task_id": task_id, "outcome": outcome, "summary": summary[:20000] or "(none)",
                   "claims": claims, "evidence": evidence[:500], "usage": usage.as_dict()}
         recipient = msg["from"] if msg["from"] != self.id else "user"
-        self.s.bus.post(sender=self.id, recipient=recipient, kind="report", body=report,
-                        thread_id=msg["thread_id"], reply_to=msg["id"], data_class=found.get("data_class", self.s.config.code_data_class))
         if self.cfg.team and self.id == "lumen" and msg["from"] == "user" and not body.get("parent_task_id") and not body.get("approval_of"):
             from codedoctor.memory import digest
 
@@ -1662,9 +1697,7 @@ class AgentRuntime:
         if guardian and outcome not in ("cancelled", "interrupted"):
             row = orch.task_row(self.s, task_id) or {"id": task_id, "title": body["title"], "parent_task_id": body.get("parent_task_id")}
             orch.start_review(self.s, row, self.id, guardian, report, data_class=found.get("data_class"))
-        with self.s.db.tx() as c:
-            c.execute("UPDATE tasks SET state='finished', outcome=?, usage=?, updated_at=? WHERE id=?",
-                      (outcome, dumps(usage.as_dict()), ids.now(), task_id))
+        self._publish_report(msg, recipient, report, found.get("data_class", self.s.config.code_data_class))
         if not body.get("parent_task_id") and getattr(self.s, "computer", None) is not None:
             self.s.computer.forget_screenshots(task_id)  # the whole task is over: no screenshot stays
         if not body.get("parent_task_id"):
@@ -1673,6 +1706,15 @@ class AgentRuntime:
             from codedoctor.agents import interfaces
 
             interfaces.forget(self.s, task_id)
+
+    def _publish_report(self, source: dict, recipient: str, report: dict, data_class: str) -> None:
+        message = self.s.bus.prepare(sender=self.id, recipient=recipient, kind="report", body=report,
+                                     thread_id=source["thread_id"], reply_to=source["id"], data_class=data_class)
+        with self.s.db.tx() as c:
+            self.s.bus.insert(c, message)
+            c.execute("UPDATE tasks SET state='finished', outcome=?, usage=?, updated_at=? WHERE id=?",
+                      (report["outcome"], dumps(report["usage"]), message["created_at"], report["task_id"]))
+        self.s.bus.notify(recipient)
 
     def _pairs_at_work(self, task_id: str) -> int:
         """Workers given work in this investigation, when a dispatch head leads it (0 otherwise: a lone pair's guardian

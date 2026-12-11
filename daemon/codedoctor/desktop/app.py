@@ -541,7 +541,7 @@ class MainWindow(QMainWindow):
         done = max(0, orch.tree_tokens(self.d.s, task_id) - orch.tree_cached(self.d.s, task_id))
         live = self.d.s.__dict__.get("_live_tokens", {})  # Claude Code's running count, before its result says the total
         running = sum(live.get(t, 0) for t in orch.tree(self.d.s, task_id)) if live else 0
-        return max(done, running)
+        return done + running
 
     def _watch_spend(self, rows: list[dict]) -> None:
         """A question that reached the user's limit is stopped (Claude Code and Codex too: their process ends) and its
@@ -934,7 +934,12 @@ class MainWindow(QMainWindow):
                 self.check_keys()
             self.computer_bar.refresh()
             rows = self.d.recent_tasks(300)
-            self.sidebar.set_tasks(rows, self.task_view.task_id if self._in_chat() else None)
+            from codedoctor.desktop.sidebar import recent_chat_rows
+
+            current = self.task_view.chat_id if self._in_chat() else None
+            visible = recent_chat_rows(self.d.s.db.query, 300, include=[*self.sidebar.pins, current],
+                                       hidden=self.sidebar.names["hidden"])
+            self.sidebar.set_tasks(visible, current)
             if self.web is not None:
                 self.web.push_side()
                 self._watch_spend(rows)
@@ -1292,15 +1297,23 @@ class MainWindow(QMainWindow):
 
         # the old Qt settings page only counts when it is the one on the screen: in the React window it is hidden and could
         # not be saved, so its leftover "dirty" asked about changes the user never made (2026-11-14)
-        if self.web is None and self.models_page.dirty and not self._sure_to_close(
+        if getattr(getattr(self, "models_page", None), "dirty", False) and not self._sure_to_close(
                 _t("设置里有没有保存的修改（包括刚填的 API 密钥），关闭会丢弃它们，密钥不会留在电脑上。确定关闭？")):
             e.ignore()
             return
-        running = [r for r in self.d.recent_tasks(300) if r["state"] != "finished"]
+        running = self.d.active_tasks()
         if running and not self._sure_to_close(
                 _t("还有 {0} 个任务没有结束。关闭会中断它们（下次打开后可以点“继续执行”）。确定关闭？").replace("{0}", str(len(running)))):
             e.ignore()
             return
+        before_close = getattr(self, "_before_close", None)
+        if before_close is not None:
+            try:
+                before_close()
+            except (OSError, RuntimeError) as error:
+                notice(self, "更新", "没能启动更新。", kind="error", details=[str(error)])
+                e.ignore()
+                return
         self.timer.stop()
         self.scheduler.stop()
         self.phone.stop()

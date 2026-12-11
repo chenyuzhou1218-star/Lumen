@@ -7,7 +7,7 @@ import re
 
 from codedoctor.agents import orchestration as orch
 
-_CHANGED = re.compile(r"^changed (\S+?): \+(\d+) -(\d+) lines")
+_CHANGED = re.compile(r"^changed (.+?): \+(\d+) -(\d+) lines")
 
 
 _cache: dict[str, tuple[tuple, dict]] = {}  # root task -> (journal signature, result)
@@ -32,8 +32,10 @@ def _collect(services, tree: list[str]) -> dict:
     found: dict[str, dict] = {}  # scout test file -> the system's record of the finding (squad, ADR 0016 item 14)
     last, runs = None, 0
     for tid in tree:
-        for e in services.journal.read(task_id=tid, limit=5000):
+        for e in services.journal.read(task_id=tid, limit=-1):
             d = e["data"]
+            if d.get("truncated") and e["type"] in ("test_run", "file_changed", "tool_result"):
+                d = services.journal.original(e)["data"]
             if e["type"] == "state_change" and d.get("state") == "scout_found":
                 found.setdefault(d["test_file"], d)
             elif e["type"] == "state_change" and d.get("state") == "backup_dispatch":
@@ -50,18 +52,15 @@ def _collect(services, tree: list[str]) -> dict:
                 entry = files.setdefault(d["path"], [0, 0, set()])
                 entry[0] += int(d.get("added") or 0)
                 entry[1] += int(d.get("removed") or 0)
-                entry[2].add(e["agent"])
-            elif e["type"] == "tool_result" and d.get("tool") in ("edit_file", "create_file") and d.get("ok"):
+                if d.get("owned", True):
+                    entry[2].add(e["agent"])
+            elif e["type"] == "tool_result" and d.get("tool") in ("edit_file", "create_file") and d.get("ok") and not d.get("write_recorded"):
                 text = str((services.journal.original(e) or {}).get("payload") or "")
                 first = text.splitlines()[0] if text else ""
-                if first.startswith("created "):
-                    m2 = re.search(r"changed (\S+?): \+(\d+) -(\d+) lines", text)
-                    path, add, rem = (m2.group(1), int(m2.group(2)), int(m2.group(3))) if m2 else (first[8:], 0, 0)
-                else:
-                    m = _CHANGED.match(first)
-                    if not m:
-                        continue
-                    path, add, rem = m.group(1), int(m.group(2)), int(m.group(3))
+                m = next((m for line in text.splitlines()[:2] if (m := _CHANGED.match(line))), None)
+                if not m and not first.startswith("created "):
+                    continue
+                path, add, rem = (m.group(1), int(m.group(2)), int(m.group(3))) if m else (first[8:], 0, 0)
                 entry = files.setdefault(path, [0, 0, set()])
                 entry[0] += add
                 entry[1] += rem
@@ -92,10 +91,13 @@ def verdict(info: dict) -> tuple[str, str]:
 
 def findings(info: dict) -> list[dict]:
     """The scouts' findings: [{test, path, scout, fixer, fixed}] - fixed by the system's last test run."""
-    still = {x.split("::", 1)[0] for x in ((info["last"] or {}).get("open") or [])
-             + ((info["last"] or {}).get("regressions") or [])}
+    latest = info["last"] or {}
+    passed = {x.split("::", 1)[0] for x in latest.get("passed") or []}
+    still = {x.split("::", 1)[0] for x in (latest.get("failed") or []) + (latest.get("open") or [])
+             + (latest.get("regressions") or [])}
     out = []
     for path, d in sorted((info.get("found") or {}).items()):
         out.append({"test": path.rsplit("/", 1)[-1].removesuffix(".py").removeprefix("test_scout_"), "path": path,
-                    "scout": d.get("scout"), "fixer": d.get("backup") or "主力", "fixed": path not in still})
+                    "scout": d.get("scout"), "fixer": d.get("backup") or "主力",
+                    "fixed": path in passed and path not in still and latest.get("exit_code", 0) in (0, 1)})
     return out

@@ -283,10 +283,8 @@ def open_duplicate(services, parent_task_id: str, agent: str, title: str, instru
 
 
 def report_of(services, task_id: str) -> dict | None:
-    for m in reversed(services.bus.list(task_id=task_id, limit=100000)):
-        if m["kind"] == "report" and m["body"]["task_id"] == task_id:
-            return m["body"]
-    return None
+    report = services.bus.latest_report(task_id)
+    return report["body"] if report is not None else None
 
 
 def _diffs_of(services, task_id: str, limit: int = 16000) -> str:

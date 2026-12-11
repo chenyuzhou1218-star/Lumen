@@ -198,7 +198,11 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
       )}
       {why && <div className="why">{why}</div>}
       <div className="row">
-        <button className="icon" title={t('加文件')} aria-label={t('加文件')} onClick={async () => setBox(await api.pickFiles(where))}><Icon name="plus" /></button>
+        <button className="icon" title={t('加文件')} aria-label={t('加文件')} onClick={async () => {
+          const updated = await api.pickFiles(where);
+          setBox(updated);
+          setWhy(updated.attach_note || '');
+        }}><Icon name="plus" /></button>
         {tools.length > 0 && (
           <div className="anchor">
             <button className={`icon${menu === 'tools' ? ' on' : ''}`} title={t('叫一个工具来（@）')} aria-label={t('叫一个工具来（@）')}

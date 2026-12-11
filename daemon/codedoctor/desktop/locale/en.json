@@ -1965,7 +1965,12 @@
     "这个服务没有列出模型，填一个模型名：": "This service lists no models. Type a model name:",
     "模型名不能为空，也不能有空格。": "A model name can't be empty or contain spaces.",
     "MiniMax H3 视频": "MiniMax H3 video",
-    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Type the model name yourself; the cheapest is MiniMax-H3-Lite at 480P. The starting size, length and ratio (480P, 5 s, 16:9) can be changed in the values under API details. Overseas accounts use https://api.minimax.io; https://api.minimax.cn also works"
+    "模型名自己填，最便宜的是 MiniMax-H3-Lite，用 480P。画面大小、时长和比例的初始值（480P、5 秒、16:9）可以在“接口细节”的 values 里改。海外账号用 https://api.minimax.io，也可以用 https://api.minimax.cn": "Type the model name yourself; the cheapest is MiniMax-H3-Lite at 480P. The starting size, length and ratio (480P, 5 s, 16:9) can be changed in the values under API details. Overseas accounts use https://api.minimax.io; https://api.minimax.cn also works",
+    "没能启动更新。": "Could not start the update.",
+    "Lumen 在提交这次运行时退出了": "Lumen closed while it was starting this run",
+    "配置已保存。以下服务的密钥仍待保存，可以直接重试。": "The configuration is saved. The keys of these services are not saved yet; you can simply try again.",
+    "任务不存在。": "That task does not exist.",
+    "这次的修改没能写进配置文件。": "This change could not be written to the configuration file."
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",

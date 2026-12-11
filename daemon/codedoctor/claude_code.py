@@ -283,6 +283,7 @@ def _ask(body: dict) -> str:
 def _listen(rt, task_id: str, usage, texts: list, got: dict, keep: bool, marks: dict | None = None):
     """What the engine says, as steps on the task's page. keep: a result ends the turn, the process stays."""
     s, conf = rt.s, rt.s.config
+    seen = set()
 
     def on_event(event):
         kind = event.get("type")
@@ -291,12 +292,17 @@ def _listen(rt, task_id: str, usage, texts: list, got: dict, keep: bool, marks: 
                 marks.setdefault("first", time.monotonic())
             u = (event.get("message") or {}).get("usage") or {}
             mid = (event.get("message") or {}).get("id")
-            seen = s.__dict__.setdefault("_live_seen", set())
-            if u and (task_id, mid) not in seen:  # tokens while it runs (its total comes with the result): the window's
-                seen.add((task_id, mid))         # spend limit sees them now; one message is counted once, however many parts
+            if u and (mid is None or mid not in seen):
+                seen.add(mid)
                 live = s.__dict__.setdefault("_live_tokens", {})
-                new = int(u.get("input_tokens") or 0) + int(u.get("cache_creation_input_tokens") or 0) + int(u.get("output_tokens") or 0)
-                live[task_id] = live.get(task_id, 0) + new
+                cached = int(u.get("cache_read_input_tokens") or 0)
+                fresh = int(u.get("input_tokens") or 0) + int(u.get("cache_creation_input_tokens") or 0)
+                output = int(u.get("output_tokens") or 0)
+                usage.model_calls += 1
+                usage.input_tokens += fresh + cached
+                usage.output_tokens += output
+                usage.cached_tokens += cached
+                live[task_id] = live.get(task_id, 0) + fresh + output
             for c in (event.get("message") or {}).get("content", []):
                 if c.get("type") == "text" and c.get("text", "").strip():
                     texts.append(c["text"])
@@ -337,14 +343,18 @@ async def _conclude(rt, task_id: str, proc, outcome, err: str, usage, texts: lis
 
     s = rt.s
     result = got.get("result")
-    if result:
+    live = s.__dict__.get("_live_tokens", {}).pop(task_id, 0)
+    if result and result.get("usage"):
         u = result.get("usage") or {}
         usage.model_calls = int(result.get("num_turns") or 0)
         usage.input_tokens = int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0) \
             + int(u.get("cache_creation_input_tokens") or 0)
         usage.output_tokens = int(u.get("output_tokens") or 0)
         usage.cached_tokens = int(u.get("cache_read_input_tokens") or 0)
-        s.journal.append(rt.id, "model_response", {"finish": result.get("subtype"), "tool_calls": 0,
+    elif live and not (usage.input_tokens or usage.output_tokens):
+        usage.input_tokens = live
+    if result or usage.input_tokens or usage.output_tokens:
+        s.journal.append(rt.id, "model_response", {"finish": (result or {}).get("subtype") or outcome or "interrupted", "tool_calls": 0,
                                                    "input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
                                                    "cached_tokens": usage.cached_tokens,
                                                    "engine": NAME, "cost_usd": cost, **(extra or {})}, task_id=task_id)

@@ -232,6 +232,8 @@ def stage(zip_path: Path, app: Path | None = None) -> dict:
         top = tops[0] if len(tops) == 1 and tops[0].is_dir() else work
         if not (top / "Lumen.cmd").exists() or not (top / "daemon" / "codedoctor" / "__init__.py").exists():
             raise UpdateError("压缩包里不是 Lumen（没有 Lumen.cmd）")
+        if not (top / "python" / "pythonw.exe").is_file():
+            raise UpdateError("更新压缩包缺少便携版所需的 python/pythonw.exe")
         new = app.parent / f"{app.name}.new"
         shutil.rmtree(new, ignore_errors=True)
         shutil.move(str(top), str(new))
@@ -244,7 +246,7 @@ def stage(zip_path: Path, app: Path | None = None) -> dict:
 def staged(app: Path | None = None) -> dict | None:
     app = app or app_dir()
     new = app.parent / f"{app.name}.new"
-    return {"folder": str(new), "version": _version_of(new)} if (new / "Lumen.cmd").exists() else None
+    return {"folder": str(new), "version": _version_of(new)} if (new / "Lumen.cmd").is_file() and portable(new) else None
 
 
 def previous(app: Path | None = None) -> dict | None:
