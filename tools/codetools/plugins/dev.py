@@ -14,9 +14,7 @@ import tomllib
 import urllib.error
 import urllib.request
 
-from PIL import Image, ImageDraw
-
-from kit import Action, Field, Plugin, Stop, done, font, need, number, path_of
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of
 
 
 def api_test(a, out):
@@ -124,22 +122,37 @@ def log_read(a, out):
     rows = [['次数', '错误']] + [[c, k] for k, c in sorted(kinds.items(), key=lambda x: -x[1])[:30]]
     pictures = []
     if hours:
-        w, h = 900, 300
-        im = Image.new('RGB', (w, h), '#fcfcfb')
-        d = ImageDraw.Draw(im)
-        keys = sorted(hours)
-        top = max(hours.values())
-        f = font(13)
-        bw = max(3, min(30, (w - 60) // len(keys) - 2))
-        for i, k in enumerate(keys):
-            x = 40 + i * (w - 60) / len(keys)
-            hi = (h - 60) * hours[k] / top
-            d.rounded_rectangle((x, h - 30 - hi, x + bw, h - 30), 3, fill='#2a78d6')
-        d.text((40, 8), f'每小时的错误数，最多 {top}', font=f, fill='#333')
-        d.text((40, h - 24), keys[0], font=f, fill='#555')
-        d.text((w - 150, h - 24), keys[-1], font=f, fill='#555')
+        import draw
+        from datetime import datetime, timedelta
+
+        # every hour from the first to the last, the quiet ones too: a time axis that skips hours lies about when things happened
+        first = datetime.strptime(min(hours).replace('T', ' '), '%Y-%m-%d %H')
+        final = datetime.strptime(max(hours).replace('T', ' '), '%Y-%m-%d %H')
+        span = int((final - first).total_seconds() // 3600) + 1
+        by_day = span > 24 * 14
+        counts: dict = {}
+        for k, v in hours.items():
+            at = datetime.strptime(k.replace('T', ' '), '%Y-%m-%d %H')
+            key = at.replace(hour=0) if by_day else at
+            counts[key] = counts.get(key, 0) + v
+        step = timedelta(days=1) if by_day else timedelta(hours=1)
+        keys, at = [], first.replace(hour=0) if by_day else first
+        while at <= final:
+            keys.append(at)
+            at += step
+        values = [counts.get(k, 0) for k in keys]
+        peak = max(range(len(values)), key=lambda i: values[i])
+        slot = 820 / max(1, len(keys))
+        if by_day:
+            every = next(n for n in (1, 2, 7, 14, 28, 10 ** 6) if n * slot >= 56)
+            labels = [k.strftime('%m-%d') if i % every == 0 else '' for i, k in enumerate(keys)]
+        else:  # ticks on round hours; midnight carries the date
+            every = next(n for n in (1, 2, 3, 6, 12, 24) if n * slot >= 84)
+            labels = [(k.strftime('%m-%d %H:00') if k.hour == 0 or i == 0 else k.strftime('%H:00')) if k.hour % every == 0 or i == 0 else '' for i, k in enumerate(keys)]
         p = out / 'errors.png'
-        im.save(p)
+        draw.bar_chart(p, labels, values, title=draw.tr('每天的问题数') if by_day else draw.tr('每小时的问题数'),
+                       sub=f'{draw.tr("最多")} {values[peak]}：{keys[peak].strftime("%Y-%m-%d" if by_day else "%Y-%m-%d %H:00")}',
+                       ylabel=draw.tr('条'), highlight={peak: draw.ORANGE}, yfmt=lambda v: f'{v:g}', every=1)
         pictures.append(p)
     return done(f'{len(lines)} 行，{sum(kinds.values())} 处问题，{len(kinds)} 种', table=rows, pictures=pictures, files=pictures)
 

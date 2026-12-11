@@ -1,6 +1,7 @@
 """The person's own files: pictures, PDFs, tidying, disk space, backups, comparing, searching. Nothing here deletes: files are moved or copied, and only after a plan was shown."""
 from __future__ import annotations
 
+from contextlib import closing
 from datetime import datetime
 import hashlib
 import json
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import tempfile
 import zipfile
 
 from PIL import Image, ImageDraw
@@ -63,36 +65,93 @@ def image_batch(a, out):
     return done(f'{len(made)} 张，从 {human(before)} 变成 {human(after)}', f'原图没有动，新图在 {out}', files=made[:40], pictures=made[:1])
 
 
+def _open_upright(p: Path):
+    """A picture the way the camera held it (phones store most photos sideways with a note saying which way is up)."""
+    from PIL import ImageOps
+
+    im = Image.open(p)
+    try:
+        im = ImageOps.exif_transpose(im)
+    except (OSError, ValueError, SyntaxError):
+        pass
+    return im
+
+
 def image_sheet(a, out):
-    """All the pictures of a folder on one page."""
-    items = images_of(path_of(a, 'folder'))
+    """All the pictures of a folder on contact sheets: each whole in its own cell, with its name, size in pixels and on disk."""
+    import draw
+    from draw import INK, INK2, INK3, Svg, fit, tr
+
+    folder = path_of(a, 'folder')
+    items = images_of(folder)
     if not items:
         raise Stop('这个文件夹里没有图片')
-    cols = 5
-    cell = 240
-    rows = (len(items) + cols - 1) // cols
-    sheet = Image.new('RGB', (cols * cell, rows * (cell + 26)), 'white')
-    d = ImageDraw.Draw(sheet)
-    f = font(14)
-    for i, p in enumerate(items[:200]):
-        im = Image.open(p).convert('RGB')
-        im.thumbnail((cell - 12, cell - 12))
-        x, y = (i % cols) * cell, (i // cols) * (cell + 26)
-        sheet.paste(im, (x + (cell - im.width) // 2, y + (cell - im.height) // 2))
-        d.text((x + 8, y + cell + 2), p.name[:28], font=f, fill='#444')
-    path = out / 'sheet.jpg'
-    sheet.save(path, quality=88)
-    return done(f'{len(items)} 张图', files=[path], pictures=[path])
+    cols = max(2, min(8, int(number(a, 'columns', 4))))
+    cover = str(a.get('fill') or '') in ('裁成方块', 'cover')
+    per_page = cols * 6
+    cell, gap, label = 280, 16, 46
+    W = 40 * 2 + cols * cell + (cols - 1) * gap
+    pages, warnings = [], []
+    total = sum(p.stat().st_size for p in items)
+    for start in range(0, len(items), per_page):
+        chunk = items[start:start + per_page]
+        rows = (len(chunk) + cols - 1) // cols
+        H = 120 + rows * (cell + label + gap) + 24
+        s = Svg(W, H)
+        s.text(40, 50, fit(folder.name or str(folder), 20, W - 300, True), 20, INK, bold=True)
+        sub = f'{len(items)} ' + tr('张') + f'  ·  {human(total)}'
+        if len(items) > per_page:
+            sub += '  ·  ' + tr(f'第 {start // per_page + 1} / {(len(items) + per_page - 1) // per_page} 页')
+        s.text(40, 76, sub, 12.5, INK2)
+        spots = []
+        for i, p in enumerate(chunk):
+            x, y = 40 + (i % cols) * (cell + gap), 104 + (i // cols) * (cell + label + gap)
+            s.rect(x, y, cell, cell, '#f3f4f6', r=10)
+            try:
+                with _open_upright(p) as im:
+                    dims = f'{im.width}×{im.height}'
+            except OSError:
+                dims = tr('打不开')
+            s.text(x + 2, y + cell + 20, fit(p.name, 12.5, cell - 4), 12.5, INK)
+            s.text(x + 2, y + cell + 38, f'{dims}  ·  {human(p.stat().st_size)}', 11, INK3)
+            spots.append((p, x, y))
+        sheet = draw.image(s, 1)
+        for p, x, y in spots:
+            try:
+                im = _open_upright(p).convert('RGBA')
+            except OSError:
+                warnings.append(f'打不开：{p.name}')
+                continue
+            if cover:
+                side = min(im.size)
+                im = im.crop(((im.width - side) // 2, (im.height - side) // 2, (im.width + side) // 2, (im.height + side) // 2))
+                im = im.resize((cell, cell), Image.LANCZOS)
+            else:
+                im.thumbnail((cell - 20, cell - 20), Image.LANCZOS)
+            from PIL import ImageDraw
+            mask = Image.new('L', (im.width * 2, im.height * 2), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.width * 2 - 1, im.height * 2 - 1), radius=12 if cover else 6, fill=255)
+            mask = mask.resize(im.size, Image.LANCZOS)
+            im.putalpha(_mul(im.getchannel('A'), mask))
+            sheet.alpha_composite(im, (x + (cell - im.width) // 2, y + (cell - im.height) // 2))
+        path = out / (f'sheet_{start // per_page + 1}.jpg' if len(items) > per_page else 'sheet.jpg')
+        sheet.convert('RGB').save(path, quality=92)
+        pages.append(path)
+    return done(f'{len(items)} 张图，{len(pages)} 页总览', files=pages, pictures=pages[:3], warnings=warnings)
+
+
+def _mul(a, b):
+    from PIL import ImageChops
+    return ImageChops.multiply(a, b)
 
 
 # --- PDF -------------------------------------------------------------------------------------------------------------
 
 def _pdf(path: Path):
-    from PySide6.QtCore import QCoreApplication
     from PySide6.QtPdf import QPdfDocument
 
-    if QCoreApplication.instance() is None:
-        QCoreApplication._kept = QCoreApplication([])
+    import draw
+    draw.qt()  # a QGuiApplication: a bare QCoreApplication here would leave the pictures drawn later in the same run without fonts
     doc = QPdfDocument()
     doc.load(str(path))
     if doc.pageCount() < 1:
@@ -222,93 +281,269 @@ def dupes(a, out):
     return done(f'{len(found)} 组重复，多占了 {human(waste)}。没有删除任何文件', table=rows, files=[report])
 
 
-def disk(a, out):
-    """Where the space went: a map of a folder, biggest first."""
-    folder = path_of(a, 'folder')
-    sizes, kinds, big = {}, {}, []
-    for p in walk(folder):
+def _scan(folder: Path):
+    """Every file under folder, two levels deep in the totals: (top name, second name or None, size, path). Junctions and
+    links are not followed (a link to another drive is not space used here); folders that cannot be read are counted."""
+    stack = [(folder, None, None)]
+    unread = 0
+    while stack:
+        here, top, second = stack.pop()
         try:
-            size = p.stat().st_size
+            entries = list(os.scandir(here))
         except OSError:
+            unread += 1
             continue
-        top = p.relative_to(folder).parts[0]
-        sizes[top] = sizes.get(top, 0) + size
-        kinds[p.suffix.lower() or '无'] = kinds.get(p.suffix.lower() or '无', 0) + size
-        big.append((size, p))
-    total = sum(sizes.values())
+        for e in entries:
+            try:
+                if e.is_symlink() or (getattr(e, 'is_junction', None) and e.is_junction()):
+                    continue
+                if top is None:  # in the folder itself
+                    where = (e.name, None)
+                elif second is None:  # in one of its folders
+                    where = (top, e.name)
+                else:
+                    where = (top, second)
+                if e.is_dir(follow_symlinks=False):
+                    stack.append((Path(e.path), *where))
+                else:
+                    yield where[0], where[1], e.stat(follow_symlinks=False).st_size, e.path, False
+            except OSError:
+                unread += 1
+    yield None, None, unread, None, None
+
+
+def squarify(items: list, x: float, y: float, w: float, h: float) -> list:
+    """Rectangles as near to square as they can be, biggest first (Bruls, Huizing and van Wijk). items: [(value, key)]."""
+    items = [(v, k) for v, k in items if v > 0]
+    total = sum(v for v, _ in items)
+    if not items or w <= 0 or h <= 0:
+        return []
+    scale = w * h / total
+    rest = [(v * scale, k) for v, k in sorted(items, key=lambda i: -i[0])]
+    out = []
+
+    def worst(row, side):
+        s = sum(r for r, _ in row)
+        return max(max(side * side * r / (s * s), s * s / (side * side * r)) for r, _ in row)
+
+    while rest:
+        side = min(w, h)
+        row = [rest.pop(0)]
+        while rest and worst(row + [rest[0]], side) <= worst(row, side):
+            row.append(rest.pop(0))
+        s = sum(r for r, _ in row)
+        if w >= h:  # a column on the left
+            cw = s / h
+            yy = y
+            for r, k in row:
+                out.append((k, x, yy, cw, r / cw))
+                yy += r / cw
+            x, w = x + cw, w - cw
+        else:  # a row on top
+            rh = s / w
+            xx = x
+            for r, k in row:
+                out.append((k, xx, y, r / rh, rh))
+                xx += r / rh
+            y, h = y + rh, h - rh
+    return out
+
+
+def disk(a, out):
+    """Where the space went: a two-level map of a folder (folders and what is in them), the kinds of file, the biggest files."""
+    import draw
+    from draw import INK, INK2, INK3, Svg, fit, tr, width
+
+    folder = path_of(a, 'folder')
+    if not folder.is_dir():
+        raise Stop(f'这不是文件夹：{folder}')
+    top, second, kinds, big = {}, {}, {}, []
+    is_dir_top = set()
+    count, unread = 0, 0
+    for t, s, size, path, _ in _scan(folder):
+        if t is None:
+            unread = size
+            continue
+        count += 1
+        top[t] = top.get(t, 0) + size
+        if s is not None:
+            is_dir_top.add(t)
+            second[(t, s)] = second.get((t, s), 0) + size
+        ext = os.path.splitext(path)[1].lower() or tr('无扩展名')
+        kinds[ext] = kinds.get(ext, 0) + size
+        big.append((size, path))
+    total = sum(top.values())
     if not total:
         raise Stop('这个文件夹是空的')
     big = sorted(big, key=lambda x: -x[0])[:12]
-    w, h = 1100, 620
-    im = Image.new('RGB', (w, h), 'white')
-    d = ImageDraw.Draw(im)
-    colours = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948']
-    items = sorted(sizes.items(), key=lambda x: -x[1])
-    if len(items) > 8:
-        items = items[:7] + [('其他', sum(v for _, v in items[7:]))]
-    x, y, rw, rh = 0.0, 0.0, float(w), float(h)
-    f = font(20, True)
-    for i, (name, size) in enumerate(items):  # each takes a slice off the longer side: the squarest simple map
-        share = size / max(1, sum(v for _, v in items[i:]))
-        if rw >= rh:
-            bw = rw * share
-            box = (x, y, x + bw, y + rh)
-            x += bw
-            rw -= bw
-        else:
-            bh = rh * share
-            box = (x, y, x + rw, y + bh)
-            y += bh
-            rh -= bh
-        d.rectangle(box, fill=colours[i], outline='white', width=3)
-        if box[2] - box[0] > 90 and box[3] - box[1] > 60:
-            d.text((box[0] + 12, box[1] + 10), f'{name[:18]}\n{human(size)}', font=f, fill='white')
+    W, H = 1280, 800
+    s = Svg(W, H)
+    s.text(32, 44, tr('空间都被谁占了'), 20, INK, bold=True)
+    s.text(32, 70, f'{fit(str(folder), 12.5, 640)}   ·   {human(total)}   ·   {count:,} ' + tr('个文件'), 12.5, INK2)
+    mx, my, mw, mh = 32, 96, 860, H - 96 - 32
+    # the big folders keep their own colour; the rest share a grey
+    order = sorted(top.items(), key=lambda kv: -kv[1])
+    colour = {}
+    for k, (name, size) in enumerate(order):
+        colour[name] = draw.SERIES[k] if k < 8 and size / total >= .01 else '#8a94a3'
+    rects = squarify([(v, k) for k, v in order], mx, my, mw, mh)
+    gap = 2
+    for name, x, y, w, h in rects:
+        hue = colour[name]
+        x, y, w, h = x + gap / 2, y + gap / 2, w - gap, h - gap
+        s.rect(x, y, w, h, draw.tint(hue, .16), r=3)
+        head = 26 if h > 60 and w > 70 else 0
+        label = f'{name}{"/" if name in is_dir_top else ""}'
+        if head:
+            both = w > width(label, 13, True) + width(human(top[name]), 12) + 30
+            s.text(x + 9, y + 18, label if both else fit(label, 13, w - 18, True), 13, INK, bold=True)
+            if both:
+                s.text(x + w - 9, y + 18, human(top[name]), 12, INK2, anchor='end')
+        elif w > 44 and h > 20:
+            s.text(x + 6, y + min(h / 2, 16) + 4, fit(label, 11.5, w - 10), 11.5, INK)
+        if name in is_dir_top and head and h - head > 24 and w > 30:
+            inner = [(v, k[1]) for k, v in second.items() if k[0] == name]
+            loose = top[name] - sum(v for v, _ in inner)
+            for k2, x2, y2, w2, h2 in squarify(inner, x + 4, y + head, w - 8, h - head - 4):
+                share = second.get((name, k2), 0) / max(1, top[name])
+                if min(w2, h2) < 5:  # too thin to be anything but noise: the folder's own tint shows there
+                    continue
+                fill = draw.tint(hue, .28 + .34 * min(1.0, share * 2))
+                s.rect(x2 + 1, y2 + 1, w2 - 2, h2 - 2, fill, r=2)
+                if w2 > 58 and h2 > 34:
+                    s.text(x2 + 7, y2 + 17, fit(k2, 12, w2 - 14), 12, INK)
+                    s.text(x2 + 7, y2 + 32, human(second[(name, k2)]), 11, INK2)
+                elif w2 > 40 and h2 > 18:
+                    s.text(x2 + 5, y2 + h2 / 2 + 4, fit(k2, 11, w2 - 8), 11, INK)
+    # beside the map: kinds of file and the biggest files
+    px = mx + mw + 32
+    pw = W - px - 32
+    s.text(px, 112, tr('按类型'), 14, INK, bold=True)
+    y = 132
+    top_kinds = sorted(kinds.items(), key=lambda kv: -kv[1])[:8]
+    most = top_kinds[0][1] if top_kinds else 1
+    for ext, size in top_kinds:
+        s.text(px, y + 12, fit(ext, 12, 64), 12, INK)
+        bw = max(2, (pw - 140) * size / most)
+        s.rect(px + 72, y + 3, bw, 12, draw.BLUE, r=3)
+        s.text(px + 72 + bw + 8, y + 13, f'{human(size)}', 11.5, INK2)
+        y += 26
+    y += 20
+    s.text(px, y, tr('最大的文件'), 14, INK, bold=True)
+    y += 22
+    for size, path in big[:9]:
+        rel = os.path.relpath(path, folder)
+        s.text(px, y + 12, fit(os.path.basename(rel), 12, pw - 80), 12, INK)
+        s.text(px + pw, y + 12, human(size), 11.5, INK2, anchor='end')
+        s.text(px, y + 28, fit(os.path.dirname(rel) or '.', 11, pw), 11, INK3)
+        y += 40
     path = out / 'disk.png'
-    im.save(path)
-    rows = [['最大的文件', '大小']] + [[str(p.relative_to(folder))[:70], human(s)] for s, p in big]
-    return done(f'一共 {human(total)}', '、'.join(f'{k} {human(v)}' for k, v in sorted(kinds.items(), key=lambda x: -x[1])[:6]), table=rows, files=[path], pictures=[path])
+    draw.render(s, path, 1.5)
+    rows = [['最大的文件', '大小']] + [[os.path.relpath(p, folder)[:70], human(sz)] for sz, p in big]
+    warnings = [f'{unread} 处读不了（没有权限），没算进去'] if unread else []
+    by_top = '、'.join(f'{k} {human(v)}' for k, v in order[:5])
+    return done(f'一共 {human(total)}，{count} 个文件', f'最大的：{by_top}', table=rows, files=[path], pictures=[path], warnings=warnings)
 
 
 # --- backup -----------------------------------------------------------------------------------------------------------
 
+def _backup_index(path: Path) -> dict:
+    if not path.is_file():
+        return {"version": 2, "sources": {}}
+    index = json.loads(path.read_text(encoding="utf-8"))
+    return index if index.get("version") == 2 else {"version": 2, "sources": {}, "legacy": index}
+
+
+def _source_key(folder: Path) -> str:
+    return os.path.normcase(str(folder.resolve()))
+
+
+def _backup_entries(target: Path, args: dict) -> dict:
+    index = _backup_index(target / "backup_index.json")
+    sources = index["sources"]
+    if args.get("legacy") and "legacy" in index:
+        return index["legacy"]
+    if args.get("folder"):
+        entry = sources.get(_source_key(Path(args["folder"])))
+        if entry is None:
+            raise ValueError("找不到这个原目录的备份")
+        return entry
+    if "legacy" in index and not sources:
+        return index["legacy"]
+    if len(sources) == 1 and "legacy" not in index:
+        return next(iter(sources.values()))
+    raise ValueError("请选择原备份目录，或选择旧版备份")
+
+
+def _backup_zip(target: Path, name: str) -> Path:
+    path = target / name
+    if Path(name).name != name or not path.is_file():
+        raise ValueError(f"找不到备份压缩包：{name}")
+    return path
+
+
 def backup(a, out):
-    """Only what changed since the last time goes into a new zip; a list says what is where."""
-    folder = path_of(a, 'folder')
-    target = Path(str(a.get('to') or out))
+    """Archive changed files and publish the index only after the new archive is complete."""
+    folder = path_of(a, 'folder').resolve()
+    target = Path(str(a.get('to') or out)).resolve()
+    if folder == target:
+        raise ValueError("请选择另一个文件夹存放备份")
     target.mkdir(parents=True, exist_ok=True)
     index_path = target / 'backup_index.json'
-    index = json.loads(index_path.read_text(encoding='utf-8')) if index_path.is_file() else {}
-    stamp = f'{datetime.now():%Y%m%d_%H%M%S}'
-    archive = target / f'{folder.name}_{stamp}.zip'
-    changed = 0
-    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
-        for p in walk(folder):
-            rel = p.relative_to(folder).as_posix()
+    with closing(sqlite3.connect(target / ".backup-lock.sqlite3", timeout=20)) as guard:
+        guard.execute("BEGIN IMMEDIATE")
+        index = _backup_index(index_path)
+        entries = index["sources"].setdefault(_source_key(folder), {})
+        fd, name = tempfile.mkstemp(prefix=f"{folder.name}_{datetime.now():%Y%m%d_%H%M%S}_", suffix=".zip", dir=target)
+        os.close(fd)
+        archive = Path(name)
+        changed = []
+        saved = False
+        try:
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as packed:
+                for p in walk(folder):
+                    if target.is_relative_to(folder) and p.is_relative_to(target):
+                        continue
+                    rel = p.relative_to(folder).as_posix()
+                    try:
+                        digest = _hash(p)
+                    except OSError:
+                        continue
+                    previous = entries.get(rel) or {}
+                    if previous.get("hash") != digest or not (target / previous.get("in", "")).is_file():
+                        packed.write(p, rel)
+                        changed.append(rel)
+            if not changed:
+                return done("没有变化，不用备份")
+            with zipfile.ZipFile(archive) as packed:
+                for rel in changed:
+                    with packed.open(rel) as src:
+                        digest = hashlib.file_digest(src, lambda: hashlib.blake2b(digest_size=16)).hexdigest()
+                    entries[rel] = {"hash": digest, "in": archive.name}
+            with tempfile.NamedTemporaryFile(dir=target, suffix=".tmp", mode="w", encoding="utf-8", delete=False) as temp:
+                scratch = Path(temp.name)
+                json.dump(index, temp, ensure_ascii=False, indent=0)
             try:
-                digest = _hash(p)
-            except OSError:
-                continue
-            if index.get(rel, {}).get('hash') != digest:
-                z.write(p, rel)
-                index[rel] = {'hash': digest, 'in': archive.name}
-                changed += 1
-    index_path.write_text(json.dumps(index, ensure_ascii=False, indent=0), encoding='utf-8')
-    if not changed:
-        archive.unlink()
-        return done('没有变化，不用备份')
-    return done(f'{changed} 个文件进了新备份，一共记录 {len(index)} 个，{human(archive.stat().st_size)}', files=[archive, index_path])
+                scratch.replace(index_path)
+            finally:
+                scratch.unlink(missing_ok=True)
+            saved = True
+        finally:
+            if not saved:
+                archive.unlink(missing_ok=True)
+    return done(f"{len(changed)} 个文件进了新备份，一共记录 {len(entries)} 个，{human(archive.stat().st_size)}",
+                files=[archive, index_path])
 
 
 def backup_verify(a, out):
     target = path_of(a, 'to')
-    index = json.loads((target / 'backup_index.json').read_text(encoding='utf-8'))
+    index = _backup_entries(target, a)
     bad = []
     for rel, e in index.items():
-        z = target / e['in']
         try:
-            with zipfile.ZipFile(z) as f:
+            with zipfile.ZipFile(_backup_zip(target, e["in"])) as f:
                 h = hashlib.blake2b(f.read(rel), digest_size=16).hexdigest()
-        except (OSError, KeyError, zipfile.BadZipFile):
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
             bad.append(rel)
             continue
         if h != e['hash']:
@@ -318,16 +553,39 @@ def backup_verify(a, out):
 
 def backup_restore(a, out):
     target = path_of(a, 'to')
-    index = json.loads((target / 'backup_index.json').read_text(encoding='utf-8'))
-    dest = Path(str(a.get('dest') or out / 'restored'))
-    count = 0
-    for rel, e in index.items():
-        with zipfile.ZipFile(target / e['in']) as f:
-            p = dest / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(f.read(rel))
-            count += 1
-    return done(f'恢复了 {count} 个文件到 {dest}')
+    index = _backup_entries(target, a)
+    dest = Path(str(a.get("dest") or out / "restored")).resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".lumen-restore-", dir=dest.parent) as tmp:
+        stage = Path(tmp)
+        restore = []
+        for i, (rel, entry) in enumerate(index.items()):
+            path = (dest / rel).resolve()
+            if path == dest or not path.is_relative_to(dest) or path.exists() and not path.is_file():
+                raise ValueError(f"不能恢复到这个位置：{path}")
+            incoming = stage / f"file-{i}"
+            with zipfile.ZipFile(_backup_zip(target, entry["in"])) as packed, packed.open(rel) as src, incoming.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            if _hash(incoming) != entry["hash"]:
+                raise ValueError(f"备份内容校验失败：{rel}")
+            restore.append((path, incoming))
+        applied = []
+        try:
+            for i, (path, incoming) in enumerate(restore):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                previous = stage / f"previous-{i}" if path.is_file() else None
+                if previous is not None:
+                    shutil.copy2(path, previous)
+                incoming.replace(path)
+                applied.append((path, previous))
+        except OSError:
+            for path, previous in reversed(applied):
+                if previous is not None:
+                    previous.replace(path)
+                else:
+                    path.unlink(missing_ok=True)
+            raise
+    return done(f"恢复了 {len(index)} 个文件到 {dest}")
 
 
 # --- comparing and finding ---------------------------------------------------------------------------------------------
@@ -465,7 +723,8 @@ def _search_sample(o):
 PLUGINS = [
     Plugin('images', '批量修图', '文件', '一次缩小、转格式、加水印，或拼成一页。原图不动', [
         Action('batch', '批量处理', [Field('folder', '图片文件夹', 'folder'), Field('width', '最大宽度', 'number', 1600), Field('format', '格式', 'choice', 'jpg', ('jpg', 'png', 'webp')), Field('quality', '质量', 'number', 85), Field('watermark', '水印文字')], image_batch, sample={'_setup': _images, 'watermark': 'Lumen'}),
-        Action('sheet', '拼成总览图', [Field('folder', '图片文件夹', 'folder')], image_sheet, sample={'_setup': _images})]),
+        Action('sheet', '拼成总览图', [Field('folder', '图片文件夹', 'folder'), Field('columns', '每行几张', 'number', 4), Field('fill', '放法', 'choice', '完整放入', ('完整放入', '裁成方块'))],
+               image_sheet, sample={'_setup': _images})]),
     Plugin('pdf', 'PDF 工具', '文件', '提取文字，转成图片，图片合成 PDF', [
         Action('text', '提取文字', [Field('file', 'PDF 文件', 'file')], pdf_text, sample={'_setup': _pdf_sample}),
         Action('images', '每页转图片', [Field('file', 'PDF 文件', 'file'), Field('width', '宽度', 'number', 1400)], pdf_images, sample={'_setup': _pdf_sample}),
@@ -480,8 +739,11 @@ PLUGINS = [
         Action('map', '分析', [Field('folder', '文件夹', 'folder')], disk, sample={'_setup': _mess})]),
     Plugin('backup', '增量备份', '文件', '只备份变过的文件，能校验，能恢复', [
         Action('run', '备份', [Field('folder', '要备份的文件夹', 'folder'), Field('to', '存到哪里', 'folder')], backup, sample={'_setup': _mess}),
-        Action('verify', '校验', [Field('to', '备份文件夹', 'folder')], backup_verify, sample={'_setup': _backup_sample}),
-        Action('restore', '恢复', [Field('to', '备份文件夹', 'folder'), Field('dest', '恢复到哪里', 'folder')], backup_restore, sample={'_setup': _backup_sample})]),
+        Action('verify', '校验', [Field('to', '备份文件夹', 'folder'), Field('folder', '原备份目录', 'folder'),
+                                Field('legacy', '旧版备份', 'check', False)], backup_verify, sample={'_setup': _backup_sample}),
+        Action('restore', '恢复', [Field('to', '备份文件夹', 'folder'), Field('dest', '恢复到哪里', 'folder'),
+                                 Field('folder', '原备份目录', 'folder'), Field('legacy', '旧版备份', 'check', False)],
+               backup_restore, sample={'_setup': _backup_sample})]),
     Plugin('compare', '比较差异', '文件', '比较两个文件或两个文件夹', [
         Action('run', '比较', [Field('left', '左边', 'folder'), Field('right', '右边', 'folder')], compare, sample={'_setup': _two})]),
     Plugin('finder', '全文搜索', '文件', '给文件夹建索引，一瞬间搜到文件里的字', [

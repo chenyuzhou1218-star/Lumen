@@ -12,9 +12,7 @@ import re
 import zipfile
 from xml.sax.saxutils import escape
 
-from PIL import Image, ImageDraw
-
-from kit import Action, Field, Plugin, Stop, done, font, need, number, path_of
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of
 
 OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b, ast.Mod: lambda a, b: a % b, ast.FloorDiv: lambda a, b: a // b}
 FUNCS = {k: getattr(math, k) for k in ('sin', 'cos', 'tan', 'sqrt', 'log', 'log10', 'exp', 'floor', 'ceil', 'radians', 'degrees', 'asin', 'acos', 'atan')} | {'abs': abs, 'round': round, 'max': max, 'min': min}
@@ -75,54 +73,64 @@ def calc(a, out):
 
 
 def plot(a, out):
-    expr = str(need(a, 'expr', '函数'))
+    """One or more functions of x (separate them with ;), with axes, the zeros and the highest and lowest points marked."""
+    import draw
+
+    exprs = [e.strip() for e in re.split(r'[;；\n]', str(need(a, 'expr', '函数'))) if e.strip()][:6]
     lo, hi = number(a, 'from', -10), number(a, 'to', 10)
     if hi <= lo:
         raise Stop('右端要大于左端')
-    n = 400
-    pts = []
-    tree = ast.parse(expr.replace('^', '**'), mode='eval')
-    for i in range(n + 1):
-        x = lo + (hi - lo) * i / n
+    n = 800
+    series, said, every_y = [], [], []
+    for expr in exprs:
         try:
-            y = float(_value(tree, {**NAMES, 'x': x}))
-            if math.isfinite(y):
-                pts.append((x, y))
-        except (ValueError, ZeroDivisionError, OverflowError, TypeError):
-            pass
-    if not pts:
-        raise Stop('这个区间里算不出值')
-    ys = sorted(p[1] for p in pts)
-    ylo, yhi = ys[len(ys) // 100], ys[-1 - len(ys) // 100]
+            tree = ast.parse(expr.replace('^', '**').removeprefix('y=').removeprefix('y ='), mode='eval')
+        except SyntaxError as e:
+            raise Stop(f'算式写错了：{expr}') from e
+        pts = []
+        for i in range(n + 1):
+            x = lo + (hi - lo) * i / n
+            try:
+                y = float(_value(tree, {**NAMES, 'x': x}))
+            except (ValueError, ZeroDivisionError, OverflowError, TypeError, Stop):
+                y = math.nan
+            pts.append((x, y if math.isfinite(y) else math.nan))
+        good = [p for p in pts if math.isfinite(p[1])]
+        if not good:
+            raise Stop(f'{expr} 在这个区间里算不出值')
+        series.append({'name': f'y = {expr}', 'points': pts})
+        every_y += [p[1] for p in good]
+        top, bottom = max(good, key=lambda p: p[1]), min(good, key=lambda p: p[1])
+        steps = sorted(abs(y1 - y0) for (_, y0), (_, y1) in zip(pts, pts[1:]) if math.isfinite(y0) and math.isfinite(y1))
+        usual = steps[len(steps) // 2] if steps else 0
+        # a sign change is a zero only where the curve moves as it usually does: across a pole (tan at π/2) it leaps
+        zeros = [round(x0 - y0 * (x1 - x0) / (y1 - y0), 4) if y1 != y0 else x0 for (x0, y0), (x1, y1) in zip(pts, pts[1:])
+                 if math.isfinite(y0) and math.isfinite(y1) and (y0 == 0 or y0 * y1 < 0) and abs(y1 - y0) <= max(usual * 20, 1e-12)]
+        said.append(f'y = {expr}：最高 ({top[0]:.4g}, {top[1]:.4g})，最低 ({bottom[0]:.4g}, {bottom[1]:.4g})'
+                    + (f'，过零点 x ≈ {", ".join(f"{z:g}" for z in zeros[:8])}' if zeros else '，没有过零点'))
+    ys = sorted(every_y)
+    ylo, yhi = ys[len(ys) // 100], ys[-1 - len(ys) // 100]  # a pole (tan, 1/x) must not flatten the rest
     if yhi == ylo:
-        yhi += 1
-    w, h = 900, 520
-    im = Image.new('RGB', (w, h), '#fcfcfb')
-    d = ImageDraw.Draw(im)
-    fx = lambda x: 50 + (x - lo) / (hi - lo) * (w - 70)  # noqa: E731
-    fy = lambda y: h - 40 - (y - ylo) / (yhi - ylo) * (h - 70)  # noqa: E731
-    if lo < 0 < hi:
-        d.line((fx(0), 20, fx(0), h - 40), fill='#cccccc')
-    if ylo < 0 < yhi:
-        d.line((50, fy(0), w - 20, fy(0)), fill='#cccccc')
-    last = None
-    for x, y in pts:
-        if ylo - (yhi - ylo) <= y <= yhi + (yhi - ylo):
-            p = (fx(x), fy(y))
-            if last and abs(p[1] - last[1]) < h:
-                d.line((*last, *p), fill='#2a78d6', width=2)
-            last = p
-        else:
-            last = None
-    f = font(14)
-    d.text((54, 8), f'y = {expr}', font=f, fill='#333')
-    d.text((50, h - 28), f'{lo:g}', font=f, fill='#555')
-    d.text((w - 60, h - 28), f'{hi:g}', font=f, fill='#555')
-    d.text((6, 20), f'{yhi:.3g}', font=f, fill='#555')
-    d.text((6, h - 56), f'{ylo:.3g}', font=f, fill='#555')
+        ylo, yhi = ylo - 1, yhi + 1
+    span = yhi - ylo
+    for se in series:  # a jump across the whole picture is a pole: the line breaks there
+        pts = se['points']
+        broken = [pts[0]]
+        for p0, p1 in zip(pts, pts[1:]):
+            if math.isfinite(p0[1]) and math.isfinite(p1[1]) and abs(p1[1] - p0[1]) > span * .8:
+                broken.append((p1[0], math.nan))
+            broken.append(p1)
+        se['points'] = broken
+    marks = []
+    if len(series) == 1:
+        good = [p for p in series[0]['points'] if math.isfinite(p[1]) and ylo <= p[1] <= yhi]
+        if good:
+            top = max(good, key=lambda p: p[1])
+            marks.append((top[0], top[1], f'({top[0]:.3g}, {top[1]:.3g})'))
     path = out / 'plot.png'
-    im.save(path)
-    return done(f'x 从 {lo:g} 到 {hi:g}', files=[path], pictures=[path])
+    draw.line_chart(path, series, svg_path=out / 'plot.svg', title=' ,  '.join(s['name'] for s in series) if len(series) == 1 else draw.tr('函数图像'),
+                    sub=f'x ∈ [{lo:g}, {hi:g}]', xlabel='x', ylabel='y', ylim=(ylo - span * .06, yhi + span * .06), xlim=(lo, hi), marks=marks)
+    return done(*said, files=[path, out / 'plot.svg'], pictures=[path])
 
 
 UNITS = {'长度': {'米': 1, '千米': 1000, '厘米': .01, '毫米': .001, '英寸': .0254, '英尺': .3048, '英里': 1609.344, '市尺': 1 / 3}, '重量': {'千克': 1, '克': .001, '吨': 1000, '斤': .5, '磅': .45359237, '盎司': .0283495},
@@ -229,24 +237,29 @@ def circuit(a, out):
 
 
 def rc(a, out):
-    """A capacitor charging through a resistor, stepped in time."""
+    """A capacitor charging through a resistor, then let go: the voltage over time, with τ and 5τ marked."""
+    import draw
+
     r, c, v = number(a, 'r', 1000), number(a, 'c', 1e-6), number(a, 'v', 5)
+    if r <= 0 or c <= 0:
+        raise Stop('电阻和电容要大于零')
     tau = r * c
-    w, h = 800, 360
-    im = Image.new('RGB', (w, h), '#fcfcfb')
-    d = ImageDraw.Draw(im)
-    pts = []
-    q = 0.0
-    dt = tau / 200
-    for i in range(1000):
-        pts.append((50 + i * (w - 80) / 1000, h - 40 - q / v * (h - 80)))
-        q += (v - q) / tau * dt
-    d.line(pts, fill='#2a78d6', width=2)
-    f = font(14)
-    d.text((54, 10), f'时间常数 {tau * 1000:.3g} ms，五倍后基本充满', font=f, fill='#333')
+    unit, k = (('s', 1) if tau >= .5 else ('ms', 1e3) if tau >= 5e-4 else ('µs', 1e6))
+    end = 6 * tau
+    charge = [(i * end / 400 * k, v * (1 - math.exp(-(i * end / 400) / tau))) for i in range(401)]
+    current = [(x, v / r * math.exp(-(x / k) / tau) * 1e3) for x, _ in charge]
     path = out / 'rc.png'
-    im.save(path)
-    return done(f'τ = {tau:.3g} 秒，一个 τ 后 {v * (1 - math.exp(-1)):.3g} V', files=[path], pictures=[path])
+    draw.line_chart(path, [{'name': draw.tr('电容电压'), 'points': charge}], title=draw.tr('RC 充电'),
+                    sub=f'R = {draw.si(r, "Ω")}  ·  C = {draw.si(c, "F")}  ·  V = {v:g} V  ·  τ = RC = {tau * k:.4g} {unit}',
+                    xlabel=draw.tr('时间') + f' ({unit})', ylabel=draw.tr('电压') + ' (V)', y_zero=True, area=True,
+                    hlines=[(v, draw.tr('电源') + f' {v:g} V')], vlines=[(tau * k, '1τ'), (5 * tau * k, '5τ')],
+                    marks=[(tau * k, v * (1 - math.exp(-1)), f'63.2% · {v * (1 - math.exp(-1)):.3g} V'), (5 * tau * k, v * (1 - math.exp(-5)), f'99.3% · {v * (1 - math.exp(-5)):.3g} V')])
+    ipath = out / 'rc_current.png'
+    draw.line_chart(ipath, [{'name': draw.tr('电流'), 'points': current, 'colour': draw.ORANGE}], title=draw.tr('充电电流'),
+                    sub=f'I₀ = V / R = {v / r * 1e3:.4g} mA', xlabel=draw.tr('时间') + f' ({unit})', ylabel=draw.tr('电流') + ' (mA)', y_zero=True, h=360,
+                    vlines=[(tau * k, '1τ')], marks=[(tau * k, v / r * 1e3 * math.exp(-1), f'36.8% · {v / r * 1e3 * math.exp(-1):.3g} mA')])
+    return done(f'τ = {tau * k:.4g} {unit}，一个 τ 后 {v * (1 - math.exp(-1)):.3g} V（63.2%），5τ = {5 * tau * k:.4g} {unit} 后 99.3%',
+                f'起始电流 {v / r * 1e3:.4g} mA，电容最后存了 {.5 * c * v * v:.3g} J', files=[path, ipath], pictures=[path, ipath])
 
 
 # --- logic ------------------------------------------------------------------------------------------------------------
@@ -360,93 +373,158 @@ def logic(a, out):
 
 # --- physics ----------------------------------------------------------------------------------------------------------
 
-def _gif(frames, out, name):
+def _gif(frames, out, name, still_at: int = -1):
+    """Frames (PIL images) as a looping GIF with one shared palette, so that colours do not flicker from frame to frame."""
+    from PIL import Image
+
     path = out / name
-    frames[0].save(path, save_all=True, append_images=frames[1:], duration=33, loop=0)
+    sheet = Image.new('RGB', (frames[0].width, frames[0].height * min(len(frames), 6)))
+    for i, f in enumerate(frames[::max(1, len(frames) // 6)][:6]):
+        sheet.paste(f.convert('RGB'), (0, i * frames[0].height))
+    pal = sheet.quantize(96, method=Image.Quantize.MEDIANCUT)
+    q = [f.convert('RGB').quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
+    q[0].save(path, save_all=True, append_images=q[1:], duration=40, loop=0, optimize=False)
     still = out / (Path(name).stem + '.png')
-    frames[len(frames) // 2].convert('RGB').save(still)
+    frames[still_at].convert('RGB').save(still)
     return path, still
 
 
+def _rk4(f, s, dt):
+    k1 = f(s)
+    k2 = f(tuple(a_ + dt / 2 * b for a_, b in zip(s, k1)))
+    k3 = f(tuple(a_ + dt / 2 * b for a_, b in zip(s, k2)))
+    k4 = f(tuple(a_ + dt * b for a_, b in zip(s, k3)))
+    return tuple(a_ + dt / 6 * (p + 2 * q + 2 * r_ + t_) for a_, p, q, r_, t_ in zip(s, k1, k2, k3, k4))
+
+
 def throw(a, out):
-    """A throw with air resistance, stepped by Runge-Kutta. Without drag it is the textbook parabola."""
-    v0, angle, drag = number(a, 'speed', 30), math.radians(number(a, 'angle', 45)), number(a, 'drag', .02)
-    g = 9.81
+    """A throw with air resistance, stepped by Runge-Kutta, drawn to scale beside the same throw without air (the textbook parabola)."""
+    import draw
 
-    def f(s):
-        x, y, vx, vy = s
-        speed = math.hypot(vx, vy)
-        return (vx, vy, -drag * speed * vx, -g - drag * speed * vy)
+    v0, deg, drag = number(a, 'speed', 30), number(a, 'angle', 45), number(a, 'drag', .02)
+    if v0 <= 0 or not 0 < deg < 90:
+        raise Stop('速度要大于零，角度在 0 到 90 度之间')
+    g, dt = 9.81, .005
 
-    s = (0.0, 0.0, v0 * math.cos(angle), v0 * math.sin(angle))
-    dt = .01
-    path = [s]
-    while s[1] >= 0 and len(path) < 200000:
-        k1 = f(s)
-        k2 = f(tuple(a_ + dt / 2 * b for a_, b in zip(s, k1)))
-        k3 = f(tuple(a_ + dt / 2 * b for a_, b in zip(s, k2)))
-        k4 = f(tuple(a_ + dt * b for a_, b in zip(s, k3)))
-        s = tuple(a_ + dt / 6 * (p + 2 * q + 2 * r_ + t) for a_, p, q, r_, t in zip(s, k1, k2, k3, k4))
-        path.append(s)
-    reach, top, flight = path[-1][0], max(p[1] for p in path), (len(path) - 1) * dt
-    w, h = 800, 400
-    scale = min((w - 80) / max(reach, 1), (h - 80) / max(top, 1))
+    def fly(k):
+        def f(s):
+            x, y, vx, vy = s
+            sp = math.hypot(vx, vy)
+            return (vx, vy, -k * sp * vx, -g - k * sp * vy)
+        s = (0.0, 0.0, v0 * math.cos(math.radians(deg)), v0 * math.sin(math.radians(deg)))
+        path = [(0.0, s)]
+        t_ = 0.0
+        while len(path) < 400000:
+            n = _rk4(f, s, dt)
+            t_ += dt
+            if n[1] < 0:  # land exactly: the last step cut where it crosses the ground
+                k_ = s[1] / (s[1] - n[1])
+                n = tuple(p + (q - p) * k_ for p, q in zip(s, n))
+                path.append((t_ - dt + dt * k_, n))
+                break
+            s = n
+            path.append((t_, s))
+        return path
+
+    real, bare = fly(drag), fly(0.0)
+    reach, flight = real[-1][1][0], real[-1][0]
+    top = max(real, key=lambda p: p[1][1])
+    impact = math.hypot(real[-1][1][2], real[-1][1][3])
+    xmax = max(reach, bare[-1][1][0]) * 1.04
+    ymax = max(p[1][1] for p in bare) * 1.15
+    ref = {'name': draw.tr('没有空气'), 'points': [(p[1][0], p[1][1]) for p in bare[::20]] + [(bare[-1][1][0], 0)], 'colour': draw.INK3, 'dash': '5 5'}
     frames = []
-    for i in range(0, len(path), max(1, len(path) // 60)):
-        im = Image.new('RGB', (w, h), '#fcfcfb')
-        d = ImageDraw.Draw(im)
-        d.line((30, h - 30, w - 20, h - 30), fill='#888')
-        trail = [(30 + p[0] * scale, h - 30 - p[1] * scale) for p in path[:i + 1:max(1, i // 200 + 1)]]
-        if len(trail) > 1:
-            d.line(trail, fill='#2a78d6', width=2)
-        x, y = 30 + path[i][0] * scale, h - 30 - path[i][1] * scale
-        d.ellipse((x - 7, y - 7, x + 7, y + 7), fill='#eb6834')
-        frames.append(im.quantize(32))
+    tall = int(min(620, max(340, 190 + 760 * ymax / xmax)))  # drawn to scale: the picture is as tall as the throw needs
+    count = 72
+    for i in range(count + 1):
+        k = min(len(real) - 1, round(i / count * (len(real) - 1)))
+        trail = [(p[1][0], p[1][1]) for p in real[:k + 1:15]] + [(real[k][1][0], real[k][1][1])]
+        last = i == count
+        svg = draw.line_svg([ref, {'name': draw.tr('有空气阻力'), 'points': trail, 'colour': draw.BLUE}], title=draw.tr('抛体运动'),
+                            sub=f'v₀ = {v0:g} m/s  ·  {deg:g}°  ·  {draw.tr("阻力系数")} {drag:g}  ·  t = {real[k][0]:.2f} s',
+                            xlabel=draw.tr('距离') + ' (m)', ylabel=draw.tr('高度') + ' (m)', w=900, h=tall, xlim=(0, xmax), ylim=(0, ymax), equal=True, labels=False,
+                            dots=[(real[k][1][0], real[k][1][1], 7, draw.ORANGE)],
+                            marks=[(top[1][0], top[1][1], f'{draw.tr("最高")} {top[1][1]:.1f} m'), (reach, 0, f'{reach:.1f} m')] if last else [])
+        frames.append(draw.image(svg, 1))
+    frames += [frames[-1]] * 25  # rest on the result before it starts again
     gif, still = _gif(frames, out, 'throw.gif')
-    return done(f'飞了 {reach:.1f} 米，最高 {top:.1f} 米，用时 {flight:.2f} 秒', files=[gif], pictures=[still])
+    return done(f'飞了 {reach:.1f} 米，最高 {top[1][1]:.1f} 米，用时 {flight:.2f} 秒，落地速度 {impact:.1f} m/s',
+                f'没有空气时：{bare[-1][1][0]:.1f} 米，最高 {max(p[1][1] for p in bare):.1f} 米，用时 {bare[-1][0]:.2f} 秒', files=[gif, still], pictures=[still])
 
 
 def pendulum(a, out):
-    L, theta, damp = number(a, 'length', 1), math.radians(number(a, 'angle', 40)), number(a, 'damp', .1)
-    w0, om = 0.0, 0.0
-    w, h = 500, 400
+    """A pendulum swinging with the full equation (sin θ, not θ), beside the curve of its angle over time."""
+    import draw
+    from draw import INK, INK2, INK3, Svg
+
+    L, start, damp = number(a, 'length', 1), number(a, 'angle', 40), number(a, 'damp', .1)
+    if L <= 0 or not 0 < abs(start) < 180:
+        raise Stop('长度要大于零，角度在 0 到 180 度之间')
+    g, dt, T = 9.81, .002, 10.0
+    s = (math.radians(start), 0.0)
+    f = lambda s: (s[1], -g / L * math.sin(s[0]) - damp * s[1])  # noqa: E731
+    hist, crossings = [(0.0, s[0])], []
+    t_ = 0.0
+    while t_ < T:
+        n = _rk4(f, s, dt)
+        t_ += dt
+        if s[0] > 0 >= n[0]:
+            crossings.append(t_ - dt + dt * s[0] / (s[0] - n[0]))
+        s = n
+        hist.append((t_, s[0]))
+    small = 2 * math.pi * math.sqrt(L / g)
+    period = crossings[1] - crossings[0] if len(crossings) > 1 else small
     frames = []
-    dt = .005
-    t = 0.0
-    crossings = []
-    last = theta
-    for i in range(int(8 / dt)):
-        om += (-9.81 / L * math.sin(theta) - damp * om) * dt
-        theta += om * dt
-        t += dt
-        if last > 0 >= theta:
-            crossings.append(t)
-        last = theta
-        if i % 12 == 0:
-            im = Image.new('RGB', (w, h), '#fcfcfb')
-            d = ImageDraw.Draw(im)
-            x, y = 250 + math.sin(theta) * 280, 40 + math.cos(theta) * 280
-            d.line((250, 40, x, y), fill='#333', width=3)
-            d.ellipse((x - 18, y - 18, x + 18, y + 18), fill='#2a78d6')
-            frames.append(im.quantize(16))
-    period = (crossings[1] - crossings[0]) if len(crossings) > 1 else 2 * math.pi * math.sqrt(L / 9.81)
-    gif, still = _gif(frames, out, 'pendulum.gif')
-    return done(f'周期约 {period:.3f} 秒（小角度公式给 {2 * math.pi * math.sqrt(L / 9.81):.3f}）', files=[gif], pictures=[still], w0=w0)
+    count = 120
+    amp = max(abs(h[1]) for h in hist)
+    for i in range(count + 1):
+        k = round(i / count * (len(hist) - 1))
+        tt, th = hist[k]
+        chart = draw.line_svg([{'name': 'θ', 'points': [(h[0], math.degrees(h[1])) for h in hist[:k + 1:10]] + [(tt, math.degrees(th))]}],
+                              title='', xlabel=draw.tr('时间') + ' (s)', ylabel=draw.tr('角度') + ' (°)', w=560, h=430, xlim=(0, T),
+                              ylim=(-math.degrees(amp) * 1.15, math.degrees(amp) * 1.15), dots=[(tt, math.degrees(th), 5, draw.BLUE)])
+        sv = Svg(980, 430)
+        sv.text(32, 40, draw.tr('单摆'), 17, INK, bold=True)
+        sv.text(32, 64, f'L = {L:g} m  ·  θ₀ = {start:g}°  ·  {draw.tr("周期")} {period:.3f} s', 12.5, INK2)
+        px, py, rr = 210, 110, 250
+        sv.rect(px - 50, py - 6, 100, 6, '#d5dae1', r=2)
+        sv.line(px, py, px, py + rr + 20, INK3, 1, dash='3 5')
+        arc = math.radians(start)
+        sv.path(f'M{px + rr * math.sin(-arc):.1f} {py + rr * math.cos(arc):.1f}A{rr} {rr} 0 0 0 {px + rr * math.sin(arc):.1f} {py + rr * math.cos(arc):.1f}', '#dfe3e8', 1.4, dash='4 5')
+        bx, by = px + rr * math.sin(th), py + rr * math.cos(th)
+        sv.line(px, py, bx, by, '#3a3f47', 2.2, cap='round')
+        sv.circle(px, py, 4.5, '#3a3f47')
+        sv.circle(bx, by, 19, '#ffffff')
+        sv.circle(bx, by, 16, draw.BLUE)
+        sv.text(px + 14, py + 48, f'θ = {math.degrees(th):+.1f}°', 13, INK, halo='#ffffff')
+        sv.text(32, 412, f't = {tt:.2f} s', 12, INK2)
+        sv.add(f'<g transform="translate(420 0)">{"".join(chart.parts)}</g>')
+        frames.append(draw.image(sv, 1))
+    gif, still = _gif(frames, out, 'pendulum.gif', still_at=len(frames) // 3)
+    return done(f'周期约 {period:.3f} 秒（小角度公式给 {small:.3f}，大角度时真实的更长）',
+                f'{T:g} 秒后摆幅还剩 {abs(math.degrees(hist[-1][1])):.1f}°' if damp else '没有阻尼：摆幅不变', files=[gif, still], pictures=[still])
 
 
 # --- plans ------------------------------------------------------------------------------------------------------------
 
 def plan(a, out):
-    """Tasks with lengths and what they wait for: the dates, the critical path, a chart."""
+    """Tasks with lengths and what they wait for: the dates, the critical path, the slack, and a Gantt chart with a date axis."""
+    import draw
+    from draw import INK, INK2, INK3, Svg, fit, tr, width
+
     tasks = {}
     for line in str(need(a, 'text', '任务')).splitlines():
         p = [x.strip() for x in line.split('|')]
-        if len(p) >= 2:
-            tasks[p[0]] = {'days': float(p[1]), 'after': [x for x in re.split(r'[,，、]', p[2])] if len(p) > 2 and p[2] else []}
+        if len(p) >= 2 and p[0]:
+            try:
+                days = float(p[1])
+            except ValueError as e:
+                raise Stop(f'{p[0]} 的天数要是数字：{p[1]}') from e
+            tasks[p[0]] = {'days': days, 'after': [x.strip() for x in re.split(r'[,，、]', p[2]) if x.strip()] if len(p) > 2 and p[2] else []}
     if not tasks:
         raise Stop('一行一个任务：名字|天数|前置任务')
-    for k, t in tasks.items():
-        for x in t['after']:
+    for k, t_ in tasks.items():
+        for x in t_['after']:
             if x not in tasks:
                 raise Stop(f'{k} 等的“{x}”不在列表里')
     finish, state = {}, {}
@@ -467,23 +545,89 @@ def plan(a, out):
         for x in tasks[k]['after']:
             late[x] = min(late[x], late[k] - tasks[k]['days'])
     critical = [k for k in tasks if abs(late[k] - finish[k]) < 1e-9]
-    start_day = date.fromisoformat(str(a.get('start') or date.today().isoformat()))
-    rows = [['任务', '开始', '结束', '可以拖几天']]
-    w, h = 1000, 70 + 34 * len(tasks)
-    im = Image.new('RGB', (w, h), '#fcfcfb')
-    d = ImageDraw.Draw(im)
-    f = font(15)
-    scale = (w - 230) / total
-    for i, k in enumerate(sorted(tasks, key=lambda k: finish[k] - tasks[k]['days'])):
-        s = finish[k] - tasks[k]['days']
-        rows.append([k, str(start_day + timedelta(days=s)), str(start_day + timedelta(days=finish[k])), f'{late[k] - finish[k]:g}'])
-        y = 40 + i * 34
-        d.text((14, y + 2), k[:12], font=f, fill='#333')
-        d.rounded_rectangle((200 + s * scale, y, 200 + finish[k] * scale, y + 24), 5, fill='#e34948' if k in critical else '#2a78d6')
-    d.text((14, 10), f'共 {total:g} 天，红色是不能耽误的', font=f, fill='#333')
+    try:
+        start_day = date.fromisoformat(str(a.get('start') or date.today().isoformat()))
+    except ValueError as e:
+        raise Stop('开始日期写成 2026-12-14 这样') from e
+    workdays = bool(a.get('workdays'))
+    days_list = []  # the calendar day of each working day
+    d = start_day
+    while len(days_list) < math.ceil(total) + 2:
+        if not workdays or d.weekday() < 5:
+            days_list.append(d)
+        d += timedelta(days=1)
+
+    def on(offset: float) -> date:
+        return days_list[min(len(days_list) - 1, int(math.floor(offset + 1e-9)))]
+
+    def last(k):  # the last day a task is worked on
+        return on(max(finish[k] - 1, finish[k] - tasks[k]['days']))
+
+    order = sorted(tasks, key=lambda k: (finish[k] - tasks[k]['days'], finish[k]))
+    rows = [['任务', '开始', '结束', '天数', '可以拖几天']]
+    for k in order:
+        rows.append([k, str(on(finish[k] - tasks[k]['days'])), str(last(k)), f'{tasks[k]["days"]:g}', f'{late[k] - finish[k]:g}'])
+    # the chart, on calendar days: weekends are drawn even when they are not worked, so that a week looks like a week
+    first, final = start_day, max(last(k) for k in tasks)
+    span = (final - first).days + 1
+    name_w = min(220, max(width(k, 13) for k in tasks) + 36)
+    W = 1200
+    x0, x1 = 32 + name_w, W - 40
+    row_h = 38
+    top = 150
+    H = top + row_h * len(order) + 70
+    s = Svg(W, H)
+    s.text(32, 48, tr('项目排期'), 20, INK, bold=True)
+    s.text(32, 74, f'{first} → {final}  ·  {total:g} ' + (tr('个工作日') if workdays else tr('天')) + f'  ·  {len(tasks)} ' + tr('个任务'), 12.5, INK2)
+    path_txt = ' → '.join(sorted(critical, key=lambda k: finish[k]))
+    s.text(32, 98, fit(tr('关键路径') + '：' + path_txt, 12.5, W - 64), 12.5, INK2)
+    day_w = (x1 - x0) / span
+    X = lambda d_: x0 + (d_ - first).days * day_w  # noqa: E731
+    step = next(n for n in (1, 2, 7, 14, 28, 56) if n * day_w >= 46)
+    for i in range(span):
+        d_ = first + timedelta(days=i)
+        if d_.weekday() >= 5 and day_w >= 3:
+            s.rect(X(d_), top - 8, day_w, row_h * len(order) + 8, '#f5f6f8')
+        if i % step == 0 if step < 7 else d_.weekday() == 0 and (d_ - first).days // 7 % (step // 7) == 0:
+            s.line(X(d_), top - 8, X(d_), top + row_h * len(order), draw.GRID, 1)
+            s.text(X(d_) + 4, top - 16, f'{d_.month}/{d_.day}', 11.5, INK2)
+    s.line(x0, top + row_h * len(order), x1, top + row_h * len(order), draw.AXIS, 1)
+    place = {}
+    for r, k in enumerate(order):
+        y = top + r * row_h
+        b0, b1 = X(on(finish[k] - tasks[k]['days'])), X(last(k)) + day_w
+        place[k] = (b0, b1, y + row_h / 2)
+        s.text(32, y + row_h / 2, fit(k, 13, name_w - 20), 13, INK, middle=True)
+    for k in order:  # what waits for what: a thin elbow from the end of one bar to the start of the next
+        for x in tasks[k]['after']:
+            ax, _, ay = place[x][1], 0, place[x][2]
+            bx, by = place[k][0], place[k][2]
+            mid = min(ax + 6, bx - 3)  # down right after the end, then along the waiting task's own (still empty) row
+            s.path(f'M{ax:.1f} {ay:.1f}H{mid:.1f}V{by:.1f}H{bx - 1:.1f}', '#c4cad3', 1.1)
+    for k in order:
+        b0, b1, cy = place[k]
+        crit = k in critical
+        colour = draw.RED if crit else draw.BLUE
+        slack = late[k] - finish[k]
+        if slack > 1e-9:
+            sx = X(on(late[k] - 1)) + day_w
+            s.add(f'<rect x="{b1:.1f}" y="{cy - 9:.1f}" width="{max(0, sx - b1):.1f}" height="18" rx="4" fill="none" stroke="#b9c2cd" stroke-dasharray="3 3"/>')
+        s.rect(b0, cy - 11, max(3, b1 - b0 - 2), 22, colour, r=5)
+        label = f'{tasks[k]["days"]:g} ' + tr('天')
+        if b1 - b0 > width(label, 11.5) + 14:
+            s.text(b0 + 8, cy, label, 11.5, '#ffffff', middle=True)
+        else:
+            s.text(b1 + 6, cy, label, 11.5, INK2, middle=True)
+    ly = H - 34
+    s.rect(32, ly - 6, 14, 12, draw.RED, r=3)
+    s.text(52, ly, tr('关键路径：耽误一天，整个项目晚一天'), 12, INK2, middle=True)
+    lx = 52 + width(tr('关键路径：耽误一天，整个项目晚一天'), 12) + 28
+    s.rect(lx, ly - 6, 14, 12, draw.BLUE, r=3)
+    s.add(f'<rect x="{lx + 24:.1f}" y="{ly - 6:.1f}" width="22" height="12" rx="3" fill="none" stroke="#b9c2cd" stroke-dasharray="3 3"/>')
+    s.text(lx + 54, ly, tr('有余量：虚线是还能拖的天数'), 12, INK2, middle=True)
     path = out / 'plan.png'
-    im.save(path)
-    return done(f'一共 {total:g} 天，到 {start_day + timedelta(days=total)}', '不能耽误的：' + ' → '.join(sorted(critical, key=lambda k: finish[k])), table=rows, files=[path], pictures=[path])
+    draw.render(s, path, 1.5)
+    return done(f'一共 {total:g} 个工作日，到 {final}' if workdays else f'一共 {total:g} 天，到 {final}', '不能耽误的：' + path_txt, table=rows, files=[path], pictures=[path])
 
 
 # --- a spreadsheet -----------------------------------------------------------------------------------------------------
@@ -534,41 +678,165 @@ def sheet(a, out):
 
 # --- notes ------------------------------------------------------------------------------------------------------------
 
+def _force_layout(names: list, pairs: list, seed: str, w: float, h: float) -> dict:
+    """Fruchterman-Reingold: linked notes pull together, all notes push apart, the heat drops until it settles."""
+    import random
+
+    rnd = random.Random(seed)
+    n = len(names)
+    pos = {k: [rnd.uniform(0, w), rnd.uniform(0, h)] for k in names}
+    k_ = math.sqrt(w * h / max(1, n)) * .62
+    t = w / 8
+    for it in range(260 if n < 150 else 120):
+        disp = {v: [0.0, 0.0] for v in names}
+        for i in range(n):
+            a = names[i]
+            ax, ay = pos[a]
+            for j in range(i + 1, n):
+                b = names[j]
+                dx, dy = ax - pos[b][0], ay - pos[b][1]
+                d2 = dx * dx + dy * dy or .01
+                f = k_ * k_ / d2
+                disp[a][0] += dx * f
+                disp[a][1] += dy * f
+                disp[b][0] -= dx * f
+                disp[b][1] -= dy * f
+        for a, b in pairs:
+            dx, dy = pos[a][0] - pos[b][0], pos[a][1] - pos[b][1]
+            d = math.hypot(dx, dy) or .01
+            f = d / k_
+            disp[a][0] -= dx * f
+            disp[a][1] -= dy * f
+            disp[b][0] += dx * f
+            disp[b][1] += dy * f
+        for v in names:  # a little pull to the middle keeps separate groups from drifting off
+            disp[v][0] += (w / 2 - pos[v][0]) * .02 * k_ / 10
+            disp[v][1] += (h / 2 - pos[v][1]) * .02 * k_ / 10
+            dx, dy = disp[v]
+            d = math.hypot(dx, dy) or .01
+            pos[v][0] += dx / d * min(d, t)
+            pos[v][1] += dy / d * min(d, t)
+        t = max(1.0, t * .975)
+    xs, ys = [p[0] for p in pos.values()], [p[1] for p in pos.values()]
+    sx = (max(xs) - min(xs)) or 1
+    sy = (max(ys) - min(ys)) or 1
+    out = {k: [(p[0] - min(xs)) / sx * w, (p[1] - min(ys)) / sy * h] for k, p in pos.items()}
+    # then no two closer than a label's height: a dot must never sit on another's name
+    keys = list(out)
+    for _ in range(60):
+        moved = False
+        for i in range(len(keys)):
+            for j in range(i + 1, len(keys)):
+                a, b = out[keys[i]], out[keys[j]]
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                if abs(dy) < 26 and abs(dx) < 90:  # a label runs to the right: keep a wide, flat gap
+                    push = (26 - abs(dy)) / 2 + .5
+                    sgn = 1 if dy >= 0 else -1
+                    a[1] -= sgn * push
+                    b[1] += sgn * push
+                    moved = True
+        for v in out.values():
+            v[0] = min(max(v[0], 0), w)
+            v[1] = min(max(v[1], 0), h)
+        if not moved:
+            break
+    return {k: (v[0], v[1]) for k, v in out.items()}
+
+
 def notes(a, out):
     """A folder of Markdown notes linked by [[names]]: who points at whom, what is orphaned, and links that lead nowhere."""
+    import draw
+    from draw import INK, INK2, INK3, Svg, fit, tr, width
+
     folder = path_of(a, 'folder')
     pages = {p.stem: p.read_text(encoding='utf-8', errors='replace') for p in folder.rglob('*.md')}
     if not pages:
         raise Stop('这个文件夹里没有 .md 笔记')
-    links = {k: re.findall(r'\[\[([^\]|#]+)', t) for k, t in pages.items()}
+    links = {k: [x.strip() for x in re.findall(r'\[\[([^\]|#]+)', t)] for k, t in pages.items()}
     back = {k: [] for k in pages}
-    broken = []
+    broken, ghosts = [], {}
     for k, out_links in links.items():
         for t in out_links:
-            t = t.strip()
             if t in back:
-                back[t].append(k)
+                if k not in back[t]:
+                    back[t].append(k)
             else:
                 broken.append(f'{k} 指向不存在的 [[{t}]]')
+                ghosts.setdefault(t, []).append(k)
     alone = [k for k in pages if not links[k] and not back[k]]
-    names = list(pages)
-    w, h = 1000, 800
-    im = Image.new('RGB', (w, h), 'white')
-    d = ImageDraw.Draw(im)
-    place = {k: (w / 2 + (300 + 60 * (i % 2)) * math.cos(i / len(names) * math.tau), h / 2 + (280 + 40 * (i % 2)) * math.sin(i / len(names) * math.tau)) for i, k in enumerate(names)}
-    for k, out_links in links.items():
-        for t in out_links:
-            if t.strip() in place:
-                d.line((*place[k], *place[t.strip()]), fill='#bbbbbb', width=2)
-    f = font(16)
-    for k, (x, y) in place.items():
-        r = 6 + 3 * len(back[k])
-        d.ellipse((x - r, y - r, x + r, y + r), fill='#2a78d6')
-        d.text((x + r + 4, y - 10), k[:14], font=f, fill='#222')
+    linked = [k for k in pages if k not in alone]
+    pairs = sorted({tuple(sorted((k, t))) for k, ls in links.items() for t in ls if t in pages and t != k})
+    # groups: notes that reach each other through links
+    group, gid = {}, 0
+    for k in linked:
+        if k in group:
+            continue
+        stack = [k]
+        while stack:
+            x = stack.pop()
+            if x in group:
+                continue
+            group[x] = gid
+            stack += [b for a_, b in pairs if a_ == x] + [a_ for a_, b in pairs if b == x]
+        gid += 1
+    sizes = {}
+    for k, g in group.items():
+        sizes[g] = sizes.get(g, 0) + 1
+    rank = {g: i for i, g in enumerate(sorted(sizes, key=lambda g: -sizes[g]))}
+    shown = sorted(linked, key=lambda k: -(len(back[k]) + len(links[k])))[:300]
+    ghost_names = list(ghosts)[:40]
+    W, H = 1400, 980
+    top, bottom = 110, (90 if alone else 30)
+    pos = _force_layout(shown + [f'?{g}' for g in ghost_names],
+                        [p for p in pairs if p[0] in shown and p[1] in shown] + [(f'?{g}', k) for g in ghost_names for k in ghosts[g] if k in shown],
+                        folder.name, W - 240, H - top - bottom - 80)
+    X = lambda k: 120 + pos[k][0]  # noqa: E731
+    Y = lambda k: top + 40 + pos[k][1]  # noqa: E731
+    s = Svg(W, H)
+    s.text(40, 50, tr('笔记关系图'), 20, INK, bold=True)
+    s.text(40, 76, f'{len(pages)} ' + tr('篇笔记') + f'  ·  {len(pairs)} ' + tr('条链接') + f'  ·  {len(alone)} ' + tr('个孤岛') + f'  ·  {len(broken)} ' + tr('条断链'), 12.5, INK2)
+    s.text(W - 40, 76, tr('圆越大，被链接得越多；同一种颜色互相连得到'), 12, INK3, anchor='end')
+    colour = lambda k: draw.SERIES[rank[group[k]]] if rank[group[k]] < 8 and sizes[group[k]] > 1 else '#8a94a3'  # noqa: E731
+    for a_, b in pairs:
+        if a_ in pos and b in pos:
+            s.line(X(a_), Y(a_), X(b), Y(b), '#c5ccd6', 1.2)
+    for g in ghost_names:
+        for k in ghosts[g]:
+            if k in pos:
+                s.line(X(k), Y(k), X(f'?{g}'), Y(f'?{g}'), draw.RED, 1.2, dash='4 4', opacity=.7)
+    radius = {k: 5 + 3.2 * math.sqrt(len(back[k])) for k in shown}
+    for k in shown:
+        s.circle(X(k), Y(k), radius[k] + 2.5, '#ffffff')
+        s.circle(X(k), Y(k), radius[k], colour(k))
+    for g in ghost_names:
+        s.circle(X(f'?{g}'), Y(f'?{g}'), 6, '#ffffff', stroke=draw.RED, sw=1.5)
+    many = len(shown) > 80
+    for k in shown:
+        if many and len(back[k]) < 2:
+            continue
+        big = len(back[k]) >= 3
+        s.text(X(k) + radius[k] + 5, Y(k), fit(k, 12, 160), 13 if big else 12, INK if big else INK2, bold=big, middle=True, halo='#ffffff')
+    for g in ghost_names:
+        s.text(X(f'?{g}') + 10, Y(f'?{g}'), fit(g, 12, 160), 12, draw.RED, middle=True, halo='#ffffff')
+    if alone:
+        y = H - 50
+        s.line(40, y - 30, W - 40, y - 30, draw.GRID)
+        s.text(40, y + 4, tr('孤岛'), 12.5, INK2, bold=True)
+        x = 40 + width(tr('孤岛'), 12.5, True) + 20
+        for k in alone:
+            label = fit(k, 12, 150)
+            if x + width(label, 12) + 30 > W - 40:
+                s.text(x, y + 4, '…', 12, INK3)
+                break
+            s.circle(x + 5, y, 5, '#ffffff', stroke='#8a94a3', sw=1.5)
+            s.text(x + 15, y, label, 12, INK2, middle=True)
+            x += width(label, 12) + 40
     path = out / 'graph.png'
-    im.save(path)
+    draw.render(s, path, 1.5)
     rows = [['笔记', '字数', '指出去', '被指向']] + [[k, len(pages[k]), len(links[k]), len(back[k])] for k in sorted(pages, key=lambda k: -len(back[k]))[:40]]
-    return done(f'{len(pages)} 篇笔记，{sum(map(len, links.values()))} 条链接', table=rows, files=[path], pictures=[path], warnings=broken[:20] + [f'{k} 是孤岛：没有任何连接' for k in alone[:10]])
+    hubs = sorted(pages, key=lambda k: -len(back[k]))[:3]
+    return done(f'{len(pages)} 篇笔记，{len(pairs)} 条链接，{len(sizes)} 个群', '被链接最多：' + '、'.join(f'{k}（{len(back[k])}）' for k in hubs if back[k]),
+                table=rows, files=[path], pictures=[path], warnings=broken[:20] + [f'{k} 是孤岛：没有任何连接' for k in alone[:10]])
 
 
 def _notes(o):
@@ -594,7 +862,7 @@ PLUGINS = [
         Action('throw', '抛体', [Field('speed', '速度 m/s', 'number', 30), Field('angle', '角度', 'number', 45), Field('drag', '空气阻力系数', 'number', .02)], throw, sample={'speed': 20}),
         Action('pendulum', '单摆', [Field('length', '长度 m', 'number', 1), Field('angle', '起始角度', 'number', 40), Field('damp', '阻尼', 'number', .1)], pendulum, sample={'length': 1})]),
     Plugin('plan', '项目排期', '科学', '任务和依赖算出日期、关键路径和甘特图', [
-        Action('make', '排期', [Field('text', '名字|天数|前置任务', 'area', '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档'), Field('start', '开始日期', value='')], plan, sample={'text': '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档', 'start': '2026-12-01'})]),
+        Action('make', '排期', [Field('text', '名字|天数|前置任务', 'area', '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档'), Field('start', '开始日期', value=''), Field('workdays', '只算工作日（跳过周末）', 'check', False)], plan, sample={'text': '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档', 'start': '2026-12-01'})]),
     Plugin('sheet', '做 Excel', '科学', '用文字写表格，生成真的 .xlsx，公式也能算', [
         Action('make', '生成', [Field('name', '表名', value='表格'), Field('text', '用 | 分列，公式写 =', 'area', '产品|数量|单价|金额\n茶|3|20|=B2*C2\n咖啡|2|30|=B3*C3\n合计|||=SUM(D2:D3)')], sheet, sample={'text': '产品|数量|单价|金额\n茶|3|20|=B2*C2\n合计|||=SUM(D2:D2)'})]),
     Plugin('notes', '笔记关系图', '科学', '分析 Markdown 笔记的 [[链接]]，找孤岛和断链', [
