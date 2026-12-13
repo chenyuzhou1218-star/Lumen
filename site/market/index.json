@@ -1,0 +1,283 @@
+{
+ "format": 1,
+ "name": "Lumen plugins",
+ "updated": "2026-12-16",
+ "permissions": {
+  "read-files": "reads files or folders the user picks",
+  "change-files": "renames, moves or changes the user's own files (the window asks before each run)",
+  "network": "uses the internet",
+  "programs": "starts other programs on the computer"
+ },
+ "plugins": [
+  {
+   "id": "count-kinds",
+   "name": "文件类型统计",
+   "description": "数一数文件夹里每种文件有几个、占多大，做成表格和 CSV。只读，不改任何文件。",
+   "author": "Lumen",
+   "version": "1.0.0",
+   "permissions": [
+    "read-files"
+   ],
+   "license": "MIT",
+   "names": {
+    "en": "File types"
+   },
+   "descriptions": {
+    "en": "Counts how many files of each type a folder holds and how much room they take, as a table and a CSV. Reads only."
+   },
+   "actions": [
+    "统计"
+   ],
+   "sample": [
+    {
+     "label": "统计",
+     "lines": [
+      "5 个文件，4 种类型"
+     ],
+     "table": [
+      [
+       "类型",
+       "个数",
+       "大小"
+      ],
+      [
+       ".txt",
+       2,
+       "12 B"
+      ],
+      [
+       ".jpg",
+       1,
+       "6 B"
+      ],
+      [
+       ".png",
+       1,
+       "6 B"
+      ],
+      [
+       "(无)",
+       1,
+       "6 B"
+      ]
+     ],
+     "warnings": []
+    }
+   ],
+   "files": {
+    "plugin.py": {
+     "sha256": "44eee28a9012df7e8a653e39461b30dbd1e399965f5cbe40d58d803b2008b00f",
+     "size": 2296,
+     "path": "plugins/count-kinds/plugin.py"
+    }
+   },
+   "checks": {
+    "passed": true,
+    "checker": "1",
+    "date": "2026-12-16"
+   }
+  },
+  {
+   "id": "md-toc",
+   "name": "Markdown 目录",
+   "description": "读一个 Markdown 文件的标题，做出开头带目录的新文件；代码块里的 # 不算标题，原文件不动。",
+   "author": "Lumen",
+   "version": "1.0.0",
+   "permissions": [
+    "read-files"
+   ],
+   "license": "MIT",
+   "names": {
+    "en": "Markdown contents"
+   },
+   "descriptions": {
+    "en": "Reads the headings of a Markdown file and makes a new copy with a table of contents at the top; # inside code blocks is skipped, the original is left alone."
+   },
+   "actions": [
+    "生成目录"
+   ],
+   "sample": [
+    {
+     "label": "生成目录",
+     "lines": [
+      "5 个标题，目录写在 样例_目录.md 的开头",
+      "原文件 样例.md 没有改动"
+     ],
+     "table": [
+      [
+       "级别",
+       "标题"
+      ],
+      [
+       1,
+       "开始"
+      ],
+      [
+       2,
+       "安装"
+      ],
+      [
+       2,
+       "使用"
+      ],
+      [
+       3,
+       "第一步"
+      ],
+      [
+       1,
+       "常见问题"
+      ]
+     ],
+     "warnings": []
+    }
+   ],
+   "files": {
+    "plugin.py": {
+     "sha256": "f7bd8f600731b7708c4a2bb35040950625b9b73cd8e06825d314784fef560564",
+     "size": 2815,
+     "path": "plugins/md-toc/plugin.py"
+    }
+   },
+   "checks": {
+    "passed": true,
+    "checker": "1",
+    "date": "2026-12-16"
+   }
+  },
+  {
+   "id": "rename-by-date",
+   "name": "按拍摄日期改名",
+   "description": "把文件夹里的图片按拍摄日期改成 20240501_102030.jpg 这样的名字：先预览，确认后再改；重名加序号，从不覆盖。",
+   "author": "Lumen",
+   "version": "1.0.1",
+   "permissions": [
+    "read-files",
+    "change-files"
+   ],
+   "license": "MIT",
+   "names": {
+    "en": "Rename by date taken"
+   },
+   "descriptions": {
+    "en": "Renames the pictures in a folder by the date they were taken, like 20240501_102030.jpg: preview first, then rename; a clash gets a number, nothing is overwritten."
+   },
+   "actions": [
+    "预览改名",
+    "真改名"
+   ],
+   "sample": [
+    {
+     "label": "预览改名",
+     "lines": [
+      "找到 5 张图片，其中 5 张将改名，0 张已经是这个名字",
+      "另有 1 个非图片文件，不动",
+      "这只是预览，没有改动任何文件；确认后用“真改名”。"
+     ],
+     "table": [
+      [
+       "原文件名",
+       "新文件名",
+       "日期来源"
+      ],
+      [
+       "20240501_102030.jpg",
+       "20200304_050607.jpg",
+       "文件修改时间"
+      ],
+      [
+       "IMG_1.jpg",
+       "20240501_102030_3.jpg",
+       "EXIF 拍摄时间"
+      ],
+      [
+       "IMG_2.jpg",
+       "20240501_102030_4.jpg",
+       "EXIF 拍摄时间"
+      ],
+      [
+       "photo.png",
+       "20230102_030405.png",
+       "文件修改时间"
+      ],
+      [
+       "pic.JPEG",
+       "20220707_070707.jpeg",
+       "EXIF 修改时间"
+      ]
+     ],
+     "warnings": [
+      "20240501_102030.jpg：读不到拍摄时间，用了文件修改时间",
+      "photo.png：读不到拍摄时间，用了文件修改时间"
+     ]
+    },
+    {
+     "label": "真改名",
+     "lines": [
+      "找到 5 张图片：改名 5 张，名字不变 0 张",
+      "另有 1 个非图片文件，没有动",
+      "改名记录：改名记录.csv"
+     ],
+     "table": [
+      [
+       "原文件名",
+       "新文件名",
+       "日期来源",
+       "结果"
+      ],
+      [
+       "20240501_102030.jpg",
+       "20200304_050607.jpg",
+       "文件修改时间",
+       "已改名"
+      ],
+      [
+       "IMG_1.jpg",
+       "20240501_102030_3.jpg",
+       "EXIF 拍摄时间",
+       "已改名"
+      ],
+      [
+       "IMG_2.jpg",
+       "20240501_102030_4.jpg",
+       "EXIF 拍摄时间",
+       "已改名"
+      ],
+      [
+       "photo.png",
+       "20230102_030405.png",
+       "文件修改时间",
+       "已改名"
+      ],
+      [
+       "pic.JPEG",
+       "20220707_070707.jpeg",
+       "EXIF 修改时间",
+       "已改名"
+      ]
+     ],
+     "warnings": [
+      "20240501_102030.jpg：读不到拍摄时间，用了文件修改时间",
+      "photo.png：读不到拍摄时间，用了文件修改时间"
+     ]
+    }
+   ],
+   "files": {
+    "plugin.py": {
+     "sha256": "725268ccb325d0e5d622fc4285ea2b3d7ead579ac958c71296f8a4c1c20cc8fc",
+     "size": 8431,
+     "path": "plugins/rename-by-date/plugin.py"
+    }
+   },
+   "checks": {
+    "passed": true,
+    "checker": "1",
+    "date": "2026-12-16"
+   },
+   "screenshot": {
+    "path": "plugins/rename-by-date/screenshot.png",
+    "sha256": "6cba26c69dc51c9310aa599b609869f1df145d494a663b5ea58f4ebc5076d847"
+   }
+  }
+ ]
+}

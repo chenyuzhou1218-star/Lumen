@@ -321,13 +321,24 @@ def plugins_json(found: list | None, done: bool) -> dict:
     from codedoctor.desktop import i18n
     from codedoctor.desktop.plugins_view import BIG, GLYPHS, GROUP_KEY
 
-    from codedoctor import user_plugins
+    import hashlib
+
+    from codedoctor import market, user_plugins
 
     groups: dict[str, list] = {}
     mine = []
+    records = market.installed()
     for p in found or []:
         if p.get("mine"):  # 自制插件: the user's own, in a section of their own, with where the file is
-            mine.append({"id": p["id"], "name": p["name"], "about": p.get("blurb", ""), "file": p.get("file", "")})
+            item = {"id": p["id"], "name": p["name"], "about": p.get("blurb", ""), "file": p.get("file", "")}
+            rec = records.get(p["id"])
+            if rec and Path(p.get("file", "")).name == rec.get("file"):  # from the 插件市场: who made it, which version, changed here since?
+                try:
+                    changed = hashlib.sha256(Path(p["file"]).read_bytes()).hexdigest() != rec.get("sha256")
+                except OSError:
+                    changed = False
+                item["market"] = {"author": rec.get("author", ""), "version": rec.get("version", ""), "changed": changed}
+            mine.append(item)
             continue
         groups.setdefault(p["group"], []).append({"id": p["id"], "name": p["name"], "about": p.get("blurb", "")})
     broken = getattr(found, "broken", None) or []
@@ -365,6 +376,7 @@ class Bridge(QObject):
     command = Signal(str)    # {"do": "toggle_side" | "find"}: a shortcut pressed in the window
     found = Signal(str)      # {"count", "at"}: what the find bar found
     plugins_ready = Signal(str)  # plugins_json, once CodeTools has listed its plugins
+    market_said = Signal(str)    # 插件市场 (market.py): {"kind": "list" | "staged", ...} once the network has answered
     probed = Signal(str)     # {"token", ...}: a settings test that took a while (web_settings.probe)
     term = Signal(str)       # the terminal: {"out": text} | {"exit": true} | {"ran": {who, command}} (web_dock.py)
     asks = Signal(str)       # what waits for the user: {"approvals": [...], "questions": [...]} (asks_json)
@@ -1005,6 +1017,75 @@ class Bridge(QObject):
         from codedoctor import user_plugins
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(user_plugins.ensure())))
+
+    # --- 插件市场 (codedoctor/market.py): the network is read off the window's thread; the answer comes as market_said ----------
+
+    def _market_job(self, kind: str, work) -> None:
+        from codedoctor import market
+
+        def run():
+            try:
+                said = {"kind": kind, "ok": True, **work()}
+            except market.MarketError as e:
+                said = {"kind": kind, "ok": False, "why": _t(str(e))}
+            except Exception as e:  # noqa: BLE001 (said, never a silent page)
+                said = {"kind": kind, "ok": False, "why": f"{type(e).__name__}: {e}"}
+            self.market_said.emit(json.dumps(said, ensure_ascii=False))
+        threading.Thread(target=run, daemon=True).start()
+
+    @Slot()
+    def market(self) -> None:
+        """The market's list (index.json at the market's address), with what is installed and what has a newer version."""
+        from codedoctor import market
+
+        self._market_job("list", market.fetch)
+
+    @Slot(str)
+    def market_stage(self, pid: str) -> None:
+        """安装 pressed: the file is downloaded and its sha256 checked; the page then shows what it may do, and its code."""
+        from codedoctor import market
+
+        self._market_job("staged", lambda: {"id": pid, **market.stage(pid)})
+
+    @Slot(str, result=str)
+    def market_install(self, pid: str) -> str:
+        """装上 after the user saw it: the only way a market plugin joins their plugins."""
+        from codedoctor import market
+
+        try:
+            market.install(pid)
+        except (market.MarketError, OSError, ValueError) as e:
+            return json.dumps({"ok": False, "why": _t(str(e))}, ensure_ascii=False)
+        self._plugins_again()
+        return json.dumps({"ok": True}, ensure_ascii=False)
+
+    @Slot(str)
+    def market_forget(self, pid: str) -> None:
+        from codedoctor import market
+
+        market.forget(pid)
+
+    @Slot(str, result=str)
+    def market_set_url(self, address: str) -> str:
+        from codedoctor import market
+
+        try:
+            return json.dumps({"ok": True, "url": market.set_url(address)}, ensure_ascii=False)
+        except (market.MarketError, OSError) as e:
+            return json.dumps({"ok": False, "why": _t(str(e))}, ensure_ascii=False)
+
+    @Slot(result=str)
+    def market_url(self) -> str:
+        from codedoctor import market
+
+        return json.dumps({"url": market.url(), "default": market.DEFAULT_URL}, ensure_ascii=False)
+
+    @Slot()
+    def market_help(self) -> None:
+        """如何制作插件: the developers' page on Lumen's site, in the user's browser."""
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl("https://lumenagent.duckdns.org/developers.html"))
 
     @Slot()
     def plugins_reload(self) -> None:

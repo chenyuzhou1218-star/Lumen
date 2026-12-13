@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Lumen</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="assets/sub.css">
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="index.html"><img src="assets/team-lumen.png" alt="">Lumen</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="index.html" data-i="nav_home"></a>
+      <a class="hide-sm" href="market.html" data-i="nav_market"></a>
+      <a class="hide-sm" href="developers.html" data-i="nav_dev"></a>
+      <a class="hide-sm" href="https://github.com/chenyuzhou1218-star/Lumen">GitHub</a>
+      <select class="lang" id="lang" aria-label="Language">
+        <option value="en">English</option><option value="zh">简体中文</option><option value="fr">Français</option><option value="es">Español</option>
+        <option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option>
+      </select>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="wrap page-top">
+    <h1 data-i="page_title"></h1>
+    <p data-i="d_sub"></p>
+  </div>
+  <section class="wrap tight prose">
+    <h2 data-i="d1_t"></h2>
+    <p data-i="d1_p"></p>
+    <pre class="code" translate="no">from kit import Action, Field, Plugin, done
+from pathlib import Path
+
+def count(a, out):
+    files = [p for p in Path(a['folder']).iterdir() if p.is_file()]
+    return done(f'{len(files)} files', table=[['File'], *[[p.name] for p in files]])
+
+def sample(out):                      # the sample makes its own files
+    (out / 'a.txt').write_text('a')
+    return {'folder': str(out)}
+
+PLUGIN = Plugin('count-files', 'Count files', 'files', 'Files in a folder', [
+    Action('count', 'Count', [Field('folder', 'Folder', 'folder')], count,
+           sample={'_setup': sample}),
+])</pre>
+    <h2 data-i="d2_t"></h2>
+    <p data-i="d2_p"></p>
+    <pre class="code" translate="no">{
+  "id": "count-files",
+  "name": "Count files",
+  "description": "Counts the files in a folder.",
+  "author": "your name",
+  "version": "1.0.0",
+  "license": "MIT",
+  "permissions": ["read-files"]
+}</pre>
+    <table class="perm-table">
+      <tr><td><code>read-files</code></td><td data-i="perm_read-files"></td></tr>
+      <tr><td><code>change-files</code></td><td data-i="perm_change-files"></td></tr>
+      <tr><td><code>network</code></td><td data-i="perm_network"></td></tr>
+      <tr><td><code>programs</code></td><td data-i="perm_programs"></td></tr>
+    </table>
+    <h2 data-i="d3_t"></h2>
+    <p data-i="d3_p"></p>
+    <pre class="code" translate="no">pip install pillow pytest
+python tools/check.py plugins/count-files</pre>
+    <h2 data-i="d4_t"></h2>
+    <ul><li data-i="d4_1"></li><li data-i="d4_2"></li><li data-i="d4_3"></li><li data-i="d4_4"></li></ul>
+    <p data-i="d4_p"></p>
+    <h2 data-i="d5_t"></h2>
+    <ol><li data-i="d5_1"></li><li data-i="d5_2"></li><li data-i="d5_3"></li><li data-i="d5_4"></li></ol>
+    <p data-i="d5_p"></p>
+    <p class="note" data-i="d_free"></p>
+  </section>
+</main>
+<footer>
+  <div class="wrap foot">
+    <span data-i="license"></span>
+    <span><a href="index.html" data-i="nav_home"></a> · <a href="market.html" data-i="nav_market"></a> · <a href="developers.html" data-i="nav_dev"></a></span>
+  </div>
+</footer>
+<script>
+const T = {
+"en": {
+"nav_home": "Home",
+"nav_market": "Plugin market",
+"nav_dev": "Make a plugin",
+"license": "Lumen is free and open source.",
+"perm_read-files": "Reads files or folders you pick",
+"perm_change-files": "Renames, moves or changes your files (asks before every run)",
+"perm_network": "Uses the internet",
+"perm_programs": "Starts other programs",
+"perm_none": "Writes only into its own results folder",
+"page_title": "Make a plugin",
+"d_sub": "A Lumen plugin is one Python file and a short manifest. It runs on its sample before anyone installs it, and it is free for everyone.",
+"d1_t": "One file is one plugin",
+"d1_p": "The same format as the plugins built into CodeTools: a PLUGIN with its Actions, each with its Fields, the function that does the work and a real sample. A sample that needs files makes them with _setup inside its own folder. Use only the standard library and Pillow.",
+"d2_t": "Say who made it and what it may do",
+"d2_p": "manifest.json gives its id, name, description, author, version and the permissions it needs. Lumen shows all of it before anyone installs the plugin. Writing into its own results folder needs no permission.",
+"d3_t": "Try it on your computer",
+"d3_p": "The same check that runs on every submission: it reads the code, checks the manifest and runs every action on its sample. In Lumen you can also drop plugin.py into the plugin folder (Plugins → My plugins → Plugin folder) and press Read again.",
+"d4_t": "Not allowed",
+"d4_1": "Deleting files outside its own results folder. To tidy up, move files and show the plan first.",
+"d4_2": "Using the internet or starting other programs without declaring it.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle and the like.",
+"d4_4": "Collecting or sending anyone's data, ads, charges of any kind, and anything that pretends to work.",
+"d4_p": "The check reads the code for these, but it is only a first look: a maintainer reads every submission before it is merged.",
+"d5_t": "Submit it",
+"d5_1": "Fork the lumen-plugins repository and add plugins/<your id>/ with plugin.py and manifest.json (a screenshot.png if you like).",
+"d5_2": "Run python tools/check.py plugins/<your id> until it passes.",
+"d5_3": "Open a pull request saying what it is for. The same check runs on it automatically.",
+"d5_4": "Once it is reviewed and merged, the market list is rebuilt with the sha256 of your file and the plugin appears in Lumen. To update, raise the version and open another pull request.",
+"d5_p": "The repository: <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Its README has every rule.",
+"d_free": "Free for everyone: no paid plugins, nothing to pay to submit or to install."
+},
+"zh": {
+"nav_home": "首页",
+"nav_market": "插件市场",
+"nav_dev": "如何制作插件",
+"license": "Lumen 免费、开源。",
+"perm_read-files": "读取你选的文件或文件夹",
+"perm_change-files": "改名、移动或改动你的文件（每次运行前都会先问你）",
+"perm_network": "联网",
+"perm_programs": "运行电脑上的其它程序",
+"perm_none": "只在自己的结果文件夹里写文件",
+"page_title": "如何制作插件",
+"d_sub": "Lumen 的插件就是一个 Python 文件，加一份简短的说明。别人装之前，它要先在样例上跑通；做好的插件对所有人免费。",
+"d1_t": "一个文件就是一个插件",
+"d1_p": "格式和 CodeTools 自带的插件完全一样：一个 PLUGIN，若干 Action，每个 Action 有它的 Field、做事的函数和一个真实的样例。要用文件的样例，用 _setup 在它自己的文件夹里先做出文件。只用 Python 标准库和 Pillow。",
+"d2_t": "写清楚谁做的、能做什么",
+"d2_p": "manifest.json 写它的 id、名字、说明、作者、版本和需要的权限。别人安装之前，Lumen 会把这些都给他看。只在自己的结果文件夹里写文件，不需要声明。",
+"d3_t": "在自己电脑上试",
+"d3_p": "和每次提交时跑的检查一样：读代码、查 manifest，并把每个动作在样例上真的跑一遍。也可以在 Lumen 里把 plugin.py 放进插件文件夹（插件 → 我的插件 → 插件文件夹），点“再读一遍”。",
+"d4_t": "不允许的",
+"d4_1": "删除结果文件夹以外的文件。要整理，就移动文件，并先列出计划。",
+"d4_2": "没有声明就联网，或运行其它程序。",
+"d4_3": "eval、exec、compile、ctypes、importlib、pickle 之类。",
+"d4_4": "收集或上传别人的数据、广告、任何形式的收费，以及假装做了其实没做的事。",
+"d4_p": "检查会在代码里找这些问题，但这只是第一道关：每个提交都要维护者读过代码才会合并。",
+"d5_t": "提交",
+"d5_1": "Fork lumen-plugins 仓库，在 plugins/<你的 id>/ 里放 plugin.py 和 manifest.json（可以再加一张 screenshot.png）。",
+"d5_2": "运行 python tools/check.py plugins/<你的 id>，直到全部通过。",
+"d5_3": "开一个 Pull Request，说明它解决什么问题。同样的检查会自动跑一遍。",
+"d5_4": "审核合并之后，插件列表会带着你文件的 sha256 自动重建，插件就出现在 Lumen 里。要更新，把版本号加一，再开一个 Pull Request。",
+"d5_p": "仓库在这里：<a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>，完整的规则在它的 README 里。",
+"d_free": "对所有人免费：没有收费插件，提交和安装都不花钱。"
+},
+"fr": {
+"nav_home": "Accueil",
+"nav_market": "Marché des plugins",
+"nav_dev": "Créer un plugin",
+"license": "Lumen est libre et gratuit.",
+"perm_read-files": "Lit les fichiers ou dossiers que vous choisissez",
+"perm_change-files": "Renomme, déplace ou modifie vos fichiers (demande avant chaque exécution)",
+"perm_network": "Utilise internet",
+"perm_programs": "Lance d'autres programmes",
+"perm_none": "N'écrit que dans son propre dossier de résultats",
+"page_title": "Créer un plugin",
+"d_sub": "Un plugin Lumen, c'est un fichier Python et un court manifeste. Il tourne sur son exemple avant que quiconque l'installe, et il est gratuit pour tous.",
+"d1_t": "Un fichier, un plugin",
+"d1_p": "Le même format que les plugins fournis avec CodeTools : un PLUGIN avec ses Actions, chacune avec ses Fields, la fonction qui fait le travail et un vrai exemple. Un exemple qui a besoin de fichiers les crée avec _setup dans son propre dossier. Uniquement la bibliothèque standard et Pillow.",
+"d2_t": "Dites qui l'a fait et ce qu'il peut faire",
+"d2_p": "manifest.json donne son id, son nom, sa description, son auteur, sa version et les autorisations dont il a besoin. Lumen montre tout cela avant toute installation. Écrire dans son propre dossier de résultats ne demande aucune autorisation.",
+"d3_t": "Essayez-le sur votre ordinateur",
+"d3_p": "La même vérification que pour chaque proposition : elle lit le code, contrôle le manifeste et exécute chaque action sur son exemple. Dans Lumen, vous pouvez aussi déposer plugin.py dans le dossier des plugins (Plugins → Mes plugins → Dossier des plugins) et cliquer sur Relire.",
+"d4_t": "Interdit",
+"d4_1": "Supprimer des fichiers hors de son dossier de résultats. Pour ranger, déplacez les fichiers et montrez le plan d'abord.",
+"d4_2": "Utiliser internet ou lancer d'autres programmes sans le déclarer.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle et similaires.",
+"d4_4": "Collecter ou envoyer les données de quiconque, la publicité, tout paiement, et tout ce qui fait semblant de marcher.",
+"d4_p": "La vérification cherche ces points dans le code, mais ce n'est qu'un premier regard : chaque proposition est relue avant d'être fusionnée.",
+"d5_t": "Proposez-le",
+"d5_1": "Faites un fork du dépôt lumen-plugins et ajoutez plugins/<votre id>/ avec plugin.py et manifest.json (et un screenshot.png si vous voulez).",
+"d5_2": "Lancez python tools/check.py plugins/<votre id> jusqu'à ce qu'il passe.",
+"d5_3": "Ouvrez une pull request qui dit à quoi il sert. La même vérification tourne automatiquement.",
+"d5_4": "Une fois relu et fusionné, la liste est reconstruite avec le sha256 de votre fichier et le plugin apparaît dans Lumen. Pour une mise à jour, augmentez la version et ouvrez une autre pull request.",
+"d5_p": "Le dépôt : <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Toutes les règles sont dans son README.",
+"d_free": "Gratuit pour tous : aucun plugin payant, rien à payer pour proposer ou installer."
+},
+"es": {
+"nav_home": "Inicio",
+"nav_market": "Mercado de plugins",
+"nav_dev": "Crear un plugin",
+"license": "Lumen es libre y gratuito.",
+"perm_read-files": "Lee los archivos o carpetas que elijas",
+"perm_change-files": "Renombra, mueve o cambia tus archivos (pregunta antes de cada ejecución)",
+"perm_network": "Usa internet",
+"perm_programs": "Ejecuta otros programas",
+"perm_none": "Solo escribe en su carpeta de resultados",
+"page_title": "Crear un plugin",
+"d_sub": "Un plugin de Lumen es un archivo de Python y un manifiesto breve. Se ejecuta con su ejemplo antes de que nadie lo instale, y es gratis para todos.",
+"d1_t": "Un archivo es un plugin",
+"d1_p": "El mismo formato que los plugins incluidos en CodeTools: un PLUGIN con sus Actions, cada una con sus Fields, la función que hace el trabajo y un ejemplo real. Un ejemplo que necesita archivos los crea con _setup en su propia carpeta. Solo la biblioteca estándar y Pillow.",
+"d2_t": "Di quién lo hizo y qué puede hacer",
+"d2_p": "manifest.json indica su id, nombre, descripción, autor, versión y los permisos que necesita. Lumen lo muestra todo antes de instalarlo. Escribir en su propia carpeta de resultados no necesita permiso.",
+"d3_t": "Pruébalo en tu ordenador",
+"d3_p": "La misma comprobación que se hace en cada envío: lee el código, revisa el manifiesto y ejecuta cada acción con su ejemplo. En Lumen también puedes poner plugin.py en la carpeta de plugins (Plugins → Mis plugins → Carpeta de plugins) y pulsar Leer de nuevo.",
+"d4_t": "No se permite",
+"d4_1": "Borrar archivos fuera de su carpeta de resultados. Para ordenar, mueve los archivos y muestra antes el plan.",
+"d4_2": "Usar internet o ejecutar otros programas sin declararlo.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle y similares.",
+"d4_4": "Recoger o enviar datos de nadie, anuncios, cobros de cualquier tipo y todo lo que finja funcionar.",
+"d4_p": "La comprobación busca esto en el código, pero solo es un primer filtro: cada envío se lee antes de fusionarlo.",
+"d5_t": "Envíalo",
+"d5_1": "Haz un fork del repositorio lumen-plugins y añade plugins/<tu id>/ con plugin.py y manifest.json (y un screenshot.png si quieres).",
+"d5_2": "Ejecuta python tools/check.py plugins/<tu id> hasta que pase.",
+"d5_3": "Abre un pull request explicando para qué sirve. La misma comprobación se ejecuta sola.",
+"d5_4": "Cuando se revisa y se fusiona, la lista se reconstruye con el sha256 de tu archivo y el plugin aparece en Lumen. Para actualizar, sube la versión y abre otro pull request.",
+"d5_p": "El repositorio: <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Todas las reglas están en su README.",
+"d_free": "Gratis para todos: no hay plugins de pago y no se paga por enviar ni por instalar."
+},
+"de": {
+"nav_home": "Start",
+"nav_market": "Plugin-Marktplatz",
+"nav_dev": "Plugin machen",
+"license": "Lumen ist frei und kostenlos.",
+"perm_read-files": "Liest Dateien oder Ordner, die du wählst",
+"perm_change-files": "Benennt Dateien um, verschiebt oder ändert sie (fragt vor jedem Lauf)",
+"perm_network": "Nutzt das Internet",
+"perm_programs": "Startet andere Programme",
+"perm_none": "Schreibt nur in den eigenen Ergebnisordner",
+"page_title": "Plugin machen",
+"d_sub": "Ein Lumen-Plugin ist eine Python-Datei und ein kurzes Manifest. Es läuft mit seinem Beispiel, bevor jemand es installiert, und ist für alle kostenlos.",
+"d1_t": "Eine Datei ist ein Plugin",
+"d1_p": "Dasselbe Format wie die Plugins in CodeTools: ein PLUGIN mit seinen Actions, jede mit ihren Fields, der Funktion, die die Arbeit macht, und einem echten Beispiel. Braucht ein Beispiel Dateien, legt es sie mit _setup im eigenen Ordner an. Nur die Standardbibliothek und Pillow.",
+"d2_t": "Sag, wer es gemacht hat und was es darf",
+"d2_p": "manifest.json nennt ID, Namen, Beschreibung, Autor, Version und die nötigen Rechte. Lumen zeigt all das vor jeder Installation. In den eigenen Ergebnisordner zu schreiben braucht kein Recht.",
+"d3_t": "Probier es auf deinem Computer",
+"d3_p": "Dieselbe Prüfung wie bei jeder Einreichung: Sie liest den Code, prüft das Manifest und führt jede Aktion mit ihrem Beispiel aus. In Lumen kannst du plugin.py auch in den Plugin-Ordner legen (Plugins → Meine Plugins → Plugin-Ordner) und auf Neu lesen drücken.",
+"d4_t": "Nicht erlaubt",
+"d4_1": "Dateien außerhalb des eigenen Ergebnisordners löschen. Zum Aufräumen Dateien verschieben und vorher den Plan zeigen.",
+"d4_2": "Das Internet nutzen oder andere Programme starten, ohne es anzugeben.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle und Ähnliches.",
+"d4_4": "Daten anderer sammeln oder senden, Werbung, Gebühren jeder Art und alles, was nur so tut, als ob es funktioniert.",
+"d4_p": "Die Prüfung sucht im Code danach, ist aber nur ein erster Blick: Jede Einreichung wird vor dem Zusammenführen gelesen.",
+"d5_t": "Einreichen",
+"d5_1": "Forke das Repository lumen-plugins und lege plugins/<deine id>/ mit plugin.py und manifest.json an (gern mit screenshot.png).",
+"d5_2": "Führe python tools/check.py plugins/<deine id> aus, bis es besteht.",
+"d5_3": "Öffne einen Pull Request und sag, wofür es ist. Dieselbe Prüfung läuft automatisch.",
+"d5_4": "Nach Prüfung und Zusammenführung wird die Liste mit der sha256 deiner Datei neu gebaut, und das Plugin erscheint in Lumen. Für ein Update die Version erhöhen und einen neuen Pull Request öffnen.",
+"d5_p": "Das Repository: <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Alle Regeln stehen in der README.",
+"d_free": "Kostenlos für alle: keine Bezahl-Plugins, nichts zu zahlen fürs Einreichen oder Installieren."
+},
+"it": {
+"nav_home": "Home",
+"nav_market": "Mercato dei plugin",
+"nav_dev": "Crea un plugin",
+"license": "Lumen è libero e gratuito.",
+"perm_read-files": "Legge i file o le cartelle che scegli",
+"perm_change-files": "Rinomina, sposta o modifica i tuoi file (chiede prima di ogni esecuzione)",
+"perm_network": "Usa internet",
+"perm_programs": "Avvia altri programmi",
+"perm_none": "Scrive solo nella propria cartella dei risultati",
+"page_title": "Crea un plugin",
+"d_sub": "Un plugin di Lumen è un file Python e un breve manifesto. Viene eseguito sul suo esempio prima che qualcuno lo installi, ed è gratis per tutti.",
+"d1_t": "Un file è un plugin",
+"d1_p": "Lo stesso formato dei plugin inclusi in CodeTools: un PLUGIN con le sue Actions, ognuna con i suoi Fields, la funzione che fa il lavoro e un esempio vero. Un esempio che usa file li crea con _setup nella propria cartella. Solo la libreria standard e Pillow.",
+"d2_t": "Di chi lo ha fatto e cosa può fare",
+"d2_p": "manifest.json indica id, nome, descrizione, autore, versione e i permessi necessari. Lumen mostra tutto prima di ogni installazione. Scrivere nella propria cartella dei risultati non richiede permessi.",
+"d3_t": "Provalo sul tuo computer",
+"d3_p": "Lo stesso controllo di ogni invio: legge il codice, verifica il manifesto ed esegue ogni azione sul suo esempio. In Lumen puoi anche mettere plugin.py nella cartella dei plugin (Plugin → I miei plugin → Cartella dei plugin) e premere Rileggi.",
+"d4_t": "Non consentito",
+"d4_1": "Cancellare file fuori dalla propria cartella dei risultati. Per riordinare, sposta i file e mostra prima il piano.",
+"d4_2": "Usare internet o avviare altri programmi senza dichiararlo.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle e simili.",
+"d4_4": "Raccogliere o inviare dati altrui, pubblicità, costi di qualsiasi tipo e tutto ciò che finge di funzionare.",
+"d4_p": "Il controllo cerca queste cose nel codice, ma è solo un primo sguardo: ogni invio viene letto prima di essere unito.",
+"d5_t": "Invialo",
+"d5_1": "Fai un fork del repository lumen-plugins e aggiungi plugins/<tuo id>/ con plugin.py e manifest.json (e uno screenshot.png se vuoi).",
+"d5_2": "Esegui python tools/check.py plugins/<tuo id> finché non passa.",
+"d5_3": "Apri una pull request spiegando a cosa serve. Lo stesso controllo parte da solo.",
+"d5_4": "Dopo revisione e unione, l'elenco viene ricostruito con lo sha256 del tuo file e il plugin compare in Lumen. Per aggiornarlo, aumenta la versione e apri un'altra pull request.",
+"d5_p": "Il repository: <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Tutte le regole sono nel suo README.",
+"d_free": "Gratis per tutti: nessun plugin a pagamento, niente da pagare per inviare o installare."
+},
+"pt": {
+"nav_home": "Início",
+"nav_market": "Mercado de plugins",
+"nav_dev": "Criar um plugin",
+"license": "O Lumen é livre e gratuito.",
+"perm_read-files": "Lê os ficheiros ou pastas que escolher",
+"perm_change-files": "Muda o nome, move ou altera os seus ficheiros (pergunta antes de cada execução)",
+"perm_network": "Usa a internet",
+"perm_programs": "Executa outros programas",
+"perm_none": "Só escreve na sua pasta de resultados",
+"page_title": "Criar um plugin",
+"d_sub": "Um plugin do Lumen é um ficheiro Python e um manifesto curto. Corre no seu exemplo antes de alguém o instalar, e é grátis para todos.",
+"d1_t": "Um ficheiro é um plugin",
+"d1_p": "O mesmo formato dos plugins incluídos no CodeTools: um PLUGIN com as suas Actions, cada uma com os seus Fields, a função que faz o trabalho e um exemplo real. Um exemplo que precisa de ficheiros cria-os com _setup na sua própria pasta. Só a biblioteca padrão e o Pillow.",
+"d2_t": "Diga quem o fez e o que pode fazer",
+"d2_p": "O manifest.json indica o id, o nome, a descrição, o autor, a versão e as permissões de que precisa. O Lumen mostra tudo antes de qualquer instalação. Escrever na sua própria pasta de resultados não precisa de permissão.",
+"d3_t": "Experimente no seu computador",
+"d3_p": "A mesma verificação feita em cada submissão: lê o código, verifica o manifesto e corre cada ação no seu exemplo. No Lumen também pode pôr plugin.py na pasta de plugins (Plugins → Os meus plugins → Pasta de plugins) e carregar em Ler de novo.",
+"d4_t": "Não é permitido",
+"d4_1": "Apagar ficheiros fora da sua pasta de resultados. Para arrumar, mova os ficheiros e mostre primeiro o plano.",
+"d4_2": "Usar a internet ou executar outros programas sem o declarar.",
+"d4_3": "eval, exec, compile, ctypes, importlib, pickle e semelhantes.",
+"d4_4": "Recolher ou enviar dados de alguém, publicidade, cobranças de qualquer tipo e tudo o que finja funcionar.",
+"d4_p": "A verificação procura isto no código, mas é só um primeiro olhar: cada submissão é lida antes de ser integrada.",
+"d5_t": "Submeta-o",
+"d5_1": "Faça um fork do repositório lumen-plugins e adicione plugins/<o seu id>/ com plugin.py e manifest.json (e um screenshot.png, se quiser).",
+"d5_2": "Corra python tools/check.py plugins/<o seu id> até passar.",
+"d5_3": "Abra um pull request a dizer para que serve. A mesma verificação corre sozinha.",
+"d5_4": "Depois de revisto e integrado, a lista é reconstruída com o sha256 do seu ficheiro e o plugin aparece no Lumen. Para atualizar, suba a versão e abra outro pull request.",
+"d5_p": "O repositório: <a href='https://github.com/chenyuzhou1218-star/lumen-plugins'>github.com/chenyuzhou1218-star/lumen-plugins</a>. Todas as regras estão no README.",
+"d_free": "Grátis para todos: sem plugins pagos, nada a pagar para submeter ou instalar."
+}
+};
+window.HTML_KEYS = ["d5_p"];
+
+</script>
+<script src="assets/sub.js"></script>
+</body>
+</html>

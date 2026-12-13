@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Lumen</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="assets/sub.css">
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="index.html"><img src="assets/team-lumen.png" alt="">Lumen</a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="index.html" data-i="nav_home"></a>
+      <a class="hide-sm" href="market.html" data-i="nav_market"></a>
+      <a class="hide-sm" href="developers.html" data-i="nav_dev"></a>
+      <a class="hide-sm" href="https://github.com/chenyuzhou1218-star/Lumen">GitHub</a>
+      <select class="lang" id="lang" aria-label="Language">
+        <option value="en">English</option><option value="zh">简体中文</option><option value="fr">Français</option><option value="es">Español</option>
+        <option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option>
+      </select>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="wrap page-top">
+    <h1 data-i="page_title"></h1>
+    <p data-i="m_sub"></p>
+  </div>
+  <section class="wrap tight">
+    <div class="cards" id="plugins"><p class="empty" data-i="loading"></p></div>
+    <p class="note" data-i="m_note"></p>
+  </section>
+</main>
+<footer>
+  <div class="wrap foot">
+    <span data-i="license"></span>
+    <span><a href="index.html" data-i="nav_home"></a> · <a href="market.html" data-i="nav_market"></a> · <a href="developers.html" data-i="nav_dev"></a></span>
+  </div>
+</footer>
+<script>
+const T = {
+"en": {
+"nav_home": "Home",
+"nav_market": "Plugin market",
+"nav_dev": "Make a plugin",
+"license": "Lumen is free and open source.",
+"perm_read-files": "Reads files or folders you pick",
+"perm_change-files": "Renames, moves or changes your files (asks before every run)",
+"perm_network": "Uses the internet",
+"perm_programs": "Starts other programs",
+"perm_none": "Writes only into its own results folder",
+"page_title": "Plugin market",
+"m_sub": "Small tools other people made, free to add to your Lumen. Each one ran on its sample and had its code checked, and a maintainer read it before it was listed.",
+"m_note": "Free: no plugin costs anything. Want to make one? <a href=\"developers.html\">Make a plugin</a>.",
+"by": "by {0} · version {1}",
+"passed": "Checked {0}",
+"sample": "Sample: {0}",
+"get": "Install in Lumen",
+"how1": "In Lumen, open Plugins → Plugin market, find “{0}” and press Install.",
+"how2": "Lumen downloads it, checks its sha256 and shows you who made it and what it may do; it is installed only when you say yes.",
+"file": "The file, to look at:",
+"loading": "Reading the list of plugins…",
+"failed": "The list of plugins could not be read.",
+"empty": "No plugins yet."
+},
+"zh": {
+"nav_home": "首页",
+"nav_market": "插件市场",
+"nav_dev": "如何制作插件",
+"license": "Lumen 免费、开源。",
+"perm_read-files": "读取你选的文件或文件夹",
+"perm_change-files": "改名、移动或改动你的文件（每次运行前都会先问你）",
+"perm_network": "联网",
+"perm_programs": "运行电脑上的其它程序",
+"perm_none": "只在自己的结果文件夹里写文件",
+"page_title": "插件市场",
+"m_sub": "别人做好的小工具，免费装进你的 Lumen。每个插件都在样例上运行过、代码检查过，维护者读过之后才上架。",
+"m_note": "完全免费：没有收费的插件。想自己做一个？看 <a href=\"developers.html\">如何制作插件</a>。",
+"by": "作者 {0} · 版本 {1}",
+"passed": "{0} 通过检查",
+"sample": "样例：{0}",
+"get": "安装到 Lumen",
+"how1": "在 Lumen 里打开 插件 → 插件市场，找到“{0}”，点 安装。",
+"how2": "Lumen 会下载它、核对 sha256，并给你看作者和它能做什么；你同意后才装上。",
+"file": "文件（可以先看看）：",
+"loading": "正在读插件列表……",
+"failed": "插件列表没有读到。",
+"empty": "还没有插件。"
+},
+"fr": {
+"nav_home": "Accueil",
+"nav_market": "Marché des plugins",
+"nav_dev": "Créer un plugin",
+"license": "Lumen est libre et gratuit.",
+"perm_read-files": "Lit les fichiers ou dossiers que vous choisissez",
+"perm_change-files": "Renomme, déplace ou modifie vos fichiers (demande avant chaque exécution)",
+"perm_network": "Utilise internet",
+"perm_programs": "Lance d'autres programmes",
+"perm_none": "N'écrit que dans son propre dossier de résultats",
+"page_title": "Marché des plugins",
+"m_sub": "De petits outils faits par d'autres, à ajouter gratuitement à votre Lumen. Chacun a tourné sur son exemple, son code a été vérifié et relu avant sa publication.",
+"m_note": "Gratuit : aucun plugin ne coûte quoi que ce soit. Envie d'en créer un ? <a href=\"developers.html\">Créer un plugin</a>.",
+"by": "par {0} · version {1}",
+"passed": "Vérifié le {0}",
+"sample": "Exemple : {0}",
+"get": "Installer dans Lumen",
+"how1": "Dans Lumen, ouvrez Plugins → Marché des plugins, trouvez « {0} » et cliquez sur Installer.",
+"how2": "Lumen le télécharge, vérifie son sha256 et vous montre qui l'a fait et ce qu'il peut faire ; il n'est installé qu'avec votre accord.",
+"file": "Le fichier, à consulter :",
+"loading": "Lecture de la liste des plugins…",
+"failed": "La liste des plugins n'a pas pu être lue.",
+"empty": "Pas encore de plugins."
+},
+"es": {
+"nav_home": "Inicio",
+"nav_market": "Mercado de plugins",
+"nav_dev": "Crear un plugin",
+"license": "Lumen es libre y gratuito.",
+"perm_read-files": "Lee los archivos o carpetas que elijas",
+"perm_change-files": "Renombra, mueve o cambia tus archivos (pregunta antes de cada ejecución)",
+"perm_network": "Usa internet",
+"perm_programs": "Ejecuta otros programas",
+"perm_none": "Solo escribe en su carpeta de resultados",
+"page_title": "Mercado de plugins",
+"m_sub": "Pequeñas herramientas hechas por otras personas, gratis para tu Lumen. Cada una se ejecutó con su ejemplo, se revisó su código y alguien lo leyó antes de publicarla.",
+"m_note": "Gratis: ningún plugin cuesta nada. ¿Quieres crear uno? <a href=\"developers.html\">Crear un plugin</a>.",
+"by": "de {0} · versión {1}",
+"passed": "Comprobado el {0}",
+"sample": "Ejemplo: {0}",
+"get": "Instalar en Lumen",
+"how1": "En Lumen, abre Plugins → Mercado de plugins, busca «{0}» y pulsa Instalar.",
+"how2": "Lumen lo descarga, comprueba su sha256 y te muestra quién lo hizo y qué puede hacer; solo se instala si aceptas.",
+"file": "El archivo, para verlo:",
+"loading": "Leyendo la lista de plugins…",
+"failed": "No se pudo leer la lista de plugins.",
+"empty": "Aún no hay plugins."
+},
+"de": {
+"nav_home": "Start",
+"nav_market": "Plugin-Marktplatz",
+"nav_dev": "Plugin machen",
+"license": "Lumen ist frei und kostenlos.",
+"perm_read-files": "Liest Dateien oder Ordner, die du wählst",
+"perm_change-files": "Benennt Dateien um, verschiebt oder ändert sie (fragt vor jedem Lauf)",
+"perm_network": "Nutzt das Internet",
+"perm_programs": "Startet andere Programme",
+"perm_none": "Schreibt nur in den eigenen Ergebnisordner",
+"page_title": "Plugin-Marktplatz",
+"m_sub": "Kleine Werkzeuge anderer Leute, kostenlos für dein Lumen. Jedes lief mit seinem Beispiel, sein Code wurde geprüft und vor der Aufnahme gelesen.",
+"m_note": "Kostenlos: Kein Plugin kostet etwas. Selbst eines machen? <a href=\"developers.html\">Plugin machen</a>.",
+"by": "von {0} · Version {1}",
+"passed": "Geprüft am {0}",
+"sample": "Beispiel: {0}",
+"get": "In Lumen installieren",
+"how1": "Öffne in Lumen Plugins → Plugin-Marktplatz, such „{0}“ und drück auf Installieren.",
+"how2": "Lumen lädt es herunter, prüft die sha256 und zeigt dir, wer es gemacht hat und was es darf; installiert wird es erst nach deinem Ja.",
+"file": "Die Datei zum Ansehen:",
+"loading": "Liste der Plugins wird gelesen…",
+"failed": "Die Liste der Plugins konnte nicht gelesen werden.",
+"empty": "Noch keine Plugins."
+},
+"it": {
+"nav_home": "Home",
+"nav_market": "Mercato dei plugin",
+"nav_dev": "Crea un plugin",
+"license": "Lumen è libero e gratuito.",
+"perm_read-files": "Legge i file o le cartelle che scegli",
+"perm_change-files": "Rinomina, sposta o modifica i tuoi file (chiede prima di ogni esecuzione)",
+"perm_network": "Usa internet",
+"perm_programs": "Avvia altri programmi",
+"perm_none": "Scrive solo nella propria cartella dei risultati",
+"page_title": "Mercato dei plugin",
+"m_sub": "Piccoli strumenti fatti da altri, gratis per il tuo Lumen. Ognuno è stato eseguito sul suo esempio, il codice è stato controllato e letto prima della pubblicazione.",
+"m_note": "Gratis: nessun plugin costa nulla. Vuoi crearne uno? <a href=\"developers.html\">Crea un plugin</a>.",
+"by": "di {0} · versione {1}",
+"passed": "Controllato il {0}",
+"sample": "Esempio: {0}",
+"get": "Installa in Lumen",
+"how1": "In Lumen apri Plugin → Mercato dei plugin, trova «{0}» e premi Installa.",
+"how2": "Lumen lo scarica, controlla lo sha256 e ti mostra chi lo ha fatto e cosa può fare; viene installato solo se dici di sì.",
+"file": "Il file, da guardare:",
+"loading": "Lettura dell'elenco dei plugin…",
+"failed": "Non è stato possibile leggere l'elenco dei plugin.",
+"empty": "Ancora nessun plugin."
+},
+"pt": {
+"nav_home": "Início",
+"nav_market": "Mercado de plugins",
+"nav_dev": "Criar um plugin",
+"license": "O Lumen é livre e gratuito.",
+"perm_read-files": "Lê os ficheiros ou pastas que escolher",
+"perm_change-files": "Muda o nome, move ou altera os seus ficheiros (pergunta antes de cada execução)",
+"perm_network": "Usa a internet",
+"perm_programs": "Executa outros programas",
+"perm_none": "Só escreve na sua pasta de resultados",
+"page_title": "Mercado de plugins",
+"m_sub": "Pequenas ferramentas feitas por outras pessoas, grátis para o seu Lumen. Cada uma correu no seu exemplo, o código foi verificado e lido antes de ser publicado.",
+"m_note": "Grátis: nenhum plugin custa nada. Quer criar um? <a href=\"developers.html\">Criar um plugin</a>.",
+"by": "de {0} · versão {1}",
+"passed": "Verificado em {0}",
+"sample": "Exemplo: {0}",
+"get": "Instalar no Lumen",
+"how1": "No Lumen, abra Plugins → Mercado de plugins, encontre «{0}» e carregue em Instalar.",
+"how2": "O Lumen transfere-o, verifica o sha256 e mostra quem o fez e o que pode fazer; só é instalado se disser que sim.",
+"file": "O ficheiro, para ver:",
+"loading": "A ler a lista de plugins…",
+"failed": "Não foi possível ler a lista de plugins.",
+"empty": "Ainda não há plugins."
+}
+};
+window.HTML_KEYS = ["m_note"];
+/* The list is market/index.json, built by the lumen-plugins repository's tools/check.py from the plugins that passed. */
+let INDEX = null, FAILED = false;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+function own(p, key) { return window.lang === "zh" ? p[key] : ((p[key + "s"] || {})[window.lang] || (p[key + "s"] || {}).en || p[key]); }
+function draw() {
+  const box = document.getElementById("plugins");
+  if (FAILED) { box.innerHTML = `<p class="empty">${esc(tr("failed"))}</p>`; return; }
+  if (!INDEX) return;
+  if (!INDEX.plugins.length) { box.innerHTML = `<p class="empty">${esc(tr("empty"))}</p>`; return; }
+  box.innerHTML = INDEX.plugins.map((p) => {
+    const perms = (p.permissions || []).length ? p.permissions.map((x) => `<span class="perm${x === "read-files" ? "" : " strong"}">${esc(tr("perm_" + x))}</span>`).join("")
+      : `<span class="perm">${esc(tr("perm_none"))}</span>`;
+    const s = (p.sample || [])[0];
+    const sample = s && s.lines && s.lines.length ? `<div class="sample"><b>${esc(tr("sample", s.label))}</b>${s.lines.slice(0, 2).map(esc).join("<br>")}</div>` : "";
+    const shot = p.screenshot ? `<img src="market/${esc(p.screenshot.path)}" alt="" loading="lazy">` : "";
+    const f = p.files["plugin.py"];
+    return `<article class="card">
+      <h3>${esc(own(p, "name"))}</h3>
+      <p class="by"><span>${esc(tr("by", p.author, p.version))}</span>${p.checks && p.checks.passed ? `<span class="pass">${esc(tr("passed", p.checks.date))}</span>` : ""}</p>
+      <p class="what">${esc(own(p, "description"))}</p>
+      <div class="perms">${perms}</div>${sample}${shot}
+      <button class="get" type="button" data-id="${esc(p.id)}">${esc(tr("get"))}</button>
+      <div class="how" hidden><p>${esc(tr("how1", own(p, "name")))}</p><p>${esc(tr("how2"))}</p>
+        <p>${esc(tr("file"))} <a href="market/${esc(f.path)}">plugin.py</a> · sha256 <code>${esc(f.sha256)}</code></p></div>
+    </article>`;
+  }).join("");
+  box.querySelectorAll(".get").forEach((b) => b.addEventListener("click", () => { const how = b.nextElementSibling; how.hidden = !how.hidden; }));
+}
+window.onLang = draw;
+fetch("market/index.json", {cache: "no-cache"}).then((r) => r.ok ? r.json() : Promise.reject(r.status))
+  .then((d) => { INDEX = d; draw(); }).catch(() => { FAILED = true; draw(); });
+</script>
+<script src="assets/sub.js"></script>
+</body>
+</html>

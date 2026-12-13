@@ -1052,5 +1052,6 @@
  "{0} 没有克星：所有兵种都打不过它": "{0} não tem contra: nenhuma unidade vence",
  "城市名（逗号分开，可空）": "Nomes das cidades (separados por vírgula, opcional)",
  "片头标题（可空）": "Título de abertura (opcional)",
- "自定义颜色（可空，填了就不用配色）": "Cores próprias (opcional; no lugar da paleta)"
+ "自定义颜色（可空，填了就不用配色）": "Cores próprias (opcional; no lugar da paleta)",
+ "{0} 改动了它读的文件，却没有写 changes=True：新结果要用新名字写，不能盖掉原来的": "{0} alterou os ficheiros que lê sem changes=True: escreva o novo resultado com outro nome, nunca por cima do original"
 }

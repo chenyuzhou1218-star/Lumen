@@ -104,6 +104,14 @@ function wrap(obj) {
     pluginRemove: (file) => call('plugin_remove', file),
     pluginFolder: () => obj.plugin_folder(),
     pluginsReload: () => obj.plugins_reload(),
+    // 插件市场 (web_chat.market ...): the list and a download come back as 'market_said'
+    market: () => obj.market(),
+    marketStage: (id) => obj.market_stage(id),
+    marketInstall: (id) => call('market_install', id),
+    marketForget: (id) => obj.market_forget(id),
+    marketSetUrl: (url) => call('market_set_url', url),
+    marketUrl: () => call('market_url'),
+    marketHelp: () => obj.market_help(),
     // the browser on the right
     browserState: () => call('browser_state'),
     browserGo: (text) => obj.browser_go(text),

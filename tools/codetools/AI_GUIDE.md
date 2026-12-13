@@ -24,6 +24,8 @@ format as the built-in plugins; `template` in this answer is a complete working 
      their paths by field key: a try refuses a sample path outside its own folder, so a try never touches the user's files.
    - An action that renames, moves or writes the user's files says `changes=True` (the window asks before it runs). Never delete:
      move or copy instead, and say what was done. Use only the standard library, Pillow (PIL) and PySide6.
+   - A result is a new file with a new name: `out` may be the very folder the input is in, so never write `out / source.name`.
+     A try fails when an action without changes=True changes the files it was given.
 2. `maker_run tool=codetools action=plugin_try project=. file=plugin.py` loads it and runs every action on its sample. Read the
    lines, the table and the pictures; fix what is wrong (errors give the line) and try again until it all works and the result is
    what the user asked for.

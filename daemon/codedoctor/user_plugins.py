@@ -197,4 +197,31 @@ def remove(file: str) -> Path:
     path = Path(file).resolve()
     if path.parent != folder().resolve() or path.suffix.lower() != ".py" or not path.is_file():
         raise ValueError(f"not a plugin of the user's: {file}")
+    record = folder() / ".market" / f"{path.stem}.json"
+    if record.is_file():  # one from the 插件市场 (market.py): its record goes with it, so it can come back whole
+        _put_away(record)
     return _put_away(path)
+
+
+def listing() -> list[dict]:
+    """The user's installed plugins as their files declare them, read without running any of them (ast): [{"id", "name",
+    "about", "file"}]. For telling the team what is there; CodeTools itself loads and checks them when one is used."""
+    import ast
+
+    out = []
+    where = folder()
+    if not where.is_dir():
+        return out
+    for path in sorted(where.glob("*.py")):
+        if path.name.startswith(("_", ".")):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Plugin" and len(node.args) >= 4:
+                vals = [a.value if isinstance(a, ast.Constant) and isinstance(a.value, str) else "" for a in node.args[:4]]
+                if vals[0]:
+                    out.append({"id": vals[0], "name": vals[1], "about": vals[3], "file": path.name})
+    return out

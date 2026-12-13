@@ -310,6 +310,23 @@ def _inside(path: str, folder: Path) -> bool:
         return False
 
 
+def _inputs(action, values: dict) -> dict:
+    """The files an action is given (its file and folder fields), by content: one that says it changes nothing must leave them as
+    they were (2026-12-13: a Markdown plugin wrote its result over its source when its out folder was the source's folder)."""
+    import hashlib
+
+    seen = {}
+    for f in action.fields:
+        value = values.get(f.key, f.value)
+        if f.kind not in ('file', 'folder') or value in (None, ''):
+            continue
+        root = Path(str(value))
+        for p in ([root] if root.is_file() else sorted(root.rglob('*')) if root.is_dir() else []):
+            if p.is_file():
+                seen[str(p)] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return seen
+
+
 def cmd_try(a) -> dict:
     """A plugin file before it is installed: it loads, its shape is right, and every action runs on its own sample. The sample's
     files must be made by its _setup inside the sample's own folder, so that trying a plugin never touches the person's files."""
@@ -335,7 +352,10 @@ def cmd_try(a) -> dict:
                         raise kit.Stop(f'样例的 {f.key} 是 {value}：样例要用 _setup 在它自己的文件夹里做文件，试的时候不碰你的真文件')
                 if action.changes and not setup:
                     raise kit.Stop(f'{action.key} 会改文件（changes=True），它的样例要用 _setup 先做出自己的文件')
+                before = _inputs(action, sample)
                 res = run_one(action, sample, out)
+                if not action.changes and _inputs(action, sample) != before:
+                    raise kit.Stop(f'{action.key} 改动了它读的文件，却没有写 changes=True：新结果要用新名字写，不能盖掉原来的')
                 missing = [f for f in [*res.get('files', []), *res.get('pictures', [])] if not Path(f).exists()]
                 ok = bool(res.get('ok')) and not missing
                 entry.update({'ok': ok, **{k: res.get(k) for k in ('lines', 'warnings', 'table', 'files', 'pictures') if res.get(k)}})

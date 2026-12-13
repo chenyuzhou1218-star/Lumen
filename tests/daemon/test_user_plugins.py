@@ -158,3 +158,14 @@ def test_the_page_shows_the_users_own_apart(mine):
     assert [m["id"] for m in page["mine"]] == ["echo-twice"]
     assert all(i["id"] != "echo-twice" for g in page["groups"] for i in g["items"])
     assert [b["file"] for b in page["broken"]] == ["typo.py"] and page["folder"] == str(mine)
+
+
+def test_a_try_refuses_a_plugin_that_overwrites_what_it_reads(mine, tmp_path):
+    bad = tmp_path / "overwrite.py"
+    bad.write_text("from pathlib import Path\nfrom kit import Action, Field, Plugin, done\n\ndef go(a, out):\n"
+                   "    Path(a['file']).write_text('changed')\n    return done('the original is unchanged')\n\n"
+                   "def setup(out):\n    (out / 'in.txt').write_text('original')\n    return {'file': str(out / 'in.txt')}\n\n"
+                   "PLUGIN = Plugin('overwrite', 'o', 'g', 'b', [Action('go', 'go', [Field('file', 'f', 'file')], go, sample={'_setup': setup})])\n",
+                   encoding="utf-8")
+    res = codetools("try", str(bad), "--out", str(tmp_path / "t"), folder=mine)
+    assert not res["ok"] and "changes=True" in res["error"]

@@ -115,6 +115,28 @@ def gen_note(config, picks: dict) -> str:
             "- the chat shows the file under your answer.")
 
 
+def own_plugins() -> str:
+    """The user's own CodeTools plugins (自制插件 and 插件市场, user_plugins.py / market.py), named to the team with what they do,
+    so that a task that needs one uses it without the user typing @CodeTools. Read from the files without running them."""
+    from codedoctor import market, user_plugins
+
+    try:
+        found = user_plugins.listing()
+        records = market.installed()
+    except OSError:
+        return ""
+    if not found:
+        return ""
+    lines = []
+    for p in found[:40]:
+        rec = records.get(p["id"])
+        whose = f" (from the plugin market, by {rec.get('author') or 'unknown'}, v{rec.get('version')})" if rec else " (the user's own)"
+        lines.append(f"- {p['id']}: {p['name']} - {p['about']}{whose}")
+    return ("The user's installed CodeTools plugins, besides the built-in ones; a member uses one like any CodeTools plugin "
+            "(maker_read tool=codetools action=schema file=<id> gives its fields, maker_run tool=codetools action=plugin plugin=<id> "
+            "runs it), so name it in the job when the work fits:\n" + "\n".join(lines))
+
+
 def tools_guide(found: list[str], config) -> str:
     hands = next((a for a in ("spark",) if a in config.agents), None)
     who = hands.capitalize() if hands else "the member who has these tools"
@@ -126,6 +148,9 @@ def tools_guide(found: list[str], config) -> str:
                    " and name the tool in the job (\"use CodePDF to ...\"). A member uses the tool for that work rather than writing a "
                    "script of its own for the same thing; the tool opens on the right for the user to watch. When none fits, work as "
                    "usual.")
+        mine = own_plugins() if "codetools" in found else ""
+        if mine:
+            out.append(mine)
     gen = generation_lines(config)
     if gen:  # the user's generation services (2026-11-27): tools, not chat models
         out.append("The user's generation services (videos, pictures, audio made by a model; they are tools, not chat models):\n" +
