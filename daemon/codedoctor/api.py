@@ -33,7 +33,7 @@ class TaskIn(BaseModel):
     tools: list[str] | None = None  # toolsets called in, as @ in the window: ["codecut"] = video with CodeCut, ["code3d"] = 3D with Code3D
     engine: str | None = Field(default=None, pattern="^(claude_code|codex|antigravity)$")  # the user's own Claude Code or Codex does the work
     engine_model: str | None = None  # its own model (e.g. gpt-6.1-sol, opus); checked against what it lists
-    engine_effort: str | None = Field(default=None, pattern="^(low|medium|high|xhigh|max|ultra)$")  # its own level
+    engine_effort: str | None = Field(default=None, pattern="^(low|medium|high|xhigh|max|ultra|persistent)$")  # its own level
     chat_of: str | None = Field(default=None, pattern="^task_[0-9A-HJKMNP-TV-Z]{26}$")  # the conversation it continues
 
 

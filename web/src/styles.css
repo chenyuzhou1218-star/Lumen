@@ -582,6 +582,34 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .think-stops button:hover { color: var(--ink); }
 .think-stops button.on { color: var(--ink); font-weight: 600; }
 .think-note { padding: 6px 8px 0; font-size: 0.6875rem; line-height: 1.45; color: var(--ink3); }
+.think .think-track, .think .think-stops { transition: opacity .2s; }
+.think.dim .think-track, .think.dim .think-stops { opacity: .36; }
+.think.dim .think-head b { color: var(--ink3); }
+.think:has(+ .persist) { border-bottom: none; margin-bottom: 0; padding-bottom: 2px; }
+
+/* 持续: a switch of its own under the slider (ThinkSlider.jsx PersistToggle) */
+.persist { display: flex; align-items: center; gap: 10px; width: calc(100% - 12px); margin: 2px 6px 0; padding: 9px 10px 9px 9px;
+  border: 1px solid var(--edge); border-radius: 12px; background: var(--paper); text-align: left; flex: none;
+  transition: border-color .18s, background .18s, box-shadow .18s; }
+.persist:hover { border-color: var(--edge2); }
+.persist:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.persist.on { border-color: color-mix(in srgb, var(--accent) 42%, var(--edge)); background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 12%, transparent); }
+.persist + * { margin-top: 8px; border-top: 1px solid var(--rule); padding-top: 4px; }
+.persist-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--tint2); color: var(--ink2);
+  transition: background .18s, color .18s; }
+.persist.on .persist-icon { background: var(--accent); color: #fff; }
+.persist-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.persist.on .persist-icon path { stroke-dasharray: 5 2.6; animation: persist-flow 1.6s linear infinite; }
+@keyframes persist-flow { to { stroke-dashoffset: -15.2; } }
+.persist-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.persist-text b { font-size: 0.8125rem; font-weight: 650; color: var(--ink); }
+.persist-text small { font-size: 0.6875rem; line-height: 1.4; color: var(--ink3); }
+.persist-switch { width: 34px; height: 20px; border-radius: 99px; background: var(--edge2); position: relative; flex: none; transition: background .2s; }
+.persist-switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgba(13,13,15,.22); transition: transform .22s cubic-bezier(.3,1.4,.5,1); }
+.persist.on .persist-switch { background: var(--accent); }
+.persist.on .persist-switch i { transform: translateX(14px); }
 
 /* the browser's frame (Browser.jsx): the web pages themselves are Chromium */
 .b-frame { display: flex; flex-direction: column; min-height: 120px; background: var(--paper); position: relative; flex: none; }

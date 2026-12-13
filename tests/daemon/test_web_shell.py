@@ -220,6 +220,43 @@ def test_the_thinking_slider_sets_the_level_and_the_row_stays_one_line(qapp, win
     assert all(rows), rows
 
 
+def test_persistent_is_a_switch_under_the_slider_and_goes_to_codex(qapp, window, monkeypatch):
+    """GPT-6.3's 持续 (Codex's persistent): a model that lists it gets a switch under the slider, not a seventh stop. On: the
+    level is persistent, the slider dims, the box says 持续; off: back to the stop the user had. Codex gets the level as it is."""
+    from codedoctor import codex, engines
+
+    listed = [{"id": "gpt-6.3-astra", "name": "GPT-6.3-Astra", "default_effort": "low", "yours": True,
+               "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]}]
+    monkeypatch.setattr(engines, "models", lambda name: listed if name == "codex" else [])
+    monkeypatch.setattr(codex, "executable", lambda: ["codex"])
+    win = window
+    c = win.home.composer
+    assert click(qapp, win, ".composer .pill.model")
+    assert pump(qapp, 3, until=lambda: js(qapp, win, "[...document.querySelectorAll('.pop.models .item')].some(b => b.textContent.includes('GPT-6.3-Astra'))", 1))
+    js(qapp, win, "(() => { [...document.querySelectorAll('.pop.models .item')].find(b => b.textContent.includes('GPT-6.3-Astra')).click(); return true; })()")
+    assert pump(qapp, 3, until=lambda: (c.model_choice or {}).get("id") == "gpt-6.3-astra")
+    before = c.level
+    assert before in ("low", "medium", "high", "xhigh", "max", "ultra"), before
+    assert pump(qapp, 2, until=lambda: not js(qapp, win, "!!document.querySelector('.pop.models')", 1))
+    assert click(qapp, win, ".composer .pill.model")
+    assert pump(qapp, 3, until=lambda: js(qapp, win, "!!document.querySelector('.pop.models .persist')", 1))
+    stops = js(qapp, win, "[...document.querySelectorAll('.pop.models .think-stops button')].map(b => b.textContent)")
+    assert "Ultra" in stops and "持续" not in stops and len(stops) == 6, stops
+    assert js(qapp, win, "document.querySelector('.persist').getAttribute('aria-checked')") == "false"
+    assert click(qapp, win, ".pop.models .persist")
+    assert pump(qapp, 3, until=lambda: c.level == "persistent"), c.level
+    assert pump(qapp, 3, until=lambda: js(qapp, win, "document.querySelector('.persist').getAttribute('aria-checked')", 1) == "true")
+    assert js(qapp, win, "document.querySelector('.pop.models .think').classList.contains('dim')")
+    assert js(qapp, win, "document.querySelector('.composer .pill.model .lv').textContent") == "持续"
+    if os.environ.get("LUMEN_SHOT_DIR"):  # a picture of the window itself, for a person to look at
+        pump(qapp, 0.6)
+        win.grab().save(os.path.join(os.environ["LUMEN_SHOT_DIR"], "persist-on.png"))
+    assert 'model_reasoning_effort="persistent"' in " ".join(codex.argv(win.cfg, ["codex"], effort=c.level))
+    assert click(qapp, win, ".pop.models .persist")
+    assert pump(qapp, 3, until=lambda: c.level == before), (c.level, before)  # back to the stop it had
+    assert pump(qapp, 3, until=lambda: not js(qapp, win, "document.querySelector('.pop.models .think').classList.contains('dim')", 1))
+
+
 def test_an_at_tool_gets_its_frame_from_the_page(qapp, window, monkeypatch):
     """@CodeCut above the chat: the page draws its name, the word while it starts and why it did not; the Qt widget is only
     the tool's own window, shown once it is in place. The user's rules (2026-11-13): no 允许 row - a tool works as the chat's

@@ -25,8 +25,12 @@ SILENT_S = 20 * 60  # the user's rule: an AI that shows nothing at all for this 
 TITLES = {"claude_code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
 # Each engine's own reasoning levels, by the names it shows them under (Codex: Low ... Ultra; Claude Code: low ... max).
 # None of them has a "no thinking" level, so Lumen's 不思考/低/中/高/最高 is never offered for an engine.
-EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
-EFFORT_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra High", "max": "Max", "ultra": "Ultra"}
+# persistent (GPT-6.3, 2026-12): not a deeper level but a longer one - the model keeps working on a long task, up to a day
+# (Codex's own catalog: "Keep working on long-running tasks"). The menu shows it as a switch beside the slider, not a stop.
+EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra", "persistent")
+EFFORT_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra High", "max": "Max", "ultra": "Ultra",
+                "persistent": "持续"}
+PERSISTENT = "persistent"
 CLAUDE_EFFORT_NAMES = {"low": "低", "medium": "中等", "high": "高", "xhigh": "超高", "max": "最高"}  # as Claude's own menu says
 
 

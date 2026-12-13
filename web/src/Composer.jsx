@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './icons.jsx';
 import { language, t } from './i18n.js';
 import { Prefs } from './prefs.js';
-import { ThinkSlider } from './ThinkSlider.jsx';
+import { PersistToggle, ThinkSlider } from './ThinkSlider.jsx';
 import { GenMenu, GenTag } from './GenMenu.jsx';
 import { Ask } from './Controls.jsx';
 import { Asks, ApproveBar, AskPanel } from './Questions.jsx';
@@ -49,6 +49,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
   const asks = useContext(Asks);
   const [text, setText] = useState(draft || '');
   const [menu, setMenu] = useState(null); // 'tools' | 'model' | 'approval'
+  const lastStep = useRef(null); // the slider's stop before 持续 was switched on: where switching it off goes back to
   const [voice, setVoice] = useState(null); // null | {since} | 'writing'
   const [tick, setTick] = useState(0);
   const [why, setWhy] = useState('');
@@ -256,9 +257,25 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
           </button>
           <GenTag gen={box.gen} open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} />
           <Pop open={menu === 'model'} close={close} className="up right models">
-            {box.levels.length > 0 && (
-              <ThinkSlider levels={box.levels} value={box.level} label={box.level_label} onChange={async (k) => setBox(await api.setLevel(where, k))} />
-            )}
+            {(() => {
+              const persist = box.levels.find((l) => l.key === 'persistent');
+              const steps = box.levels.filter((l) => l.key !== 'persistent');
+              const on = box.level === 'persistent';
+              if (!on && steps.some((l) => l.key === box.level)) lastStep.current = box.level;
+              const back = (steps.find((l) => l.key === lastStep.current) || steps.find((l) => l.key === 'high') || steps[0] || {}).key;
+              return (
+                <>
+                  {steps.length > 0 && (
+                    <ThinkSlider levels={steps} value={on ? back : box.level} dim={on} label={box.level_label}
+                      onChange={async (k) => setBox(await api.setLevel(where, k))} />
+                  )}
+                  {persist && (
+                    <PersistToggle on={on} name={persist.name} note={persist.note}
+                      onToggle={async (v) => setBox(await api.setLevel(where, v ? 'persistent' : back))} />
+                  )}
+                </>
+              );
+            })()}
             <div className="scroll">
               {groups.map((g) => (
                 <div key={g}>

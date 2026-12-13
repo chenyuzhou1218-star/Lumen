@@ -18,7 +18,21 @@ function mix(a, b, k) {
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * q).toString(16).padStart(2, '0')).join('')}`; // hex, so it can be mixed again
 }
 
-export function ThinkSlider({ levels, value, onChange, label }) {
+/* 持续 (Codex's persistent, GPT-6.3): not a deeper stop but a longer run, so a switch of its own under the slider, as ChatGPT
+   shows it. On: the slider dims (its stop is where the user left it, and choosing a stop there turns 持续 off again). */
+export function PersistToggle({ on, name, note, onToggle }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className={`persist${on ? ' on' : ''}`} onClick={() => onToggle(!on)}>
+      <span className="persist-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 12c-1.9-2.4-3.3-3.6-5-3.6a3.6 3.6 0 0 0 0 7.2c1.7 0 3.1-1.2 5-3.6s3.3-3.6 5-3.6a3.6 3.6 0 0 1 0 7.2c-1.7 0-3.1-1.2-5-3.6z" /></svg>
+      </span>
+      <span className="persist-text"><b>{name}</b>{note && <small>{note}</small>}</span>
+      <span className="persist-switch" aria-hidden="true"><i /></span>
+    </button>
+  );
+}
+
+export function ThinkSlider({ levels, value, onChange, label, dim }) {
   const n = levels.length;
   const start = Math.max(0, levels.findIndex((l) => l.key === value));
   const canvas = useRef(null);
@@ -43,8 +57,8 @@ export function ThinkSlider({ levels, value, onChange, label }) {
   const choose = useCallback((i) => {
     const to = Math.max(0, Math.min(n - 1, i));
     spring(to);
-    if (levels[to] && levels[to].key !== value) onChange(levels[to].key);
-  }, [n, levels, value, onChange, spring]);
+    if (levels[to] && (levels[to].key !== value || dim)) onChange(levels[to].key); // dim (持续 on): any stop turns it off
+  }, [n, levels, value, onChange, spring, dim]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -178,7 +192,7 @@ export function ThinkSlider({ levels, value, onChange, label }) {
   };
   const name = levels[shown] ? levels[shown].name : '';
   return (
-    <div className="think">
+    <div className={`think${dim ? ' dim' : ''}`}>
       <div className="think-head"><span>{label || t('思考')}</span><b key={name}>{name}</b></div>
       <div ref={box} className="think-track" tabIndex={0} role="slider" aria-label={t('思考')} aria-valuemin={0} aria-valuemax={n - 1}
         aria-valuenow={shown} aria-valuetext={name} onKeyDown={key} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>

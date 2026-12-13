@@ -480,6 +480,9 @@ class Bridge(QObject):
             models.append({"group": title.split(" · ")[0], "label": model, "pick": {"endpoint": endpoint, "model": model}})
         shown = (c.model_choice or {}).get("model", "")
         levels = [{"key": k, "name": _t(name(k))} for k in keys]
+        for lv in levels:  # 持续 is shown as a switch under the slider (Composer.jsx), with what it does
+            if lv["key"] == engines.PERSISTENT:
+                lv["note"] = _t("长任务一直做下去，最长 24 小时")
         label = None
         if (c.model_choice or {}).get("mix"):
             shown = _t("综合模式")

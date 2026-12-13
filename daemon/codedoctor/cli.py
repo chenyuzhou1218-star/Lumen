@@ -324,8 +324,9 @@ def main(argv: list[str] | None = None) -> int:
                             help="交给谁来做：claude_code / codex = 你自己的 Claude Code / Codex（你的订阅）；"
                                  "快照、测试、复查照旧由 Lumen 做")
             sp.add_argument("--engine-model", help="--engine 用它自己的哪个模型，例如 gpt-6.1-sol、opus（默认：它自己的设置）")
-            sp.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max", "ultra"),
-                            help="--engine 自己的推理档位（Low/Medium/High/Extra High/Max/Ultra，看模型有哪些；默认：它自己的设置）")
+            sp.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max", "ultra", "persistent"),
+                            help="--engine 自己的推理档位（Low/Medium/High/Extra High/Max/Ultra，看模型有哪些；"
+                                 "persistent = 持续，长任务一直做下去，最长 24 小时；默认：它自己的设置）")
             sp.add_argument("--no-window", action="store_true", help="--with 时不打开工具的窗口（从工具里调用时用）")
             sp.add_argument("--options-json", help=argparse.SUPPRESS)  # the window's options as they are (定时任务, desktop/scheduler.py)
             sp.add_argument("instructions", help="问题描述，越具体越好")

@@ -1998,7 +1998,9 @@
     "先说说要怎么改。": "Dites d'abord ce qu'il faut changer.",
     "没有找到这个插件的文件。": "Le fichier de ce plugin est introuvable.",
     "没有装上：": "Non installé : ",
-    "改一下我的插件 {0}：": "Modifier mon plugin {0} : "
+    "改一下我的插件 {0}：": "Modifier mon plugin {0} : ",
+    "持续": "Persistant",
+    "长任务一直做下去，最长 24 小时": "Poursuit les tâches longues, jusqu'à 24 heures"
   },
   "templates": {
     "浏览器打开 {0}": "Navigateur : ouvrir {0}",
