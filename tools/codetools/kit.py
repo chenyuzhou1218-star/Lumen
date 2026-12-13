@@ -10,6 +10,13 @@ Lumen's agents all follow from that, so that adding one touches nothing else.
         return done('做好了', files=[path], pictures=[path], table=[['甲', 1]])
 
 sample is real input: `codetools check` runs every action of every plugin on it, so that none can ship without having run.
+
+For the model (Lumen's team reads `codetools schema <id>`), in English, never shown in the window:
+    Plugin.use       one line: what a person would ask for that this plugin answers
+    Action.help      when to pick this action and what it does not do
+    Action.example   one worked example: the fields as a dict
+    Action.output    what comes back: files, pictures, the table, the lines
+    Field.hint       what the value means, its unit and its limits (Field.unit, Field.low, Field.high say the same for code)
 """
 from __future__ import annotations
 
@@ -30,6 +37,9 @@ class Field:
     value: object = ''
     choices: tuple = ()
     hint: str = ''
+    unit: str = ''
+    low: float | None = None
+    high: float | None = None
 
 
 @dataclass
@@ -40,6 +50,9 @@ class Action:
     run: Callable
     sample: dict = field(default_factory=dict)
     changes: bool = False   # touches the person's own files: the window asks first
+    help: str = ''
+    example: dict | None = None
+    output: str = ''
 
 
 @dataclass
@@ -49,6 +62,7 @@ class Plugin:
     group: str
     blurb: str
     actions: list
+    use: str = ''
 
 
 def done(*lines, files=(), pictures=(), table=None, warnings=(), **more) -> dict:
@@ -72,6 +86,14 @@ def number(a: dict, key: str, default: float) -> float:
         raise Stop(f'{key} 要是数字：{value}') from e
 
 
+def within(a: dict, key: str, default: float, low: float, high: float, label: str = '') -> float:
+    """A number that must lie between low and high: said in words when it does not, never quietly clamped."""
+    v = number(a, key, default)
+    if not low <= v <= high:
+        raise Stop(f'{label or key} 要在 {low:g} 到 {high:g} 之间：{v:g}')
+    return v
+
+
 def path_of(a: dict, key: str, must_exist: bool = True) -> Path:
     p = Path(str(need(a, key))).expanduser()
     if must_exist and not p.exists():
@@ -89,6 +111,14 @@ def font(size: int, bold: bool = False):
         except OSError:
             continue
     return ImageFont.load_default()
+
+
+def ffmpeg() -> str | None:
+    """The ffmpeg that comes with CodeCut (tools/codecut/tools/ffmpeg.exe), else one on PATH, else None."""
+    import shutil
+
+    here = Path(__file__).resolve().parent.parent / 'codecut' / 'tools' / 'ffmpeg.exe'
+    return str(here) if here.is_file() else shutil.which('ffmpeg')
 
 
 def human(n: float) -> str:

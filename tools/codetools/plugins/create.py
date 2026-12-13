@@ -4,15 +4,34 @@ from __future__ import annotations
 from html import escape
 import json
 import math
+import os
+from pathlib import Path
 import random
 import re
 
 from PIL import Image
 
-from kit import Action, Field, Plugin, Stop, done, need, number, path_of
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
 
 PALETTES = {'日落': ('#2d2a5e', '#e8706a', '#f6c98e'), '海洋': ('#0b3954', '#087e8b', '#bfd7ea'), '森林': ('#1e3d2f', '#4f8a5b', '#cfe3c1'),
             '墨白': ('#111111', '#555555', '#f4f4f4'), '樱花': ('#7a2e4d', '#e77fa3', '#fde3ec'), '金属': ('#22262c', '#7d8a99', '#e4e8ee')}
+
+
+def _colours(a: dict, default: str) -> tuple:
+    """(deep, mid, light): the person's own colours when given (one to three #rrggbb, the brand colour first), else a palette.
+    From one colour the other two are made in OKLCH: a deep shade of it and a pale tint of it."""
+    own = re.findall(r'#?[0-9a-fA-F]{6}\b', str(a.get('colours') or ''))
+    if not own:
+        return PALETTES.get(a.get('palette'), PALETTES[default])
+    own = ['#' + c.lstrip('#').lower() for c in own[:3]]
+    if len(own) == 3:
+        return tuple(own)
+    base = own[0]
+    L, C, H = _to_oklch(base)
+    deep = own[0] if L < .65 else _oklch_hex(.32, min(C, .1), H)  # a brand colour dark enough to carry white text stays itself
+    mid = own[1] if len(own) > 1 else base
+    light = _oklch_hex(.92, min(C, .05), H)
+    return deep, mid, light
 
 
 def hex_rgb(c: str) -> tuple:
@@ -149,7 +168,7 @@ def logo(a, out):
     from draw import INK, INK2, Svg, tr
 
     name = str(need(a, 'name', '名字')).strip()
-    cols = PALETTES.get(a.get('palette'), PALETTES['日落'])
+    cols = _colours(a, '日落')
     shape = a.get('shape') or '方'
     made = _logos(name, shape, cols)
     files = []
@@ -187,66 +206,109 @@ def logo(a, out):
                 files=[sheet, *files], pictures=[sheet])
 
 
+POSTER_SIZES = {'A4 竖版': (1240, 1754, 2), '方形': (1080, 1080, 1.5), '手机竖屏 9:16': (1080, 1920, 1), '横幅 16:9': (1920, 1080, 1)}
+
+
+def _qr_path(text: str, x: float, y: float, side: float, colour: str) -> str:
+    """A QR code as one SVG path inside a square, for a poster: the link a phone opens."""
+    from plugins.qr import encode
+
+    m = encode(text, 'M')
+    n = len(m) + 8
+    k = side / n
+    d = ''.join(f'M{x + (c + 4) * k:.2f} {y + (r + 4) * k:.2f}h{k:.2f}v{k:.2f}h{-k:.2f}z' for r, row in enumerate(m) for c, v in enumerate(row) if v)
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{side:.1f}" height="{side:.1f}" rx="{side * .04:.1f}" fill="#ffffff"/><path d="{d}" fill="{colour}"/>'
+
+
 def poster(a, out):
-    """A poster in one of three layouts, drawn as an SVG (the words as outlines) and a PNG twice the size of a phone screen."""
+    """A poster in one of three layouts and four sizes: the title, a subtitle, details in small type and, if given, a QR code
+    for a link. Drawn as an SVG (the words as outlines, print-ready) and a PNG."""
     import draw
 
     title = str(need(a, 'title', '标题')).strip()
     sub = str(a.get('sub') or '').strip()
-    cols = PALETTES.get(a.get('palette'), PALETTES['海洋'])
+    details = [x.strip() for x in str(a.get('details') or '').splitlines() if x.strip()][:6]
+    link = str(a.get('link') or '').strip()
+    cols = _colours(a, '海洋')
     deep, mid, light = cols
     style = str(a.get('style') or '几何')
-    W, H = 1080, 1528
+    if style not in ('几何', '留白', '大字'):
+        raise Stop('版式只有 几何、留白、大字')
+    size = str(a.get('size') or 'A4 竖版')
+    if size not in POSTER_SIZES:
+        raise Stop(f'尺寸有：{"、".join(POSTER_SIZES)}')
+    W, H, scale = POSTER_SIZES[size]
     s = draw.Svg(W, H, None)
-    m = 96  # the margin
+    m = round(min(W, H) * .09)
+    wide = W > H
+    foot = 0  # room kept at the bottom for details and the code
+    qr_side = min(W, H) * (.16 if wide else .2)
+    if details or link:
+        foot = max(qr_side if link else 0, len(details) * min(W, H) * .045) + m * .6
 
     def title_lines(room, biggest, most):
-        size = biggest
-        while size > 56:
-            lines = draw.wrap(title, size, room, True)
-            if len(lines) <= most:
-                return lines, size
-            size -= 8
-        return draw.wrap(title, size, room, True), size
+        size_ = biggest
+        while size_ > biggest * .35:
+            lines_ = draw.wrap(title, size_, room, True)
+            if len(lines_) <= most:
+                return lines_, size_
+            size_ -= biggest * .05
+        return draw.wrap(title, size_, room, True)[:most], size_
 
+    ink = deep
     if style == '几何':
         s.rect(0, 0, W, H, draw.tint(light, .35))
-        n = 3
-        c = (W - 2 * m) / n
+        n = 4 if wide else 3
+        area_w = W * (.5 if wide else 1) - 2 * m + (m if wide else 0)
+        c = area_w / n
         rnd = random.Random('poster:' + title)
-        for i in range(n * 4):
-            x, y = m + (i % n) * c, m + (i // n) * c * .75
+        rows_ = max(1, int((H * (1 if wide else .52) - m) // (c * .78)))
+        for i in range(n * rows_):
+            x = (W * .5 if wide else m) + (i % n) * c
+            y = m + (i // n) * c * .78
             kind = rnd.choice(['quarter', 'half', 'circle', 'leaf', 'quarter', 'none'])
-            if kind != 'none':
-                colour = rnd.choice([deep, mid, mid, light])
-                s.add(f'<path d="{_cell(kind, rnd.randrange(4), x + c * .125, y, c * .75)}" fill="{colour}"/>')
-        lines, size = title_lines(W - 2 * m, 150, 2)
-        y = H - m - (len(lines) - 1) * size * 1.18 - size * .5 - (96 if sub else 0)
-        ink = deep
+            if kind != 'none' and y + c * .75 < H - m:
+                s.add(f'<path d="{_cell(kind, rnd.randrange(4), x + c * .125, y, c * .75)}" fill="{rnd.choice([deep, mid, mid, light])}"/>')
+        room = (W * .5 - 1.5 * m) if wide else (W - 2 * m)
+        lines, fs = title_lines(room, W * (.075 if wide else .14), 3 if wide else 2)
+        y = (H * .42 if wide else H - m - foot) - (len(lines) - 1) * fs * 1.18 - fs * .5 - (fs * .9 if sub else 0)
     elif style == '留白':
         s.rect(0, 0, W, H, '#ffffff')
-        s.circle(W - 120, H - 300, 420, draw.tint(mid, .9))
-        s.circle(W - 120, H - 300, 250, deep)
-        lines, size = title_lines(W - 2 * m, 168, 3)
-        y = m + size * .6
-        ink = deep
+        r = min(W, H) * .42
+        s.circle(W - m * .4, H - foot - m * .4 - r * .35, r, draw.tint(mid, .9))
+        s.circle(W - m * .4, H - foot - m * .4 - r * .35, r * .6, deep)
+        lines, fs = title_lines(W * (.62 if wide else 1) - 2 * m, min(W, H) * .16, 3)
+        y = m + fs * .6
     else:  # 大字
         s.rect(0, 0, W, H, deep)
-        s.rect(m, m, 120, 10, mid, r=5)
-        lines, size = title_lines(W - 2 * m, 220, 4)
-        y = m + 140 + size * .5
+        s.rect(m, m, min(W, H) * .11, min(W, H) * .009, mid, r=4)
+        lines, fs = title_lines(W - 2 * m, min(W, H) * .2, 4)
+        y = m + min(W, H) * .13 + fs * .5
         ink = '#ffffff'
     for k, line in enumerate(lines):
-        s.add(_word(line, size, ink, m, y)[0])
+        s.add(_word(line, fs, ink, m, y)[0])
         if k < len(lines) - 1:
-            y += size * 1.18
+            y += fs * 1.18
     if sub:
-        sub_ink = mid if style != '大字' else light
-        s.add(_word(sub, 42, sub_ink, m, y + size * .5 + 60, bold=False)[0])
+        s.add(_word(sub, fs * .3, mid if style != '大字' else light, m, y + fs * .5 + fs * .42, bold=False)[0])
+    small = min(W, H) * .032
+    fg = draw.INK if style != '大字' else '#ffffff'
+    if details:
+        top = H - m - len(details) * small * 1.45
+        s.rect(m, top - small * 1.1, min(W, H) * .06, 3, mid if style != '大字' else light, r=1.5)
+        for i, line in enumerate(details):
+            s.add(_word(line, small, fg, m, top + i * small * 1.45 + small * .4, bold=False)[0])
+    if link:
+        s.add(_qr_path(link, W - m - qr_side, H - m - qr_side, qr_side, draw.INK))
     svg_path, png = out / 'poster.svg', out / 'poster.png'
-    draw.render(s, png, 1.5, svg_path=svg_path)
-    return done(f'海报做好了：{style}版式，{int(W * 1.5)}×{int(H * 1.5)}', '换版式或配色再出一张对比；SVG 里的字是轮廓，送印不缺字体',
-                files=[png, svg_path], pictures=[png])
+    draw.render(s, png, scale, svg_path=svg_path)
+    lines_out = [f'海报做好了：{style}版式，{size}，{int(W * scale)}×{int(H * scale)}', '换版式或配色再出一张对比；SVG 里的字是轮廓，送印不缺字体']
+    if size == 'A4 竖版':
+        lines_out.append('A4 按 300 dpi 出图，可以直接打印')
+    if link:
+        lines_out.append(f'右下角的二维码打开：{link}')
+    return done(*lines_out, files=[png, svg_path], pictures=[png])
+
 
 
 # --- animation ---------------------------------------------------------------------------------------------------------
@@ -272,44 +334,127 @@ def _ease(t: float) -> float:
     return 1 - (1 - t) ** 3
 
 
-def anim_text(a, out):
-    """Lines that slide up and settle one after another on a flat colour, with an accent rule that draws itself."""
-    import draw
+ANIM_SIZES = {'16:9': (960, 540), '1:1': (720, 720), '9:16': (540, 960)}
+EFFECTS = ('上浮', '打字机', '逐字', '擦除', '弹入')
 
-    text = need(a, 'text', '文字')
-    cols = PALETTES.get(a.get('palette'), PALETTES['日落'])
+
+def _back(t: float) -> float:
+    """Ease out with a small overshoot, for things that pop in."""
+    t = min(1.0, max(0.0, t))
+    c1, c3 = 1.70158, 2.70158
+    return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
+
+
+def anim_text(a, out):
+    """Words that arrive: rising lines, a typewriter, letters one by one, a colour bar that wipes them in, or lines that pop.
+    A GIF for chats and pages, an MP4 for video."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    import draw
+    from kit import ffmpeg
+
+    text = str(need(a, 'text', '文字')).strip()
+    effect = str(a.get('effect') or '上浮')
+    if effect not in EFFECTS:
+        raise Stop(f'效果有：{"、".join(EFFECTS)}')
+    look = str(a.get('look') or '深色')
+    ratio = str(a.get('size') or '16:9')
+    if ratio not in ANIM_SIZES:
+        raise Stop('尺寸有：16:9、1:1、9:16')
+    cols = _colours(a, '日落')
     deep, mid, light = cols
-    seconds = max(1.0, min(12.0, number(a, 'seconds', 4)))
+    bg, ink, accent = (deep, '#ffffff', mid) if look == '深色' else ('#fbfaf8', deep, mid)
+    seconds = within(a, 'seconds', 4, 1, 12, '秒数')
     fps = 25
-    w, h = 960, 540
-    lines = [x for x in str(text).split('\n') if x.strip()] or [str(text)]
-    size = 64
-    while size > 28 and max(draw.width(x, size, True) for x in lines) > w - 160:
-        size -= 4
+    W, H = ANIM_SIZES[ratio]
+    margin = W * .1
+    raw = [x.strip() for x in text.split('\n') if x.strip()] or [text]
+    size = min(W, H) * .19
+    while size > 22:
+        lines = [part for x in raw for part in draw.wrap(x, size, W - 2 * margin, True)]
+        if len(lines) <= 5 and len(lines) * size * 1.3 < H - 2 * margin:
+            break
+        size -= 2
     gap = size * 1.3
-    count = int(seconds * fps)
-    enter = min(.5, 1.2 / max(1, seconds))  # each line takes this share of the time to arrive
-    words = [_word(x, size, light, 96, 0)[0] for x in lines]
     block = gap * (len(lines) - 1)
+    center = effect == '弹入' or ratio != '16:9'
+    count = int(seconds * fps)
+    span = .7  # the words have all arrived by this share of the time; the rest holds still
+    chars = [len(x) for x in lines]
+    total = sum(chars)
     frames = []
-    for n in range(count):
-        t_ = n / max(1, count - 1)
-        s = draw.Svg(w, h, deep)
-        y0 = h / 2 - block / 2
-        for i, wd in enumerate(words):
-            k = _ease((t_ - i * enter * .6) / enter)
-            if k <= 0:
-                continue
-            dy = (1 - k) * 34
-            # fading is drawn as the line rising out of a band of the background colour, which a GIF can show without dithering
-            s.add(f'<g transform="translate(0 {y0 + i * gap + dy:.1f})">{wd}</g>')
-            if k < 1:
-                s.rect(0, y0 + i * gap + size * .55, w, 60, deep)
-        r = _ease((t_ - .15) / .5)
-        s.rect(96, y0 + block + size * .9, 180 * r, 6, mid, r=3)
-        frames.append(draw.image(s, 1))
-    path, still = _gif_out(frames, out, 'anim.gif')
-    return done(f'{count} 帧，{seconds:g} 秒，{w}×{h}', files=[path, still], pictures=[still])
+    for f in range(count):
+        t = f / max(1, count - 1) / span
+        s = draw.Svg(W, H, bg)
+        y0 = H / 2 - block / 2
+        done_chars = 0
+        for i, line in enumerate(lines):
+            y = y0 + i * gap
+            lw = draw.width(line, size, True)
+            x = (W - lw) / 2 if center else margin
+            anchor_x = W / 2 if center else margin
+            anchor = 'middle' if center else 'start'
+            enter = 1 / (len(lines) + 1.5)
+            k = _ease((t - i * enter * .7) / enter)
+            if effect == '上浮':
+                if k > 0:
+                    s.text(anchor_x, y + (1 - k) * size * .5, line, size, ink, anchor=anchor, bold=True, middle=True, opacity=k)
+            elif effect == '打字机':
+                shown = int(total * min(1.0, t)) - done_chars
+                part = line[:max(0, shown)]
+                if part:
+                    s.text(x, y, part, size, ink, bold=True, middle=True)
+                if 0 <= shown < len(line) or (i == len(lines) - 1 and shown >= len(line)):
+                    cx = x + draw.width(part, size, True) + size * .08
+                    if (f // 8) % 2 == 0 or shown < len(line):
+                        s.rect(cx, y - size * .55, size * .07, size * 1.1, accent)
+            elif effect == '逐字':
+                cx = x
+                for j, ch in enumerate(line):
+                    g = (done_chars + j) / max(1, total)
+                    kk = _ease((t - g * .75) / .25)
+                    if kk > 0:
+                        s.text(cx, y + (1 - kk) * size * .35, ch, size, ink, bold=True, middle=True, opacity=kk)
+                    cx += draw.width(ch, size, True)
+            elif effect == '擦除':
+                p1 = _ease((t - i * enter * .7) / (enter * .5))
+                p2 = _ease((t - i * enter * .7 - enter * .5) / (enter * .5))
+                if p1 >= 1:
+                    s.text(x, y, line, size, ink, bold=True, middle=True)
+                left = x + lw * p2
+                right = x + lw * p1
+                if right > left:
+                    s.rect(left - size * .1, y - size * .62, right - left + size * .2, size * 1.24, accent)
+            else:  # 弹入
+                kk = _back((t - i * enter * .7) / enter)
+                if t - i * enter * .7 > 0:
+                    sc = .6 + .4 * kk
+                    s.add(f'<g transform="translate({W / 2:.1f} {y:.1f}) scale({sc:.3f}) translate({-W / 2:.1f} {-y:.1f})">')
+                    s.text(W / 2, y, line, size, ink, anchor='middle', bold=True, middle=True, opacity=min(1.0, max(0.0, k * 1.5)))
+                    s.add('</g>')
+            done_chars += len(line)
+        r = _ease((t - .2) / .6)
+        rule_w = min(W, H) * .18 * r
+        rx = (W - rule_w) / 2 if center else margin
+        s.rect(rx, y0 + block + size * .95, rule_w, max(3, size * .07), accent, r=2)
+        frames.append(draw.image(s, 1).convert('RGB'))
+    path, still = _gif_out(frames, out, 'anim.gif', hold_ms=1500, ms=int(1000 / fps))
+    files = [path, still]
+    ff = ffmpeg()
+    if ff and a.get('mp4', True):
+        tmp = Path(tempfile.mkdtemp(prefix='anim-', dir=out))
+        for i, im in enumerate(frames + [frames[-1]] * int(fps * 1.5)):
+            im.save(tmp / f'{i:05d}.png')
+        mp4 = out / 'anim.mp4'
+        res = subprocess.run([ff, '-y', '-loglevel', 'error', '-framerate', str(fps), '-i', str(tmp / '%05d.png'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', str(mp4)],
+                             capture_output=True, creationflags=0x08000000 if os.name == 'nt' else 0, timeout=600)
+        shutil.rmtree(tmp, ignore_errors=True)
+        if res.returncode == 0 and mp4.is_file():
+            files.insert(1, mp4)
+    return done(f'{effect}，{len(frames)} 帧，{seconds:g} 秒，{W}×{H}', 'GIF 放进聊天和网页，MP4 放进视频剪辑', files=files, pictures=[still])
+
 
 
 def anim_chart(a, out):
@@ -738,14 +883,6 @@ def _lum(c):
     return .2126 * f(r) + .7152 * f(g) + .0722 * f(b)
 
 
-def contrast(a, out):
-    fg, bg = need(a, 'text', '文字色'), need(a, 'background', '背景色')
-    l1, l2 = sorted((_lum(fg), _lum(bg)), reverse=True)
-    ratio = (l1 + .05) / (l2 + .05)
-    verdict = '正文可用' if ratio >= 4.5 else '只适合大字' if ratio >= 3 else '太淡了，看不清'
-    return done(f'对比度 {ratio:.2f} : 1，{verdict}', table=[['等级', '要求', '结果'], ['正文 AA', '4.5', '过' if ratio >= 4.5 else '不过'], ['大字 AA', '3', '过' if ratio >= 3 else '不过'], ['正文 AAA', '7', '过' if ratio >= 7 else '不过']])
-
-
 def _to_oklch(hexc: str) -> tuple:
     def lin(v):
         v /= 255
@@ -864,29 +1001,154 @@ def palette(a, out):
                 files=[path, css_path, json_path], pictures=[path])
 
 
+def _with_l(hexc: str, L: float) -> str:
+    _, C, Hh = _to_oklch(hexc)
+    return _oklch_hex(L, C, Hh)
+
+
+def contrast(a, out):
+    """Text colour against background, by WCAG 2: the ratio, what it passes, and when it fails the nearest text colour (same hue,
+    only lighter or darker) that passes AA and AAA, shown side by side at body and heading sizes."""
+    import draw
+    from draw import INK2, Svg
+
+    fg = str(need(a, 'text', '文字色')).strip()
+    bg = str(need(a, 'background', '背景色')).strip()
+    for c in (fg, bg):
+        if not re.fullmatch(r'#?[0-9a-fA-F]{6}', c):
+            raise Stop(f'颜色写成 #767676 这样：{c}')
+    fg, bg = '#' + fg.lstrip('#').lower(), '#' + bg.lstrip('#').lower()
+    ratio = _ratio(fg, bg)
+    verdict = '正文可用（AA）' if ratio >= 4.5 else '只适合大字（18pt 以上或 14pt 粗体）' if ratio >= 3 else '太淡了，看不清'
+    L0 = _to_oklch(fg)[0]
+    darker = _lum(bg) > .18  # on a light background text goes darker, on a dark one lighter
+
+    def nearest(want):
+        steps = [L0 + (-1 if darker else 1) * i / 400 for i in range(401)]
+        for L in steps:
+            if 0 <= L <= 1:
+                c = _with_l(fg, L)
+                if _ratio(c, bg) >= want:
+                    return c
+        return '#000000' if darker else '#ffffff'
+
+    aa, aaa = (fg if ratio >= 4.5 else nearest(4.5)), (fg if ratio >= 7 else nearest(7))
+    table = [['等级', '要求', '结果'], ['正文 AA', '4.5', '过' if ratio >= 4.5 else '不过'], ['大字 AA', '3', '过' if ratio >= 3 else '不过'],
+             ['正文 AAA', '7', '过' if ratio >= 7 else '不过'], ['图标和边框', '3', '过' if ratio >= 3 else '不过']]
+    show = [(fg, f'{fg}  ·  {ratio:.2f}:1')]
+    if aa != fg:
+        show.append((aa, f'{aa}  ·  {_ratio(aa, bg):.2f}:1  ·  AA'))
+    if aaa not in (fg, aa):
+        show.append((aaa, f'{aaa}  ·  {_ratio(aaa, bg):.2f}:1  ·  AAA'))
+    W = 380 * len(show) + 40
+    s = Svg(W, 280)
+    for i, (c, label) in enumerate(show):
+        x = 20 + i * 380
+        s.rect(x, 20, 360, 205, bg, '#e3e6ea', 1, r=12)
+        s.text(x + 24, 80, draw.tr('标题文字'), 28, c, bold=True)
+        s.text(x + 24, 130, draw.tr('这是一段正文，看看读起来费不费力。'), 16, c)
+        s.text(x + 24, 160, 'The quick brown fox jumps over the lazy dog.', 14, c)
+        s.text(x + 24, 190, draw.tr('小字说明 12px'), 12, c)
+        s.text(x + 4, 254, label, 13, INK2)
+    path = out / 'contrast.png'
+    draw.render(s, path, 2)
+    lines = [f'对比度 {ratio:.2f} : 1，{verdict}']
+    if aa != fg:
+        lines.append(f'同色相里最接近、能过 AA 的文字色：{aa}（{_ratio(aa, bg):.2f}:1）')
+    if aaa != fg:
+        lines.append(f'能过 AAA 的：{aaa}（{_ratio(aaa, bg):.2f}:1）')
+    return done(*lines, table=table, files=[path], pictures=[path])
+
+
 CHOICE_PALETTE = tuple(PALETTES)
+PAL_HINT = '日落 dusk purple/coral, 海洋 navy/teal, 森林 greens, 墨白 black and grey, 樱花 plum/pink, 金属 steel greys'
 PLUGINS = [
     Plugin('logo', '标志设计', '创作', '从名字做出四个方向的标志，SVG 是真矢量', [
-        Action('logo', '做标志', [Field('name', '名字', value='Lumen'), Field('shape', '形状', 'choice', '方', ('圆', '方', '六边', '盾')), Field('palette', '配色', 'choice', '日落', CHOICE_PALETTE)], logo, sample={'name': '列国'}),
-        Action('poster', '做海报', [Field('title', '标题', value='春日音乐会'), Field('sub', '副标题', value='四月十二日'), Field('style', '版式', 'choice', '几何', ('几何', '留白', '大字')), Field('palette', '配色', 'choice', '海洋', CHOICE_PALETTE)], poster, sample={'title': '春日音乐会', 'sub': '四月十二日'})]),
+        Action('logo', '做标志', [Field('name', '名字', value='Lumen', hint='the brand name; Chinese or Latin, 1 to about 12 characters'),
+                                 Field('shape', '形状', 'choice', '方', ('圆', '方', '六边', '盾'), hint='outline of the badge: 圆 circle, 方 rounded square, 六边 hexagon, 盾 shield'),
+                                 Field('palette', '配色', 'choice', '日落', CHOICE_PALETTE, hint=PAL_HINT), Field('colours', '自定义颜色（可空，填了就不用配色）', hint='your own colours instead of a palette: one to three #rrggbb separated by commas, the brand colour first; from one colour a deep shade and a pale tint are made')], logo, sample={'name': '列国'},
+               help='Four logo directions from a name at once: a wordmark, a badge with the name, a monogram badge and a geometric mark worked out from the name. Letters are outlines, so the SVGs look the same everywhere. Brand colours: pass colours="#2F6F5E,#8FBF9F" (one to three hex colours, brand colour first) and the palette is ignored; do not redraw the SVGs by hand to change colours. Use it for a first set of options, not a finished brand identity.',
+               example={'name': '青禾咖啡', 'shape': '圆', 'colours': '#2F6F5E,#8FBF9F'},
+               output='logos.png (all four side by side, also on dark and at 96-24 px), logo-wordmark/lockup/monogram/symbol as .svg and transparent .png'),
+        Action('poster', '做海报', [Field('title', '标题', value='春日音乐会', hint='the headline; wrapped to 2-4 lines automatically'),
+                                   Field('sub', '副标题', value='四月十二日', hint='one short line under the title, e.g. the date'),
+                                   Field('details', '详细信息（每行一条，可空）', 'area', hint='up to 6 short lines in small type at the bottom: time, place, price, organiser'),
+                                   Field('link', '二维码链接（可空）', hint='a link printed as a QR code in the bottom right'),
+                                   Field('style', '版式', 'choice', '几何', ('几何', '留白', '大字'), hint='几何 geometric shapes, 留白 white space with circles, 大字 huge type on dark'),
+                                   Field('size', '尺寸', 'choice', 'A4 竖版', tuple(POSTER_SIZES), hint='A4 portrait (2480x3508, 300 dpi), square 1620, phone 9:16 1080x1920, banner 16:9 1920x1080'),
+                                   Field('palette', '配色', 'choice', '海洋', CHOICE_PALETTE, hint=PAL_HINT), Field('colours', '自定义颜色（可空，填了就不用配色）', hint='your own colours instead of a palette: one to three #rrggbb separated by commas, the brand colour first; from one colour a deep shade and a pale tint are made')], poster,
+               sample={'title': '春日音乐会', 'sub': '四月十二日', 'details': '19:30 城市剧场\n免费入场', 'link': 'https://example.com'},
+               help='An event or announcement poster with real typography in one of three layouts and four sizes, print-ready as SVG (letters as outlines). Brand colours: colours="#rrggbb,..." instead of a palette. Make two or three with different style/palette and let the person choose.',
+               example={'title': '周末读书会', 'sub': '12 月 20 日 下午两点', 'details': '城西图书馆三楼\n报名请扫码', 'link': 'https://example.com/join', 'style': '留白', 'size': '手机竖屏 9:16'},
+               output='poster.png and poster.svg')], use='Brand and print: four logo directions from a name, and event posters (A4, square, phone, banner) with an optional QR code'),
     Plugin('anim', '小动画', '创作', '文字动画和会动的图表，出 GIF', [
-        Action('text', '文字动画', [Field('text', '文字（可换行）', 'area', '把想法\n做成真的'), Field('seconds', '秒数', 'number', 4), Field('palette', '配色', 'choice', '日落', CHOICE_PALETTE)], anim_text, sample={'text': '把想法\n做成真的', 'seconds': 1}),
-        Action('chart', '动态条形图', [Field('title', '标题', value='各地销量'), Field('data', '数据：名字|数字；多期写 名字|2024|2025|2026', 'area', '地区|2024|2025|2026\n华东|420|460|510\n华南|300|390|520\n华北|260|280|300\n西南|180|260|340')], anim_chart, sample={'title': '销量', 'data': '华东|420\n华南|300'})]),
+        Action('text', '文字动画', [Field('text', '文字（可换行）', 'area', '把想法\n做成真的', hint='one to five short lines; long lines wrap'),
+                                   Field('effect', '效果', 'choice', '上浮', EFFECTS, hint='上浮 lines rise and fade in, 打字机 typewriter with a caret, 逐字 letters one by one, 擦除 a colour bar wipes each line in, 弹入 lines pop in centred'),
+                                   Field('look', '底色', 'choice', '深色', ('深色', '浅色'), hint='深色 light words on the palette’s dark colour, 浅色 dark words on off-white'),
+                                   Field('size', '尺寸', 'choice', '16:9', tuple(ANIM_SIZES), hint='16:9 960x540, 1:1 720x720, 9:16 540x960 (phone stories)'),
+                                   Field('seconds', '秒数', 'number', 4, hint='1 to 12 seconds; the words finish arriving at 70% and then hold', unit='s', low=1, high=12),
+                                   Field('palette', '配色', 'choice', '日落', CHOICE_PALETTE, hint=PAL_HINT), Field('colours', '自定义颜色（可空，填了就不用配色）', hint='your own colours instead of a palette: one to three #rrggbb separated by commas, the brand colour first; from one colour a deep shade and a pale tint are made'), Field('mp4', '也出 MP4', 'check', True)], anim_text,
+               sample={'text': '把想法\n做成真的', 'seconds': 1, 'effect': '擦除'},
+               help='A short title animation: words arriving with one of five effects, for a video opening, a social post or a slide. Not for long text.',
+               example={'text': '新品发布\n12 月 20 日', 'effect': '打字机', 'look': '浅色', 'size': '9:16', 'seconds': 5},
+               output='anim.gif, anim.mp4 (when ffmpeg is there) and anim.png, the last frame'),
+        Action('chart', '动态条形图', [Field('title', '标题', value='各地销量'),
+                                      Field('data', '数据：名字|数字；多期写 名字|2024|2025|2026', 'area', '地区|2024|2025|2026\n华东|420|460|510\n华南|300|390|520\n华北|260|280|300\n西南|180|260|340',
+                                            hint='one row a line: name|number, or name|n1|n2|n3 for several periods; a first line of years (or words) names the periods; up to 10 bars shown')], anim_chart,
+               sample={'title': '销量', 'data': '华东|420\n华南|300'},
+               help='An animated horizontal bar chart: bars grow from zero, or with several periods a bar-chart race where the order changes and the period is shown large. Colours follow each name.',
+               example={'title': '各城市用户数', 'data': '城市|2023|2024|2025\n上海|120|180|260\n成都|80|150|240'},
+               output='chart.gif and chart.png (the last frame)')], use='Animation: title text with typewriter, wipe and other effects (GIF and MP4), and animated or racing bar charts'),
     Plugin('diagram', '流程图和导图', '创作', '用文字写，自动排版成图', [
-        Action('flow', '流程图', [Field('text', '每行写 甲 -> 乙；甲 -(是)-> 乙 给线加字；以问号结尾的是判断', 'area', '开始 -> 写代码 -> 测试通过？\n测试通过？ -(是)-> 上线 -> 结束\n测试通过？ -(否)-> 修改 -> 写代码'),
-                                    Field('direction', '方向', 'choice', '从上到下', ('从上到下', '从左到右'))], flow, sample={'text': '开始 -> 写代码 -> 测试\n测试 -> 上线\n测试 -> 写代码'}),
-        Action('mind', '思维导图', [Field('text', '第一行是中心，下面用两个空格缩进', 'area', '旅行\n  准备\n    机票\n    酒店\n  路线\n    第一天\n    第二天\n  预算')], mind, sample={'text': '旅行\n  准备\n    机票\n  路线\n  预算'})]),
+        Action('flow', '流程图', [Field('text', '每行写 甲 -> 乙；甲 -(是)-> 乙 给线加字；以问号结尾的是判断', 'area', '开始 -> 写代码 -> 测试通过？\n测试通过？ -(是)-> 上线 -> 结束\n测试通过？ -(否)-> 修改 -> 写代码',
+                                         hint='edges: A -> B -> C (chains allowed); A -(label)-> B puts words on an edge; a step ending in ? or written {like this} is a decision diamond, (like this) a rounded terminal; loops are fine'),
+                                   Field('direction', '方向', 'choice', '从上到下', ('从上到下', '从左到右'))], flow,
+               sample={'text': '开始 -> 写代码 -> 测试\n测试 -> 上线\n测试 -> 写代码'},
+               help='A flowchart laid out automatically from text: layers, few crossings, right-angled edges with labels, loops drawn back along the side. For processes, decisions and approval flows. Not for org charts with many siblings in one row (use mind for trees).',
+               example={'text': '提交申请 -> 主管审批？\n主管审批？ -(同意)-> 财务付款 -> 结束\n主管审批？ -(退回)-> 修改申请 -> 提交申请'},
+               output='flow.svg and flow.png; the lines count steps and edges and say how many lines go back'),
+        Action('mind', '思维导图', [Field('text', '第一行是中心，下面用两个空格缩进', 'area', '旅行\n  准备\n    机票\n    酒店\n  路线\n    第一天\n    第二天\n  预算',
+                                       hint='first line is the centre; children indented (2 spaces, tab, - or * bullets, or Markdown # headings); any depth')], mind,
+               sample={'text': '旅行\n  准备\n    机票\n  路线\n  预算'},
+               help='A mind map from an indented outline, branches balanced left and right, each with its own colour. For brainstorming, outlines, study notes.',
+               example={'text': '年会策划\n  节目\n    合唱\n    抽奖\n  场地\n  预算'},
+               output='mind.svg and mind.png')], use='Diagrams from text: flowcharts with decisions and loops, and mind maps from an indented outline (SVG and PNG)'),
     Plugin('icons', '图标全套', '创作', '一张图做出应用需要的全部尺寸和 .ico', [
-        Action('make', '生成', [Field('image', '图片', 'file'), Field('fit', '放法', 'choice', '完整放入', ('完整放入', '裁切')), Field('padding', '留边（%）', 'number', 8),
-                               Field('shape', '形状', 'choice', '圆角', ('圆角', '圆形', '方')), Field('background', '背景（透明或 #ffffff）', value='透明')],
-               icon_set, sample={'_setup': lambda o: _pic(o)})]),
+        Action('make', '生成', [Field('image', '图片', 'file', hint='a PNG, JPG or WebP, ideally square and at least 512 px'),
+                               Field('fit', '放法', 'choice', '完整放入', ('完整放入', '裁切'), hint='完整放入 keeps the whole picture with room around, 裁切 crops the middle square to fill'),
+                               Field('padding', '留边（%）', 'number', 8, hint='empty margin on each side, 0 to 30 percent', unit='%', low=0, high=30),
+                               Field('shape', '形状', 'choice', '圆角', ('圆角', '圆形', '方'), hint='圆角 rounded square like iOS/macOS, 圆形 circle, 方 square'),
+                               Field('background', '背景（透明或 #ffffff）', value='透明', hint='透明 for transparent, or a colour #rrggbb behind the picture')],
+               icon_set, sample={'_setup': lambda o: _pic(o)},
+               help='Every icon file an app, a Windows program and a website need, from one picture: a real multi-size .ico, a favicon, apple-touch-icon and Android/PWA sizes, with the small sizes sharpened.',
+               example={'image': 'logo.png', 'shape': '圆角', 'padding': 10, 'background': '#ffffff'},
+               output='icons_preview.png, app.ico (16-256, ten sizes), favicon.ico, icons/icon-16 ... icon-1024.png, icons/apple-touch-icon.png, icons.html (the <link> lines)')],
+           use='App and website icons from one picture: multi-size .ico, favicon, iOS/Android/PWA PNGs'),
     Plugin('sprites', '像素精灵', '创作', '随机生成成批的像素小角色', [
-        Action('make', '生成', [Field('seed', '种子（换一个就换一批）', value='森林'), Field('count', '数量', 'number', 16)], sprites, sample={'seed': 'x', 'count': 8})]),
+        Action('make', '生成', [Field('seed', '种子（换一个就换一批）', value='森林', hint='any word; the same seed always gives the same batch'),
+                               Field('count', '数量', 'number', 16, hint='1 to 64 sprites', low=1, high=64)], sprites, sample={'seed': 'x', 'count': 8},
+               help='A batch of small 16x16 pixel creatures for a game or placeholder art: outlined, shaded, with eyes; each its own PNG and a gapless sheet.',
+               example={'seed': '地下城', 'count': 24},
+               output='preview.png (enlarged on white), sprites.png (16 px cells, no gaps), sprites/sprite_01.png ...')], use='Pixel-art creatures, 16x16, generated in batches for games'),
     Plugin('texture', '无缝材质', '创作', '石头、木头、草地等可以平铺的贴图', [
-        Action('make', '生成', [Field('kind', '材质', 'choice', '石头', ('石头', '砖墙', '木头', '草地', '沙子', '水面', '云')), Field('size', '尺寸', 'choice', '512', ('256', '512', '1024')), Field('seed', '种子', value='1')], texture, sample={'kind': '云', 'size': 256})]),
+        Action('make', '生成', [Field('kind', '材质', 'choice', '石头', ('石头', '砖墙', '木头', '草地', '沙子', '水面', '云'), hint='stone, brick wall, wood planks, grass, sand, water caustics, clouds'),
+                               Field('size', '尺寸', 'choice', '512', ('256', '512', '1024'), hint='pixels per side; 1024 takes about 20 seconds'),
+                               Field('seed', '种子', value='1', hint='another seed gives another variation')], texture, sample={'kind': '云', 'size': 256},
+               help='A seamless, tileable material for a game or 3D scene: colour, height and normal maps that all tile without a seam.',
+               example={'kind': '砖墙', 'size': '1024', 'seed': '2'},
+               output='<kind>.png (colour), <kind>_height.png, <kind>_normal.png (OpenGL, green up), <kind>_预览.png (lit 2x2 tiling)')],
+           use='Seamless game/3D textures (stone, brick, wood, grass, sand, water, clouds) with height and normal maps'),
     Plugin('color', '配色工具', '创作', '算文字和背景够不够清楚，生成一组配色', [
-        Action('contrast', '查对比度', [Field('text', '文字色', value='#767676'), Field('background', '背景色', value='#ffffff')], contrast, sample={'text': '#767676', 'background': '#ffffff'}),
-        Action('palette', '生成配色', [Field('base', '主色', value='#2f6fed'), Field('rule', '方式', 'choice', '相邻', ('相邻', '互补', '三色'))], palette, sample={'base': '#2f6fed'})]),
+        Action('contrast', '查对比度', [Field('text', '文字色', value='#767676', hint='#rrggbb'), Field('background', '背景色', value='#ffffff', hint='#rrggbb')], contrast,
+               sample={'text': '#999999', 'background': '#ffffff'},
+               help='Is this text readable on this background? The WCAG 2 contrast ratio, which levels it passes, and when it fails the nearest colour of the same hue that passes AA and AAA, with a preview.',
+               example={'text': '#8e9aaf', 'background': '#ffffff'},
+               output='the ratio and verdict, suggested colours, a pass/fail table and contrast.png'),
+        Action('palette', '生成配色', [Field('base', '主色', value='#2f6fed', hint='the brand colour, #rrggbb; it stays exactly itself in the scale'),
+                                      Field('rule', '方式', 'choice', '相邻', ('相邻', '互补', '三色'), hint='相邻 analogous (±30°), 互补 complementary, 三色 triadic')], palette, sample={'base': '#2f6fed'},
+               help='A design-system palette from one colour: ten perceptual steps (50-900, OKLCH) for it and its companions plus a tinted grey, each step marked with the readable text colour and contrast.',
+               example={'base': '#e8706a', 'rule': '互补'},
+               output='palette.png, palette.css (CSS variables like --primary-500) and palette.json')], use='Colour: check text/background contrast (WCAG) with fixes, and build a 10-step palette with CSS variables'),
 ]
 
 

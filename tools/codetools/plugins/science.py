@@ -9,13 +9,16 @@ import json
 import math
 from pathlib import Path
 import re
+import statistics
 import zipfile
 from xml.sax.saxutils import escape
 
-from kit import Action, Field, Plugin, Stop, done, need, number, path_of
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
 
 OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b, ast.Pow: lambda a, b: a ** b, ast.Mod: lambda a, b: a % b, ast.FloorDiv: lambda a, b: a // b}
-FUNCS = {k: getattr(math, k) for k in ('sin', 'cos', 'tan', 'sqrt', 'log', 'log10', 'exp', 'floor', 'ceil', 'radians', 'degrees', 'asin', 'acos', 'atan')} | {'abs': abs, 'round': round, 'max': max, 'min': min}
+FUNCS = {k: getattr(math, k) for k in ('sin', 'cos', 'tan', 'sqrt', 'log', 'log10', 'log2', 'exp', 'floor', 'ceil', 'radians', 'degrees', 'asin', 'acos', 'atan', 'atan2',
+                                       'sinh', 'cosh', 'tanh', 'hypot', 'factorial', 'gcd', 'lcm', 'comb', 'perm')} | {'abs': abs, 'round': round, 'max': max, 'min': min, 'ln': math.log}
+INT_FUNCS = {'factorial', 'gcd', 'lcm', 'comb', 'perm'}  # these stay exact on whole numbers: 30! is all of its 33 digits
 NAMES = {'pi': math.pi, 'e': math.e}
 
 
@@ -41,7 +44,14 @@ def _value(node, names):
     if isinstance(node, ast.Name) and node.id in names:
         return names[node.id]
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCS:
-        return FUNCS[node.func.id](*[float(_value(x, names)) for x in node.args])
+        args = [_value(x, names) for x in node.args]
+        if node.func.id in INT_FUNCS:
+            if not all(isinstance(v, int) or (isinstance(v, Fraction) and v.denominator == 1) for v in args):
+                raise Stop(f'{node.func.id} 只接受整数')
+            if node.func.id == 'factorial' and int(args[0]) > 5000:
+                raise Stop('阶乘太大了，最多 5000!')
+            return FUNCS[node.func.id](*[int(v) for v in args])
+        return FUNCS[node.func.id](*[float(v) for v in args])
     raise Stop(f'不认识：{ast.unparse(node) if isinstance(node, ast.AST) else node}')
 
 
@@ -70,6 +80,73 @@ def calc(a, out):
         shown = f'{v}' + (f'  ≈ {float(v):.10g}' if isinstance(v, Fraction) and v.denominator != 1 else '')
         lines.append(f'{line.strip()}  =  {shown}')
     return done(*lines)
+
+
+def solve_eq(a, out):
+    """f(x) = g(x) solved for x: every root in the range, found where the sign changes and refined by bisection to 12 digits;
+    a root that touches zero without crossing is looked for at the turning points."""
+    text = str(need(a, 'equation', '方程')).replace('＝', '=').replace('^', '**')
+    if text.count('=') > 1:
+        raise Stop('方程里只能有一个等号')
+    left, _, right = text.partition('=')
+    left, right = left.strip(), right.strip() or '0'
+    expr = f'({left}) - ({right})'
+    try:
+        tree = ast.parse(expr, mode='eval')
+    except SyntaxError as e:
+        raise Stop(f'方程写错了：{text}') from e
+    lo, hi = number(a, 'from', -100), number(a, 'to', 100)
+    if hi <= lo:
+        raise Stop('右端要大于左端')
+
+    def f(x):
+        try:
+            v = float(_value(tree, {**NAMES, 'x': x}))
+            return v if math.isfinite(v) else math.nan
+        except (ValueError, ZeroDivisionError, OverflowError, TypeError, Stop):
+            return math.nan
+
+    n = 20000
+    xs = [lo + (hi - lo) * i / n for i in range(n + 1)]
+    ys = [f(x) for x in xs]
+    good = [abs(y) for y in ys if math.isfinite(y)]
+    if not good:
+        raise Stop('这个范围里算不出值')
+    scale = max(1.0, statistics.median(good)) if good else 1.0
+    roots = []
+    for (x0, y0), (x1, y1) in zip(zip(xs, ys), zip(xs[1:], ys[1:])):
+        if not (math.isfinite(y0) and math.isfinite(y1)):
+            continue
+        if y0 == 0:
+            roots.append(x0)
+        elif y0 * y1 < 0 and abs(y1 - y0) < scale * 50:  # a sign change across a pole (1/x) is not a root
+            a_, b_ = x0, x1
+            for _ in range(80):
+                m = (a_ + b_) / 2
+                fm = f(m)
+                if not math.isfinite(fm):
+                    break
+                if (f(a_) < 0) == (fm < 0):
+                    a_ = m
+                else:
+                    b_ = m
+            roots.append((a_ + b_) / 2)
+    for i in range(1, n):  # touching roots: a minimum or maximum of |f| that is about zero
+        y0, y1, y2 = ys[i - 1], ys[i], ys[i + 1]
+        if all(map(math.isfinite, (y0, y1, y2))) and abs(y1) < 1e-9 * scale and abs(y1) <= abs(y0) and abs(y1) <= abs(y2):
+            roots.append(xs[i])
+    clean = []
+    for r in sorted(roots):
+        if not clean or abs(r - clean[-1]) > (hi - lo) / n * 2:
+            clean.append(r)
+    nice = [round(r) if abs(r - round(r)) < 1e-9 else r for r in clean]
+    if not nice:
+        return done(f'在 [{lo:g}, {hi:g}] 里没有解', '可以把范围放大再试；也可能根本没有实数解')
+    shown = '，'.join(f'x = {r:.12g}' for r in nice[:30])
+    check = max(abs(f(r)) for r in nice)
+    return done(f'{len(nice)} 个解：{shown}', f'代回去，两边最多差 {check:.2g}', table=[['x', '左边', '右边']] +
+                [[f'{r:.12g}', f'{float(_value(ast.parse(left.replace("^", "**"), mode="eval"), {**NAMES, "x": r})):.10g}',
+                  f'{float(_value(ast.parse(right.replace("^", "**"), mode="eval"), {**NAMES, "x": r})):.10g}'] for r in nice[:30]])
 
 
 def plot(a, out):
@@ -133,20 +210,55 @@ def plot(a, out):
     return done(*said, files=[path, out / 'plot.svg'], pictures=[path])
 
 
-UNITS = {'长度': {'米': 1, '千米': 1000, '厘米': .01, '毫米': .001, '英寸': .0254, '英尺': .3048, '英里': 1609.344, '市尺': 1 / 3}, '重量': {'千克': 1, '克': .001, '吨': 1000, '斤': .5, '磅': .45359237, '盎司': .0283495},
-         '面积': {'平方米': 1, '平方千米': 1e6, '亩': 666.667, '公顷': 1e4, '平方英尺': .092903}, '时间': {'秒': 1, '分': 60, '小时': 3600, '天': 86400}, '容量': {'升': 1, '毫升': .001, '加仑': 3.78541}, '数据': {'字节': 1, 'KB': 1024, 'MB': 1024 ** 2, 'GB': 1024 ** 3, 'TB': 1024 ** 4}}
+UNITS = {'长度': {'米': 1, '千米': 1000, '厘米': .01, '毫米': .001, '微米': 1e-6, '纳米': 1e-9, '英寸': .0254, '英尺': .3048, '码': .9144, '英里': 1609.344, '海里': 1852, '市尺': 1 / 3, '里': 500},
+         '重量': {'千克': 1, '克': .001, '毫克': 1e-6, '吨': 1000, '斤': .5, '两': .05, '磅': .45359237, '盎司': .028349523125, '克拉': .0002},
+         '面积': {'平方米': 1, '平方千米': 1e6, '平方厘米': 1e-4, '亩': 2000 / 3, '公顷': 1e4, '平方英尺': .09290304, '英亩': 4046.8564224},
+         '体积': {'升': 1, '毫升': .001, '立方米': 1000, '加仑': 3.785411784, '英制加仑': 4.54609, '杯': .2365882365, '汤匙': .01478676478},
+         '时间': {'秒': 1, '毫秒': .001, '分': 60, '小时': 3600, '天': 86400, '周': 604800, '年': 31557600},
+         '速度': {'米每秒': 1, '千米每小时': 1 / 3.6, '英里每小时': .44704, '节': 1852 / 3600, '马赫': 340.3},
+         '能量': {'焦': 1, '千焦': 1000, '卡': 4.184, '千卡': 4184, '千瓦时': 3.6e6, '电子伏': 1.602176634e-19},
+         '功率': {'瓦': 1, '千瓦': 1000, '马力': 735.49875, '英制马力': 745.69987},
+         '压强': {'帕': 1, '千帕': 1000, '兆帕': 1e6, '巴': 1e5, '标准大气压': 101325, '毫米汞柱': 133.322387, 'psi': 6894.757293},
+         '角度': {'度': 1, '弧度': 180 / math.pi, '分（角）': 1 / 60, '秒（角）': 1 / 3600, '圈': 360},
+         '数据': {'比特': .125, '字节': 1, 'KB': 1024, 'MB': 1024 ** 2, 'GB': 1024 ** 3, 'TB': 1024 ** 4, 'kB（十进制）': 1000, 'MB（十进制）': 1e6, 'GB（十进制）': 1e9}}
+ALIASES = {'m': '米', 'km': '千米', 'cm': '厘米', 'mm': '毫米', 'um': '微米', 'μm': '微米', 'nm': '纳米', 'in': '英寸', 'inch': '英寸', 'ft': '英尺', 'yd': '码', 'mi': '英里', 'mile': '英里', 'nmi': '海里',
+           '公里': '千米', '公尺': '米', 'kg': '千克', '公斤': '千克', 'g': '克', 'mg': '毫克', 't': '吨', 'lb': '磅', 'lbs': '磅', 'oz': '盎司', 'ct': '克拉',
+           'm2': '平方米', 'm²': '平方米', 'km2': '平方千米', 'km²': '平方千米', 'ha': '公顷', 'ft2': '平方英尺', 'acre': '英亩',
+           'l': '升', 'L': '升', 'ml': '毫升', 'mL': '毫升', 'm3': '立方米', 'm³': '立方米', 'gal': '加仑', 'cup': '杯', 'tbsp': '汤匙',
+           's': '秒', 'ms': '毫秒', 'min': '分', '分钟': '分', 'h': '小时', '时': '小时', 'd': '天', 'day': '天', 'week': '周', '星期': '周', 'yr': '年',
+           'm/s': '米每秒', 'km/h': '千米每小时', '公里每小时': '千米每小时', 'mph': '英里每小时', 'kn': '节', 'knot': '节',
+           'J': '焦', 'j': '焦', '焦耳': '焦', 'kJ': '千焦', 'cal': '卡', '卡路里': '卡', 'kcal': '千卡', '大卡': '千卡', 'kWh': '千瓦时', '度电': '千瓦时', 'eV': '电子伏',
+           'W': '瓦', 'w': '瓦', '瓦特': '瓦', 'kW': '千瓦', 'hp': '英制马力', 'Pa': '帕', '帕斯卡': '帕', 'kPa': '千帕', 'MPa': '兆帕', 'bar': '巴', 'atm': '标准大气压', 'mmHg': '毫米汞柱',
+           'deg': '度', '°': '度', 'rad': '弧度', 'B': '字节', 'bit': '比特', 'byte': '字节', '℃': '摄氏', '°C': '摄氏', 'C': '摄氏', '℉': '华氏', '°F': '华氏', 'F': '华氏', 'K': '开尔文',
+           '摄氏度': '摄氏', '华氏度': '华氏'}
+TEMPS = ('摄氏', '华氏', '开尔文')
+
+
+def _unit(name: str) -> str:
+    n = str(name).strip()
+    return ALIASES.get(n, ALIASES.get(n.lower(), n))
 
 
 def units(a, out):
+    """A value from one unit to another (lengths, weights, areas, volumes, time, speed, energy, power, pressure, angles, data,
+    temperatures), Chinese or English names, with the value in every unit of its kind."""
     v = number(a, 'value', 1)
-    src, dst = str(need(a, 'from', '原单位')), str(need(a, 'to', '目标单位'))
-    if {src, dst} <= {'摄氏', '华氏', '开尔文'}:
+    src, dst = _unit(need(a, 'from', '原单位')), _unit(need(a, 'to', '目标单位'))
+    if src in TEMPS and dst in TEMPS:
         c = {'摄氏': v, '华氏': (v - 32) / 1.8, '开尔文': v - 273.15}[src]
-        return done(f'{v:g} {src} = {({"摄氏": c, "华氏": c * 1.8 + 32, "开尔文": c + 273.15}[dst]):.6g} {dst}')
-    for table in UNITS.values():
+        conv = {'摄氏': c, '华氏': c * 1.8 + 32, '开尔文': c + 273.15}
+        if conv['开尔文'] < 0:
+            raise Stop('低于绝对零度了')
+        return done(f'{v:g} {src} = {conv[dst]:.6g} {dst}', table=[['单位', '数值']] + [[k, f'{x:.6g}'] for k, x in conv.items()])
+    for kind, table in UNITS.items():
         if src in table and dst in table:
-            return done(f'{v:g} {src} = {v * table[src] / table[dst]:.8g} {dst}')
-    raise Stop('这两个单位换算不了。有：' + '；'.join('、'.join(t) for t in UNITS.values()))
+            base = v * table[src]
+            return done(f'{v:g} {src} = {base / table[dst]:.10g} {dst}', table=[['单位', f'{v:g} {src} 是']] + [[k, f'{base / f:.6g}'] for k, f in table.items()])
+    known = [k for k in (src, dst) if not any(k in t for t in UNITS.values()) and k not in TEMPS]
+    if known:
+        listing = '；'.join(f'{k}：{"、".join(t)}' for k, t in UNITS.items())
+        raise Stop(f'不认识的单位：{"、".join(known)}。有：{listing}')
+    raise Stop(f'{src} 和 {dst} 不是同一种量，换算不了')
 
 
 # --- circuits ----------------------------------------------------------------------------------------------------------
@@ -168,21 +280,37 @@ def _solve(m: list, b: list) -> list:
 
 
 def _parts(text: str) -> list:
+    """R1 a b 4k7 · V1 a 0 5 · I1 a 0 1m; values may carry a unit (10kΩ, 5V) and 4k7 means 4.7k."""
     out = []
+    scale = {'p': 1e-12, 'n': 1e-9, 'u': 1e-6, 'µ': 1e-6, 'μ': 1e-6, 'm': 1e-3, 'k': 1e3, 'K': 1e3, 'M': 1e6, 'G': 1e9}
     for line in text.splitlines():
         p = line.split()
-        if len(p) >= 4:
-            scale = {'k': 1e3, 'M': 1e6, 'm': 1e-3, 'u': 1e-6, 'n': 1e-9}
-            v = p[3]
-            value = float(v[:-1]) * scale[v[-1]] if v[-1] in scale else float(v)
-            out.append((p[0], p[1], p[2], value))
+        if not p or p[0].startswith(('#', '*', ';')):
+            continue
+        if len(p) < 4:
+            raise Stop(f'一行要写 名字 节点 节点 数值：{line.strip()}')
+        raw = re.sub(r'(?i)(ohm|Ω|v|a|w)$', '', p[3])
+        m = re.fullmatch(r'(-?\d+(?:\.\d+)?)([pnuµμmkKMG]?)(\d*)', raw)
+        if not m:
+            raise Stop(f'{p[0]} 的数值看不懂：{p[3]}')
+        value = float(m.group(1) + ('.' + m.group(3) if m.group(3) else '')) * scale.get(m.group(2), 1)
+        if p[0][0].upper() == 'R' and value <= 0:
+            raise Stop(f'{p[0]} 的电阻要大于零')
+        out.append((p[0], p[1], p[2], value))
     if not out:
         raise Stop('一行一个元件：R1 a b 1k（节点 0 是地）')
+    names = [x[0] for x in out]
+    twice = {n for n in names if names.count(n) > 1}
+    if twice:
+        raise Stop(f'元件重名了：{"、".join(sorted(twice))}')
     return out
 
 
 def circuit(a, out):
-    """Modified nodal analysis, the method SPICE uses. R1 a b 1k · V1 a 0 5 · I1 a 0 1m."""
+    """Modified nodal analysis, the method SPICE uses: node voltages, each part's voltage, current and power, the power each
+    source delivers, and resistors that would get warmer than a common 1/4 W part allows."""
+    import draw
+
     parts = _parts(str(need(a, 'text', '电路')))
     nodes = sorted({n for _, x, y, _ in parts for n in (x, y)} - {'0'})
     if '0' not in {n for _, x, y, _ in parts for n in (x, y)}:
@@ -219,21 +347,31 @@ def circuit(a, out):
                 G[k][j] -= 1
             b[k] = v
         else:
-            raise Stop(f'{name}：这里只算电阻 R、电压源 V、电流源 I')
+            raise Stop(f'{name}：这里只算电阻 R、电压源 V、电流源 I（直流）')
     x = _solve(G, b)
     volts = {n: x[at[n]] for n in nodes}
     volts['0'] = 0.0
-    rows = [['元件', '电压 V', '电流 mA', '功率 mW']]
+    rows = [['元件', '两端电压', '电流', '功率']]
+    warnings, delivered = [], 0.0
     for name, n1, n2, v in parts:
         dv = volts[n1] - volts[n2]
-        if name[0].upper() == 'R':
+        kind = name[0].upper()
+        if kind == 'R':
             i = dv / v
-        elif name[0].upper() == 'V':
-            i = x[len(nodes) + sources.index((name, n1, n2, v))]
+        elif kind == 'V':
+            i = -x[len(nodes) + sources.index((name, n1, n2, v))]
         else:
             i = v
-        rows.append([name, f'{dv:.4g}', f'{i * 1000:.4g}', f'{abs(dv * i) * 1000:.4g}'])
-    return done('节点电压：' + '，'.join(f'{k}={v:.4g} V' for k, v in sorted(volts.items()) if k != '0'), table=rows)
+        pw = dv * i
+        if kind in 'VI' and pw > 0:
+            delivered += pw
+        if kind == 'R' and abs(pw) > .25:
+            warnings.append(f'{name} 上的功率 {draw.si(abs(pw), "W")}，超过常见 1/4 W 电阻，要用更大功率的')
+        rows.append([name, draw.si(dv, 'V'), draw.si(i, 'A'), draw.si(abs(pw), 'W')])
+    lines = [f'节点电压：{"，".join(f"{k} = {draw.si(v, chr(86))}" for k, v in sorted(volts.items()) if k != "0")}']
+    if delivered:
+        lines.append(f'电源一共送出 {draw.si(delivered, "W")}')
+    return done(*lines, table=rows, warnings=warnings)
 
 
 def rc(a, out):
@@ -265,10 +403,10 @@ def rc(a, out):
 # --- logic ------------------------------------------------------------------------------------------------------------
 
 def _logic_parse(text: str):
-    """Tighter to looser: not, and, or, ->, <->. A statement becomes nested tuples."""
+    """Tighter to looser: not, and, xor, or, ->, <->. A statement becomes nested tuples."""
     tokens = re.findall(r'<->|->|\(|\)|[A-Za-z_一-鿿]\w*', text)
     if ''.join(tokens) != re.sub(r'\s+', '', text):
-        raise Stop('只认识 and or not，-> 表示推出，<-> 表示等价')
+        raise Stop('只认识 and or not xor，-> 表示推出，<-> 表示等价')
     at = [0]
 
     def peek():
@@ -291,7 +429,7 @@ def _logic_parse(text: str):
                 raise Stop('括号没有配对')
             take()
             return inner
-        if t in (')', '->', '<->', 'and', 'or'):
+        if t in (')', '->', '<->', 'and', 'or', 'xor'):
             raise Stop(f'这里不该是 {t}')
         return ('var', t)
 
@@ -302,11 +440,18 @@ def _logic_parse(text: str):
             left = ('and', left, atom())
         return left
 
-    def disj():
+    def excl():
         left = conj()
+        while peek() == 'xor':
+            take()
+            left = ('xor', left, conj())
+        return left
+
+    def disj():
+        left = excl()
         while peek() == 'or':
             take()
-            left = ('or', left, conj())
+            left = ('or', left, excl())
         return left
 
     def impl():
@@ -336,39 +481,82 @@ def _logic_eval(t, env):
     if kind == 'not':
         return not _logic_eval(t[1], env)
     a, b = _logic_eval(t[1], env), _logic_eval(t[2], env)
-    return {'and': a and b, 'or': a or b, 'imp': (not a) or b, 'iff': a == b}[kind]
+    return {'and': a and b, 'or': a or b, 'xor': a != b, 'imp': (not a) or b, 'iff': a == b}[kind]
 
 
 def _logic_vars(t) -> set:
     return {t[1]} if t[0] == 'var' else set().union(*[_logic_vars(x) for x in t[1:]])
 
 
+def _simplest(names: list, trues: list) -> str:
+    """The shortest sum of products for the true rows (Quine-McCluskey, then the fewest terms that cover every row)."""
+    n = len(names)
+    if not trues:
+        return '恒假'
+    if len(trues) == 2 ** n:
+        return '恒真'
+    groups = {tuple(int(b) for b in format(m, f'0{n}b')) for m in trues}
+    primes = set()
+    current = groups
+    while current:
+        merged, used = set(), set()
+        cur = list(current)
+        for i, a in enumerate(cur):
+            for b in cur[i + 1:]:
+                diff = [k for k in range(n) if a[k] != b[k]]
+                if len(diff) == 1:
+                    c = list(a)
+                    c[diff[0]] = 2  # 2: either
+                    merged.add(tuple(c))
+                    used.update((a, b))
+        primes |= current - used
+        current = merged
+    covers = lambda p, m: all(p[k] == 2 or p[k] == int(format(m, f'0{n}b')[k]) for k in range(n))  # noqa: E731
+    left, chosen = set(trues), []
+    while left:  # the prime that covers most of what is left, then again (greedy: close to the minimum for a reading)
+        best = max(primes, key=lambda p: (sum(covers(p, m) for m in left), -sum(x != 2 for x in p)))
+        chosen.append(best)
+        left = {m for m in left if not covers(best, m)}
+
+    def term(p):
+        lits = [(names[k] if p[k] == 1 else f'not {names[k]}') for k in range(n) if p[k] != 2]
+        return ' and '.join(lits) if lits else '真'
+    return ' or '.join(f'({term(p)})' if len(chosen) > 1 and sum(x != 2 for x in p) > 1 else term(p) for p in chosen)
+
+
 def logic(a, out):
-    """Is a statement always true? A truth table does not guess: it checks every case and shows a counterexample."""
-    text = str(need(a, 'text', '命题')).replace('∧', ' and ').replace('∨', ' or ').replace('¬', ' not ').replace('→', '->').replace('↔', '<->')
+    """Is a statement always true? A truth table does not guess: it checks every case, shows a counterexample, and gives the
+    simplest statement that means the same."""
+    text = str(need(a, 'text', '命题')).replace('∧', ' and ').replace('∨', ' or ').replace('¬', ' not ').replace('⊕', ' xor ').replace('→', '->').replace('↔', '<->')
     tree = _logic_parse(text)
     names = sorted(_logic_vars(tree))
     if len(names) > 14:
         raise Stop('变量太多了，最多 14 个')
     rows = [[*names, '结果']]
     bad = None
-    trues = 0
-    for values in itertools.product((False, True), repeat=len(names)):
+    trues = []
+    for idx, values in enumerate(itertools.product((False, True), repeat=len(names))):
         env = dict(zip(names, values))
         v = _logic_eval(tree, env)
-        trues += v
-        if len(rows) <= 32:
+        if v:
+            trues.append(idx)
+        if len(rows) <= 64:
             rows.append(['真' if x else '假' for x in values] + ['真' if v else '假'])
         if not v and bad is None:
             bad = env
     total = 2 ** len(names)
     if bad is None:
         verdict = f'恒真：{total} 种情况全部成立'
-    elif trues == 0:
+    elif not trues:
         verdict = '恒假：没有一种情况成立'
     else:
-        verdict = f'不总成立，反例：{"，".join(f"{k}={"真" if v else "假"}" for k, v in bad.items())}'
-    return done(verdict, table=rows)
+        from draw import tr
+        example = '，'.join(f'{k}={tr("真") if v else tr("假")}' for k, v in bad.items())
+        verdict = f'不总成立（{len(trues)} / {total} 种情况成立），反例：{example}'
+    lines = [verdict]
+    if 0 < len(trues) < total and len(names) <= 8:
+        lines.append(f'最简的等价写法：{_simplest(names, trues)}')
+    return done(*lines, table=rows)
 
 
 # --- physics ----------------------------------------------------------------------------------------------------------
@@ -627,7 +815,26 @@ def plan(a, out):
     s.text(lx + 54, ly, tr('有余量：虚线是还能拖的天数'), 12, INK2, middle=True)
     path = out / 'plan.png'
     draw.render(s, path, 1.5)
-    return done(f'一共 {total:g} 个工作日，到 {final}' if workdays else f'一共 {total:g} 天，到 {final}', '不能耽误的：' + path_txt, table=rows, files=[path], pictures=[path])
+    import csv as _csv
+
+    ics = out / 'plan.ics'
+    stamp = date.today().strftime('%Y%m%dT000000Z')
+    import hashlib
+    events = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lumen//CodeTools plan//ZH', 'CALSCALE:GREGORIAN']
+    for k in order:
+        first_day = on(finish[k] - tasks[k]['days'])
+        last_day = last(k)
+        summary = k + ('（关键）' if k in critical else '')
+        events += ['BEGIN:VEVENT', f'UID:{hashlib.blake2b(f"{k}|{first_day}".encode(), digest_size=8).hexdigest()}@codetools', f'DTSTAMP:{stamp}', f'DTSTART;VALUE=DATE:{first_day:%Y%m%d}',
+                   f'DTEND;VALUE=DATE:{last_day + timedelta(days=1):%Y%m%d}', f'SUMMARY:{summary}',
+                   f'DESCRIPTION:{tasks[k]["days"]:g} 天' + (f'，等 {"、".join(tasks[k]["after"])}' if tasks[k]['after'] else ''), 'END:VEVENT']
+    events.append('END:VCALENDAR')
+    ics.write_text('\r\n'.join(events) + '\r\n', encoding='utf-8')
+    table_csv = out / 'plan.csv'
+    with open(table_csv, 'w', newline='', encoding='utf-8-sig') as f:
+        _csv.writer(f).writerows(rows)
+    return done(f'一共 {total:g} 个工作日，到 {final}' if workdays else f'一共 {total:g} 天，到 {final}', f'不能耽误的：{path_txt}', 'plan.ics 可以导入 Outlook、Google 日历、苹果日历',
+                table=rows, files=[path, ics, table_csv], pictures=[path])
 
 
 # --- a spreadsheet -----------------------------------------------------------------------------------------------------
@@ -641,39 +848,161 @@ def _col(n: int) -> str:
     return out
 
 
+def _xl_eval(formula: str, cells: dict):
+    """A formula's value, for the simple ones a table needs: + - * / ^, cell references, and SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS
+    over cells and ranges. Anything else returns None, and Excel works it out when it opens the file."""
+    def ref(col: str, row: str):
+        v = cells.get(f'{col}{row}')
+        if isinstance(v, str) and v.startswith('='):
+            v = _xl_eval(v[1:], cells)
+        return v
+
+    def rng(a, b):
+        ca, ra = re.match(r'([A-Z]+)(\d+)', a).groups()
+        cb, rb = re.match(r'([A-Z]+)(\d+)', b).groups()
+        cols = [_col(i) for i in range(_colnum(ca), _colnum(cb) + 1)]
+        vals = [ref(c, str(r)) for c in cols for r in range(int(ra), int(rb) + 1)]
+        return [v for v in vals if isinstance(v, (int, float))]
+
+    fns = {'SUM': lambda *x: sum(_flat(x)), 'AVERAGE': lambda *x: sum(_flat(x)) / len(_flat(x)), 'MIN': lambda *x: min(_flat(x)),
+           'MAX': lambda *x: max(_flat(x)), 'COUNT': lambda *x: len(_flat(x)), 'ROUND': lambda v, d=0: round(v, int(d)), 'ABS': abs}
+    expr = re.sub(r'\b([A-Z]+\d+):([A-Z]+\d+)\b', lambda m: f'R("{m.group(1)}","{m.group(2)}")', formula.replace('^', '**'))
+    expr = re.sub(r'(?<!["\w])([A-Z]{1,3})(\d+)\b(?!["(])', lambda m: f'C("{m.group(1)}","{m.group(2)}")', expr)
+    try:
+        tree = ast.parse(expr, mode='eval')
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id not in fns and node.id not in ('R', 'C'):
+                return None
+            if isinstance(node, (ast.Attribute, ast.Subscript, ast.Lambda)):
+                return None
+        v = eval(compile(tree, '<formula>', 'eval'), {'__builtins__': {}}, {**fns, 'R': rng, 'C': ref})  # names checked above: only these functions
+        return v if isinstance(v, (int, float)) and math.isfinite(v) else None
+    except (SyntaxError, TypeError, ValueError, ZeroDivisionError, KeyError, AttributeError):
+        return None
+
+
+def _flat(x):
+    out = []
+    for v in x:
+        out.extend(_flat(v) if isinstance(v, (list, tuple)) else [v] if isinstance(v, (int, float)) else [])
+    return out
+
+
+def _colnum(s: str) -> int:
+    n = 0
+    for ch in s:
+        n = n * 26 + ord(ch) - 64
+    return n - 1
+
+
+NUMBER_FORMATS = {'¥': (164, '"¥"#,##0.00'), '$': (165, '"$"#,##0.00'), '%': (10, None), ',': (4, None), 'date': (14, None)}
+
+
 def sheet(a, out):
-    """A real .xlsx from a table written as text: numbers are numbers, =SUM(...) stays a formula, the header is fixed."""
+    """A real .xlsx from a table written as text: numbers are numbers (¥12.5, 30%, 1,200 and dates too), =SUM(...) stays a formula
+    with its value already worked out, the header is bold on a tint and frozen, columns are as wide as what is in them."""
     rows = [[c.strip() for c in line.split('|')] for line in str(need(a, 'text', '表格')).splitlines() if line.strip()]
-    xml = []
-    strings: list = []
+    if not rows:
+        raise Stop('一行一行写，列之间用 | 隔开')
+    cells, kinds = {}, {}
     for r, row in enumerate(rows, 1):
-        cells = []
         for c, v in enumerate(row):
             ref = f'{_col(c)}{r}'
-            style = ' s="1"' if r == 1 else ''
             if v.startswith('='):
-                cells.append(f'<c r="{ref}"{style}><f>{escape(v[1:])}</f></c>')
+                cells[ref] = v
+            elif m := re.fullmatch(r'([¥$])\s?(-?[\d,]+(?:\.\d+)?)', v):
+                cells[ref], kinds[ref] = float(m.group(2).replace(',', '')), m.group(1)
+            elif m := re.fullmatch(r'(-?\d+(?:\.\d+)?)%', v):
+                cells[ref], kinds[ref] = float(m.group(1)) / 100, '%'
+            elif re.fullmatch(r'-?\d{1,3}(,\d{3})+(\.\d+)?', v):
+                cells[ref], kinds[ref] = float(v.replace(',', '')), ','
             elif re.fullmatch(r'-?\d+(\.\d+)?', v):
-                cells.append(f'<c r="{ref}"{style}><v>{v}</v></c>')
+                cells[ref] = float(v) if '.' in v else int(v)
+            elif m := re.fullmatch(r'(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?', v):
+                from datetime import date as _d
+                try:
+                    cells[ref] = (_d(int(m.group(1)), int(m.group(2)), int(m.group(3))) - _d(1899, 12, 30)).days
+                    kinds[ref] = 'date'
+                except ValueError:
+                    cells[ref] = v
             elif v:
+                cells[ref] = v
+    xml, strings, computed, unknown = [], [], 0, 0
+    styles = {None: 0}
+    style_list = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>', '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>']
+
+    def style_of(kind, bold=False):
+        key = (kind, bold)
+        if key not in styles:
+            fmt = NUMBER_FORMATS[kind][0] if kind else 0
+            style_list.append(f'<xf numFmtId="{fmt}" fontId="{1 if bold else 0}" fillId="0" borderId="{1 if bold else 0}" xfId="0" applyNumberFormat="1"' + (' applyFont="1" applyBorder="1"' if bold else '') + '/>')
+            styles[key] = len(style_list) - 1
+        return styles[key]
+
+    last_row = len(rows)
+    total_row = bool(rows[-1]) and str(rows[-1][0]).strip() in ('合计', '总计', '小计', 'Total', 'Sum')
+    widths = {}
+    for r, row in enumerate(rows, 1):
+        out_cells = []
+        for c, _ in enumerate(row):
+            ref = f'{_col(c)}{r}'
+            v = cells.get(ref)
+            if v is None or v == '':
+                continue
+            bold = r == 1 or (total_row and r == last_row)
+            kind = kinds.get(ref)
+            if isinstance(v, str) and v.startswith('='):
+                val = _xl_eval(v[1:], cells)
+                # the format of what it refers to: a product of money is money, a sum of money is money
+                near = next((kinds[x] for x in re.findall(r'[A-Z]{1,3}\d+', v) if kinds.get(x) in ('¥', '$', ',')), None)
+                if near:
+                    kinds[ref] = near
+                s = 1 if r == 1 else style_of(near, bold) if near or bold else 0
+                cached = f'<v>{val:g}</v>' if isinstance(val, (int, float)) else ''
+                computed += cached != ''
+                unknown += cached == ''
+                out_cells.append(f'<c r="{ref}"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><f>{escape(v[1:])}</f>{cached}</c>')
+                shown = f'{val:,.2f}' if isinstance(val, float) else str(val)
+            elif isinstance(v, (int, float)):
+                s = 1 if r == 1 else style_of(kind, bold) if kind or bold else 0
+                out_cells.append(f'<c r="{ref}"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><v>{v}</v></c>')
+                shown = f'{v:,.2f}'
+            else:
                 if v not in strings:
                     strings.append(v)
-                cells.append(f'<c r="{ref}" t="s"{style}><v>{strings.index(v)}</v></c>')
-        xml.append(f'<row r="{r}">{"".join(cells)}</row>')
-    widths = ''.join(f'<col min="{i + 1}" max="{i + 1}" width="16" customWidth="1"/>' for i in range(max(map(len, rows))))
+                s = 1 if r == 1 else style_of(None, True) if bold else 0
+                out_cells.append(f'<c r="{ref}" t="s"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><v>{strings.index(v)}</v></c>')
+                shown = v
+            w = sum(2 if '一' <= ch <= '鿿' else 1 for ch in str(shown)) + 3
+            widths[c] = max(widths.get(c, 8), min(60, w))
+        xml.append(f'<row r="{r}">{"".join(out_cells)}</row>')
+    cols = ''.join(f'<col min="{i + 1}" max="{i + 1}" width="{widths.get(i, 10)}" customWidth="1"/>' for i in range(max(map(len, rows))))
     NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
     path = out / 'table.xlsx'
+    fmts = ''.join(f'<numFmt numFmtId="{fid}" formatCode="{escape(code, {chr(34): "&quot;"})}"/>' for fid, code in NUMBER_FORMATS.values() if code)
+    name = escape(str(a.get('name') or '表格'))[:31]
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
                    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
                    '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
         z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        z.writestr('xl/workbook.xml', f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{escape(str(a.get("name") or "表格"))}" sheetId="1" r:id="rId1"/></sheets></workbook>')
+        z.writestr('xl/workbook.xml', f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{name}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>')
         z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-        z.writestr('xl/worksheets/sheet1.xml', f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>{widths}</cols><sheetData>{"".join(xml)}</sheetData></worksheet>')
-        z.writestr('xl/sharedStrings.xml', f'<?xml version="1.0" encoding="UTF-8"?><sst xmlns="{NS}" count="{len(strings)}" uniqueCount="{len(strings)}">' + ''.join(f'<si><t>{escape(s)}</t></si>' for s in strings) + '</sst>')
-        z.writestr('xl/styles.xml', f'<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FA"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>')
-    return done(f'{len(rows)} 行的表格', files=[path])
+        z.writestr('xl/worksheets/sheet1.xml', f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>{cols}</cols><sheetData>{"".join(xml)}</sheetData>'
+                   f'<autoFilter ref="A1:{_col(max(map(len, rows)) - 1)}{last_row}"/></worksheet>' if a.get('filter', True) and last_row > 1 else
+                   f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>{cols}</cols><sheetData>{"".join(xml)}</sheetData></worksheet>')
+        z.writestr('xl/sharedStrings.xml', f'<?xml version="1.0" encoding="UTF-8"?><sst xmlns="{NS}" count="{len(strings)}" uniqueCount="{len(strings)}">' + ''.join(f'<si><t xml:space="preserve">{escape(s)}</t></si>' for s in strings) + '</sst>')
+        z.writestr('xl/styles.xml', f'<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{NS}"><numFmts count="{fmts.count("<numFmt ")}">{fmts}</numFmts>'
+                   '<fonts count="2"><font><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><sz val="11"/><name val="Microsoft YaHei"/></font></fonts>'
+                   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FA"/></patternFill></fill></fills>'
+                   '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFC8CED8"/></bottom><diagonal/></border></borders>'
+                   f'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="{len(style_list)}">{"".join(style_list)}</cellXfs></styleSheet>')
+    lines = [f'{len(rows)} 行 {max(map(len, rows))} 列的表格']
+    if computed or unknown:
+        lines.append(f'{computed} 个公式已经算好值，打开就能看到')
+        if unknown:
+            lines.append(f'{unknown} 个公式要 Excel 打开时再算')
+    return done(*lines, files=[path])
 
 
 # --- notes ------------------------------------------------------------------------------------------------------------
@@ -835,7 +1164,7 @@ def notes(a, out):
     draw.render(s, path, 1.5)
     rows = [['笔记', '字数', '指出去', '被指向']] + [[k, len(pages[k]), len(links[k]), len(back[k])] for k in sorted(pages, key=lambda k: -len(back[k]))[:40]]
     hubs = sorted(pages, key=lambda k: -len(back[k]))[:3]
-    return done(f'{len(pages)} 篇笔记，{len(pairs)} 条链接，{len(sizes)} 个群', '被链接最多：' + '、'.join(f'{k}（{len(back[k])}）' for k in hubs if back[k]),
+    return done(f'{len(pages)} 篇笔记，{len(pairs)} 条链接，{len(sizes)} 个群', f'被链接最多：{"、".join(f"{k}（{len(back[k])}）" for k in hubs if back[k])}',
                 table=rows, files=[path], pictures=[path], warnings=broken[:20] + [f'{k} 是孤岛：没有任何连接' for k in alone[:10]])
 
 
@@ -850,21 +1179,78 @@ def _notes(o):
 
 PLUGINS = [
     Plugin('calc', '精确计算', '科学', '分数不丢精度，能画函数，能换单位', [
-        Action('calc', '计算', [Field('text', '算式，一行一个，可以写 a = 3', 'area', '1/3 + 1/6\na = 2^10\na / 3')], calc, sample={'text': '1/3 + 1/6\na = 2^10\na / 3\nsqrt(2)'}),
-        Action('plot', '画函数', [Field('expr', 'y =', value='sin(x)/x'), Field('from', '从', 'number', -10), Field('to', '到', 'number', 10)], plot, sample={'expr': 'sin(x)/x'}),
-        Action('units', '换单位', [Field('value', '数值', 'number', 1), Field('from', '原单位', value='英里'), Field('to', '目标单位', value='千米')], units, sample={'value': 1, 'from': '英里', 'to': '千米'})]),
+        Action('calc', '计算', [Field('text', '算式，一行一个，可以写 a = 3', 'area', '1/3 + 1/6\na = 2^10\na / 3',
+                                    hint='one expression a line; name = expr stores a value for later lines; ^ is power; functions: sin cos tan sqrt log ln log2 log10 exp abs round floor ceil hypot factorial gcd lcm comb perm sinh cosh tanh; constants pi e')], calc,
+               sample={'text': '1/3 + 1/6\na = 2^10\na / 3\nsqrt(2)\nfactorial(25)\ncomb(52, 5)'},
+               help='Calculates exactly: fractions stay fractions (1/3 + 1/6 = 1/2), whole numbers have every digit (factorial(30)), with variables across lines. Use it instead of doing arithmetic in your head.',
+               example={'text': '单价 = 12.8\n数量 = 37\n单价 * 数量 * (1 - 15/100)'},
+               output='one line per expression: the expression = the exact value ≈ the decimal'),
+        Action('solve', '解方程', [Field('equation', '方程（用 x）', value='x^3 - 2*x = 5', hint='an equation in x with one =, e.g. x^2 = 2 or 1000*(1+x)^10 = 2000'),
+                                   Field('from', '从', 'number', -100, hint='the range searched for roots'), Field('to', '到', 'number', 100)], solve_eq,
+               sample={'equation': 'x^2 = 2', 'from': -10, 'to': 10},
+               help='Solves one equation in x numerically: every real root in the range, each to 12 digits, checked by putting it back. For a rate, a break-even point, an intersection.',
+               example={'equation': '10000*(1+x)^5 = 15000', 'from': 0, 'to': 1},
+               output='the roots, and a table of each root with both sides'),
+        Action('plot', '画函数', [Field('expr', 'y =', value='sin(x)/x', hint='a function of x; several separated by ; are drawn together'),
+                                 Field('from', '从', 'number', -10), Field('to', '到', 'number', 10)], plot, sample={'expr': 'sin(x)/x'},
+               help='Draws functions of x with axes, breaks at poles, and reports each one’s highest and lowest point and its zeros.',
+               example={'expr': 'x^2 - 4; 2*x + 1', 'from': -5, 'to': 5}, output='plot.png, plot.svg and a line per function'),
+        Action('units', '换单位', [Field('value', '数值', 'number', 1), Field('from', '原单位', value='英里', hint='Chinese or English: 米 km 英尺 斤 lb 摄氏 ℉ 千瓦时 kcal psi mph 亩 GB …'),
+                                  Field('to', '目标单位', value='千米')], units, sample={'value': 1, 'from': 'mile', 'to': 'km'},
+               help='Converts units of length, weight, area, volume, time, speed, energy, power, pressure, angle, data size and temperature, with the value in every unit of its kind. Not currencies (rates change daily).',
+               example={'value': 75, 'from': '华氏', 'to': '摄氏'}, output='the converted value and a table of the value in every unit of that kind')],
+           use='Exact maths: fractions and big integers, solving equations, plotting functions, converting units'),
     Plugin('circuit', '电路计算', '科学', '解直流电路的电压电流，算 RC 充电', [
-        Action('solve', '解电路', [Field('text', '一行一个元件：R1 a b 1k，节点 0 是地', 'area', 'V1 a 0 5\nR1 a b 1k\nR2 b 0 1k')], circuit, sample={'text': 'V1 a 0 5\nR1 a b 1k\nR2 b 0 1k'}),
-        Action('rc', 'RC 充电', [Field('r', '电阻 Ω', 'number', 1000), Field('c', '电容 F', 'number', 1e-6), Field('v', '电压 V', 'number', 5)], rc, sample={'r': 1000, 'c': 1e-6, 'v': 5})]),
+        Action('solve', '解电路', [Field('text', '一行一个元件：R1 a b 1k，节点 0 是地', 'area', 'V1 a 0 5\nR1 a b 1k\nR2 b 0 1k',
+                                      hint='one part a line: name node node value; R resistor (Ω), V voltage source (V, + on the first node), I current source (A, flowing from the first node to the second); values like 4k7, 10k, 2.2M, 5V, 20mA; node 0 is ground')],
+               circuit, sample={'text': 'V1 a 0 5\nR1 a b 1k\nR2 b 0 1k'},
+               help='Solves a DC resistor network (modified nodal analysis, as SPICE does): every node voltage, each part’s voltage, current and power, and resistors that would overheat a 1/4 W part. DC only: no capacitors, inductors or transistors.',
+               example={'text': 'V1 in 0 12\nR1 in out 4k7\nR2 out 0 2k2'}, output='node voltages, a table per part, warnings for hot resistors'),
+        Action('rc', 'RC 充电', [Field('r', '电阻 Ω', 'number', 1000, unit='Ω'), Field('c', '电容 F', 'number', 1e-6, hint='farads: 1e-6 is 1 µF', unit='F'),
+                                Field('v', '电压 V', 'number', 5, unit='V')], rc, sample={'r': 1000, 'c': 1e-6, 'v': 5},
+               help='A capacitor charging through a resistor: the time constant τ = RC, the voltage and current over time with 1τ and 5τ marked, the energy stored.',
+               example={'r': 10000, 'c': 0.00047, 'v': 9}, output='rc.png (voltage), rc_current.png (current), lines with τ and values')],
+           use='Electronics: DC circuit node voltages/currents/power, and RC charging curves'),
     Plugin('logic', '逻辑验证', '科学', '穷举所有情况，判断命题是否恒真，给出反例', [
-        Action('check', '验证', [Field('text', '用 and or not -> <->', value='(p -> q) and p -> q')], logic, sample={'text': '(p -> q) and p -> q'})]),
+        Action('check', '验证', [Field('text', '用 and or not xor -> <->', value='(p -> q) and p -> q',
+                                      hint='variables are words; operators from tight to loose: not, and, xor, or, -> (implies), <-> (equivalent); ∧ ∨ ¬ ⊕ → ↔ also work; up to 14 variables')], logic,
+               sample={'text': '(p -> q) and p -> q'},
+               help='Checks a statement in propositional logic by trying every case: always true, never true, or true sometimes with a counterexample; gives the truth table and the simplest equivalent statement (up to 8 variables). To test whether two statements mean the same, check A <-> B.',
+               example={'text': 'not (a and b) <-> (not a or not b)'}, output='the verdict, the simplest form, the truth table (up to 64 rows)')],
+           use='Logic: is a statement always true (tautology), counterexamples, truth table, simplest equivalent form'),
     Plugin('physics', '物理模拟', '科学', '抛体和单摆，算数值，出动画', [
-        Action('throw', '抛体', [Field('speed', '速度 m/s', 'number', 30), Field('angle', '角度', 'number', 45), Field('drag', '空气阻力系数', 'number', .02)], throw, sample={'speed': 20}),
-        Action('pendulum', '单摆', [Field('length', '长度 m', 'number', 1), Field('angle', '起始角度', 'number', 40), Field('damp', '阻尼', 'number', .1)], pendulum, sample={'length': 1})]),
+        Action('throw', '抛体', [Field('speed', '速度 m/s', 'number', 30, unit='m/s', low=0), Field('angle', '角度', 'number', 45, hint='launch angle in degrees, 0 to 90', unit='°', low=0, high=90),
+                                Field('drag', '空气阻力系数', 'number', .02, hint='k in a = -k·|v|·v, per metre; 0 is no air, a football about 0.01, a ping-pong ball about 0.1', low=0)], throw,
+               sample={'speed': 20},
+               help='Simulates a thrown object with air resistance (Runge-Kutta) beside the same throw without air: range, top height, flight time, landing speed, and an animation drawn to scale.',
+               example={'speed': 25, 'angle': 35, 'drag': 0.015}, output='throw.gif, throw.png (the end), lines with the numbers'),
+        Action('pendulum', '单摆', [Field('length', '长度 m', 'number', 1, unit='m', low=0), Field('angle', '起始角度', 'number', 40, unit='°', low=0, high=180),
+                                   Field('damp', '阻尼', 'number', .1, hint='damping per second; 0 swings forever')], pendulum, sample={'length': 1},
+               help='Simulates a pendulum with the full equation (not the small-angle shortcut): the real period against the textbook formula, the swing decaying with damping, an animation beside the angle-over-time curve.',
+               example={'length': 2, 'angle': 60, 'damp': 0.05}, output='pendulum.gif, pendulum.png, lines with the period')],
+           use='Physics simulations: projectile with air drag, pendulum with large angles, as animations with numbers'),
     Plugin('plan', '项目排期', '科学', '任务和依赖算出日期、关键路径和甘特图', [
-        Action('make', '排期', [Field('text', '名字|天数|前置任务', 'area', '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档'), Field('start', '开始日期', value=''), Field('workdays', '只算工作日（跳过周末）', 'check', False)], plan, sample={'text': '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档', 'start': '2026-12-01'})]),
+        Action('make', '排期', [Field('text', '名字|天数|前置任务', 'area', '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档',
+                                    hint='one task a line: name|days|tasks it waits for (comma separated, may be empty); days may be fractions'),
+                              Field('start', '开始日期', value='', hint='YYYY-MM-DD; empty means today'),
+                              Field('workdays', '只算工作日（跳过周末）', 'check', False)], plan,
+               sample={'text': '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档', 'start': '2026-12-01'},
+               help='Schedules tasks with durations and dependencies (critical path method): start and end dates, the critical path, how many days each other task can slip, a Gantt chart, and a calendar file to import.',
+               example={'text': '需求|2|\n设计|3|需求\n后端|8|设计\n前端|6|设计\n联调|3|后端,前端\n上线|1|联调', 'start': '2027-01-04', 'workdays': True},
+               output='plan.png (Gantt), plan.ics (import into Outlook/Google/Apple calendar), plan.csv, a table with dates and slack')],
+           use='Project scheduling: dates, critical path, slack, Gantt chart and a calendar file from tasks and dependencies'),
     Plugin('sheet', '做 Excel', '科学', '用文字写表格，生成真的 .xlsx，公式也能算', [
-        Action('make', '生成', [Field('name', '表名', value='表格'), Field('text', '用 | 分列，公式写 =', 'area', '产品|数量|单价|金额\n茶|3|20|=B2*C2\n咖啡|2|30|=B3*C3\n合计|||=SUM(D2:D3)')], sheet, sample={'text': '产品|数量|单价|金额\n茶|3|20|=B2*C2\n合计|||=SUM(D2:D2)'})]),
+        Action('make', '生成', [Field('name', '表名', value='表格', hint='the sheet name, up to 31 characters'),
+                               Field('text', '用 | 分列，公式写 =', 'area', '产品|数量|单价|金额\n茶|3|¥20|=B2*C2\n咖啡|2|¥30|=B3*C3\n合计|||=SUM(D2:D3)',
+                                     hint='one row a line, cells separated by |; the first row is the header; numbers, ¥12.5 / $3 money, 15% percentages, 1,200 and 2026-12-20 dates become real values; =formulas are kept (SUM AVERAGE MIN MAX COUNT ROUND ABS and arithmetic are also pre-computed); a last row starting 合计/总计 is bold')], sheet,
+               sample={'text': '产品|数量|单价|金额\n茶|3|¥20|=B2*C2\n合计|||=SUM(D2:D2)'},
+               help='Makes a real Excel file from a table written as text: typed numbers, money and percent formats, dates, formulas with their values already worked out, a bold frozen header with a filter, columns as wide as their contents.',
+               example={'name': '报价单', 'text': '项目|数量|单价|小计\n设计|1|¥8000|=B2*C2\n开发|20|¥1200|=B3*C3\n合计|||=SUM(D2:D3)'},
+               output='table.xlsx')], use='Excel files from text tables: formats, dates, formulas with values, frozen header'),
     Plugin('notes', '笔记关系图', '科学', '分析 Markdown 笔记的 [[链接]]，找孤岛和断链', [
-        Action('map', '分析', [Field('folder', '笔记文件夹', 'folder')], notes, sample={'_setup': _notes})]),
+        Action('map', '分析', [Field('folder', '笔记文件夹', 'folder', hint='a folder of .md notes linked with [[note name]] (Obsidian, Logseq style), subfolders included')], notes,
+               sample={'_setup': _notes},
+               help='Maps a Markdown notes vault: which notes link to which, groups of connected notes, the most linked ones, links to notes that do not exist, and notes nothing links to.',
+               example={'folder': 'D:/笔记库'}, output='graph.png, a table per note (length, links out, links in), warnings for broken links and orphans')],
+           use='Markdown notes vault: link graph, hubs, broken [[links]] and orphan notes'),
 ]

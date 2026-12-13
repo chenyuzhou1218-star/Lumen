@@ -6,12 +6,13 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 
 from PIL import Image, ImageDraw
 
-from kit import Action, Field, Plugin, Stop, done, need, number, path_of
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
 
 TOOLS = Path(__file__).resolve().parents[2]
 
@@ -54,6 +55,8 @@ BIOME = [(.34, (28, 72, 122)), (.42, (52, 112, 168)), (.45, (214, 200, 148)), (.
 def world(a, out):
     """A map from nothing: height, water, rivers running downhill, cities in good places, and files a game can read."""
     seed = int(number(a, 'seed', 7))
+    within(a, 'cities', 8, 0, 40, '城市数')
+    within(a, 'rivers', 14, 0, 60, '河流数')
     size = 384
     h = _noise_grid(size, seed)
     wet = _noise_grid(size, seed + 1, 3, 4)
@@ -96,7 +99,8 @@ def world(a, out):
             places.append((x, y))
         if len(places) >= int(number(a, 'cities', 8)):
             break
-    names = ['青州', '云阳', '临海', '白水', '长平', '定远', '安澜', '朔方', '南浦', '西陵', '北固', '东川']
+    names = [x.strip() for x in re.split(r'[,，、\n]+', str(a.get('names') or '')) if x.strip()] or \
+        ['青州', '云阳', '临海', '白水', '长平', '定远', '安澜', '朔方', '南浦', '西陵', '北固', '东川']
     cities = [{'name': names[i % len(names)], 'x': x, 'y': y, 'height': round(h[y][x], 3)} for i, (x, y) in enumerate(places)]
     big = _map_picture(h, wet, sea, courses, cities, 2)
     path = out / 'map.png'
@@ -206,16 +210,19 @@ def _units(text: str) -> dict:
 
 
 def _fight(a: dict, b: dict, count_a: int, count_b: int, rnd) -> bool:
-    """Two groups strike by turns with a little luck. True if a wins."""
+    """Two groups strike at the same time, tick by tick, with a little luck. The side with the longer range starts hitting while the
+    other closes in (half a second per unit of range). The same for either side: fight(a, b) and fight(b, a) mirror each other.
+    True if a wins."""
     ha, hb = a['hp'] * count_a, b['hp'] * count_b
-    head = max(0.0, (a['range'] - b['range']) * .5)
+    gap = (a['range'] - b['range']) * .5
+    a_from, b_from = max(0.0, -gap), max(0.0, gap)
     t = 0.0
     for _ in range(4000):
         na, nb = math.ceil(ha / a['hp']), math.ceil(hb / b['hp'])
-        if t >= -head or a['range'] > 0:
-            hb -= na * max(1.0, a['attack'] * rnd.uniform(.8, 1.2) - b['armor']) * a['speed'] * .1
-        if b['range'] > 0 or t >= head:
-            ha -= nb * max(1.0, b['attack'] * rnd.uniform(.8, 1.2) - a['armor']) * b['speed'] * .1
+        to_b = na * max(1.0, a['attack'] * rnd.uniform(.8, 1.2) - b['armor']) * a['speed'] * .1 if t >= a_from else 0.0
+        to_a = nb * max(1.0, b['attack'] * rnd.uniform(.8, 1.2) - a['armor']) * b['speed'] * .1 if t >= b_from else 0.0
+        hb -= to_b
+        ha -= to_a
         t += .1
         if ha <= 0 or hb <= 0:
             return ha > hb
@@ -225,8 +232,8 @@ def _fight(a: dict, b: dict, count_a: int, count_b: int, rnd) -> bool:
 def balance(a, out):
     """Equal money on both sides, thousands of fights, for every pair. It finds what nothing beats and what beats nothing."""
     units = _units(str(need(a, 'units', '兵种')))
-    games = int(number(a, 'games', 400))
-    money = 3000
+    games = int(within(a, 'games', 400, 20, 5000, '每对打几场'))
+    money = within(a, 'money', 3000, 100, 1_000_000, '每边的钱')
     rnd = random.Random(1)
     names = list(units)
     table = {x: {} for x in names}
@@ -253,6 +260,29 @@ def balance(a, out):
             warnings.append(f'{x} 太弱了：同样的钱，平均胜率 {means[x]:.0%}')
         if all(table[x][y] > .6 for y in names if y != x):
             warnings.append(f'{x} 没有克星：所有兵种都打不过它')
+    # for each one far from even: the price that would bring it near 50%, found by halving the search, with fewer games each try
+    # one change at a time: prices interact, so only the most lopsided unit gets a suggestion, then one runs again
+    advice = []
+    worst = max(names, key=lambda x: abs(means[x] - .5))
+    for x in [worst] if abs(means[worst] - .5) > .15 else []:
+        lo_k, hi_k = (1.0, 4.0) if means[x] > .5 else (.25, 1.0)
+        for _ in range(9):
+            k = (lo_k + hi_k) / 2
+            trial = dict(units[x], cost=units[x]['cost'] * k)
+            wins = []
+            for y in names:
+                if y == x:
+                    continue
+                ca, cb = max(1, int(money / trial['cost'])), max(1, int(money / units[y]['cost']))
+                wins.append(sum(_fight(trial, units[y], ca, cb, random.Random(2)) for _ in range(max(40, games // 4))) / max(40, games // 4))
+            m = sum(wins) / len(wins)
+            if m > .5:
+                lo_k = k
+            else:
+                hi_k = k
+        new = units[x]['cost'] * (lo_k + hi_k) / 2
+        advice.append(f'最偏的是 {x}（平均胜率 {means[x]:.0%}）：价格在 {new:.0f} 左右时，它的胜率跨过一半')
+        advice.append('这个模型里胜负随价格变化很陡，价格也互相影响：一次只改一个，往这个方向小步调，改完再跑一次')
     import draw
     from draw import INK, INK2, Svg, fit, tr
 
@@ -294,7 +324,7 @@ def balance(a, out):
         s.text(lx + 24, ly, label, 12, INK2, middle=True)
     path = out / 'balance.png'
     draw.render(s, path, 1.5)
-    return done(f'{len(names)} 个兵种，每一对打 {games} 场，每边 {money} 块钱', table=rows, warnings=warnings, files=[path], pictures=[path])
+    return done(f'{len(names)} 个兵种，每一对打 {games} 场，每边 {money:g} 块钱', *advice, table=rows, warnings=warnings, files=[path], pictures=[path])
 
 
 def economy(a, out):
@@ -341,6 +371,23 @@ def film(a, out):
     frames = out / 'slides'
     frames.mkdir(exist_ok=True)
     clips = []
+    title = str(a.get('title') or '').strip()
+    if title:  # an opening card: the first picture blurred and darkened, the title over it
+        from PIL import ImageEnhance, ImageFilter
+        import draw
+        card = _slide(items[0], size).convert('RGB').filter(ImageFilter.GaussianBlur(18))
+        card = ImageEnhance.Brightness(card).enhance(.45).convert('RGBA')
+        s = draw.Svg(size[0], size[1], None)
+        lines_t = draw.wrap(title, 64, size[0] * .8, True)[:2]
+        y = size[1] / 2 - (len(lines_t) - 1) * 40
+        for line in lines_t:
+            s.text(size[0] / 2, y, line, 64, '#ffffff', anchor='middle', bold=True, middle=True)
+            y += 80
+        s.rect(size[0] / 2 - 40, y - 10, 80, 4, '#ffffff', r=2, opacity=.7)
+        card.alpha_composite(draw.image(s, 1, transparent=True))
+        path = frames / 'title.png'
+        card.convert('RGB').save(path)
+        clips.append(path)
     for i, p in enumerate(items):
         slide = _slide(p, size)
         if i < len(lines) and lines[i]:
@@ -455,10 +502,38 @@ def _film_sample(o):
 
 PLUGINS = [
     Plugin('world', '世界地图', '游戏', '生成地形、河流和城市，给游戏用的高度图和数据', [
-        Action('make', '生成', [Field('seed', '种子', 'number', 7), Field('island', '做成岛屿', 'check', False), Field('rivers', '河流数', 'number', 14), Field('cities', '城市数', 'number', 8)], world, sample={'seed': 3, 'island': True})]),
+        Action('make', '生成', [Field('seed', '种子', 'number', 7, hint='any whole number; the same seed gives the same world'),
+                               Field('island', '做成岛屿', 'check', False, hint='sea all around instead of land running off the edges'),
+                               Field('rivers', '河流数', 'number', 14, low=0, high=60), Field('cities', '城市数', 'number', 8, low=0, high=40),
+                               Field('names', '城市名（逗号分开，可空）', hint='names for the cities, used in order; empty uses built-in Chinese place names')], world,
+               sample={'seed': 3, 'island': True},
+               help='A fantasy world map for a game or a story: terrain from sea to snow, rivers running downhill, cities placed near water on good land; plus a height map and JSON a game can load.',
+               example={'seed': 42, 'island': True, 'cities': 6, 'names': '风城,石港,雪岭,青湖,赤原,云渡'},
+               output='map.png (768 px), height.png (384 px grey heights), world.json (sea level, cities with grid coordinates and heights)')],
+           use='Game worlds: generated terrain maps with rivers and cities, height map and JSON'),
     Plugin('balance', '数值平衡', '游戏', '让兵种成千上万次对打，找出太强太弱；模拟经济曲线', [
-        Action('fight', '兵种对打', [Field('units', '名字|生命|攻击|护甲|速度|价格|射程', 'area', _units_text()), Field('games', '每对打几场', 'number', 400)], balance, sample={'units': _units_text(), 'games': 60}),
-        Action('economy', '经济曲线', [Field('income', '每分钟收入', 'number', 10), Field('growth', '每级加收入', 'number', 1), Field('cost', '第一级价格', 'number', 50), Field('cost_up', '涨价倍数', 'number', 1.15), Field('minutes', '分钟', 'number', 30)], economy, sample={})]),
+        Action('fight', '兵种对打', [Field('units', '名字|生命|攻击|护甲|速度|价格|射程', 'area', _units_text(),
+                                          hint='one unit a line: name|hp|attack|armor|attacks per second|price|range (price and range optional; range 0 is melee)'),
+                                    Field('games', '每对打几场', 'number', 400, hint='fights per pair, 20 to 5000; more is steadier and slower', low=20, high=5000),
+                                    Field('money', '每边的钱', 'number', 3000, hint='both sides buy as many units as this buys', low=100, high=1_000_000)], balance,
+               sample={'units': _units_text(), 'games': 60},
+               help='Game balance for unit types: every pair fights many times with equal money, giving a win-rate table, units that are too strong, too weak or have no counter, and the price that would bring an outlier near 50%. A simplified model (no positioning or abilities): a guide for tuning, not a replacement for playtests.',
+               example={'units': '剑士|120|14|5|1|100\n弓手|70|18|1|1|120|6\n骑士|200|20|8|1.2|260', 'games': 500},
+               output='balance.png (win-rate heatmap), a table, warnings, suggested prices'),
+        Action('economy', '经济曲线', [Field('income', '每分钟收入', 'number', 10), Field('growth', '每级加收入', 'number', 1, hint='extra income per minute for each level'),
+                                      Field('cost', '第一级价格', 'number', 50), Field('cost_up', '涨价倍数', 'number', 1.15, hint='each level costs this many times the one before, e.g. 1.15'),
+                                      Field('minutes', '分钟', 'number', 30, low=1, high=600)], economy, sample={},
+               help='Simulates an idle/incremental game economy: a player buying the next level whenever affordable; the level over time and where progress stalls.',
+               example={'income': 20, 'growth': 2, 'cost': 100, 'cost_up': 1.2, 'minutes': 60},
+               output='economy.png (level over minutes), a line with the final level and the minutes without a level')],
+           use='Game balancing: unit win-rate simulations with price suggestions, and idle-game economy curves'),
     Plugin('film', '短片合成', '游戏', '图片加字幕加音乐，用 CodeCut 导出成 MP4', [
-        Action('make', '合成', [Field('folder', '图片文件夹', 'folder'), Field('text', '每张图一句话', 'area'), Field('seconds', '每张几秒', 'number', 4), Field('music', '音乐文件（可空）', 'file')], film, sample={'_setup': _film_sample})]),
+        Action('make', '合成', [Field('folder', '图片文件夹', 'folder', hint='pictures (png, jpg) in file-name order'),
+                               Field('title', '片头标题（可空）', hint='an opening card with this title over the first picture, blurred'),
+                               Field('text', '每张图一句话', 'area', hint='one caption a line, in the same order as the pictures; empty lines leave a picture without words'),
+                               Field('seconds', '每张几秒', 'number', 4, low=.5, high=60), Field('music', '音乐文件（可空）', 'file', hint='an mp3/wav under the whole film')], film,
+               sample={'_setup': _film_sample},
+               help='A simple slideshow video from pictures: an optional title card, a caption on each picture, music under it, exported as MP4 by CodeCut. For edits beyond this, open the CodeCut project (film.json) it writes.',
+               example={'folder': '旅行照片', 'title': '京都三日', 'text': '第一天 清水寺\n第二天 岚山\n第三天 伏见稻荷', 'seconds': 4, 'music': 'bgm.mp3'},
+               output='film.mp4, film.json (the CodeCut project), slides/ (each frame as a picture)')], use='Slideshow videos: pictures with captions, a title card and music, exported to MP4'),
 ]
