@@ -25,7 +25,7 @@ import urllib.request
 
 from codedoctor import user_plugins
 
-DEFAULT_URL = "https://lumenagent.duckdns.org/market/"
+DEFAULT_URL = "https://lumenai.ca/market/"
 TIMEOUT = 15
 INDEX_BYTES = 2_000_000
 PLUGIN_BYTES = 300_000

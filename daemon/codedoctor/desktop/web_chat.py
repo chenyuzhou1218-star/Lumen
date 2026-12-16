@@ -1085,7 +1085,7 @@ class Bridge(QObject):
         """如何制作插件: the developers' page on Lumen's site, in the user's browser."""
         from PySide6.QtGui import QDesktopServices
 
-        QDesktopServices.openUrl(QUrl("https://lumenagent.duckdns.org/developers.html"))
+        QDesktopServices.openUrl(QUrl("https://lumenai.ca/developers.html"))
 
     @Slot()
     def plugins_reload(self) -> None:

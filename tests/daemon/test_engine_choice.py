@@ -17,6 +17,8 @@ from codedoctor.agents.daemon import Daemon  # noqa: E402
 CACHE = {"models": [
     {"slug": "gpt-9-sol", "display_name": "GPT-9-Sol", "visibility": "list", "priority": 1, "default_reasoning_level": "low",
      "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra")]},
+    {"slug": "gpt-9-astra", "display_name": "GPT-9-Astra", "visibility": "list", "priority": 4,
+     "supported_reasoning_levels": [{"effort": e} for e in engines.EFFORTS]},
     {"slug": "gpt-9-luna", "display_name": "GPT-9-Luna", "visibility": "list", "priority": 3,
      "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high", "xhigh", "max")]},
     {"slug": "gpt-hidden", "display_name": "Hidden", "visibility": "hide", "priority": 2,
@@ -34,7 +36,7 @@ def codex_home(tmp_path, monkeypatch):
 
 def test_codex_lists_its_own_models_with_their_own_levels(codex_home):
     listed = codex.models()
-    assert [m["name"] for m in listed] == ["GPT-9-Sol", "GPT-9-Luna"]  # its order; hidden ones left out
+    assert [m["name"] for m in listed] == ["GPT-9-Sol", "GPT-9-Luna", "GPT-9-Astra"]  # its order; hidden ones left out
     assert listed[0]["efforts"][-1] == "ultra" and "ultra" not in listed[1]["efforts"]
     assert listed[1]["yours"] and not listed[0]["yours"]  # the default set in Codex's config.toml
 
@@ -51,6 +53,14 @@ def test_the_choice_is_checked_against_what_the_engine_has(codex_home, make_conf
         d.submit_task("doctor", "t", "i", engine="claude_code", engine_effort="ultra")  # Claude Code ends at Max
     assert engines.label({"engine": "codex", "engine_model": "gpt-9-sol", "engine_effort": "xhigh"}) \
         == "Codex · GPT-9-Sol · Extra High"
+
+
+def test_every_level_the_menu_offers_can_start_a_task(codex_home, make_config):
+    """持续 was in the menu but not in the task message's schema: the first real run with it did not start (2026-12-16)."""
+    d = Daemon(make_config())
+    for level in engines.EFFORTS:
+        sub = d.submit_task("doctor", "t", "i", engine="codex", engine_model="gpt-9-astra", engine_effort=level)
+        assert sub["task_id"], level
 
 
 def test_the_choice_reaches_each_engines_command_line(make_config):

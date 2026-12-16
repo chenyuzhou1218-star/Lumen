@@ -70,7 +70,7 @@
         "approval": { "description": "The user's choice for this chat (批准方式), made in the message box: ask = 全部问我 (every action except talking asks the user); auto (or absent) = 帮我审查 (only deleting files, and mouse or keyboard by computer use, ask the user); full = 完全放开 (nothing asks the user; the program's hard checks and the supervisor still apply).", "enum": ["ask", "auto", "full"] },
         "engine": { "description": "Who does the work: claude_code / codex = the user's own Claude Code / Codex, headless (codedoctor/engines.py); absent = the project's agents.", "enum": ["claude_code", "codex", "antigravity"] },
         "engine_model": { "description": "The engine's own model (its id, e.g. gpt-6.1-sol, opus); absent = the engine's own setting.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$" },
-        "engine_effort": { "description": "The engine's own reasoning level, by its name; absent = the engine's own setting.", "enum": ["low", "medium", "high", "xhigh", "max", "ultra"] },
+        "engine_effort": { "description": "The engine's own reasoning level, by its name; absent = the engine's own setting.", "enum": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] },
         "mix": { "description": "Mixed mode (综合模式, agents/mix.py): the work is spread over the user's own engines; a job from Lumen may carry its own model.", "const": true },
         "copy_of": { "description": "A second job for the same member in one ask_team call, done at the same time by a fresh copy of that member (agents/team.py); re-checked like the member's own.", "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
         "check": { "description": "A re-check that only reads what the member brought (its report, pictures, changes and the system's test runs) and redoes nothing: 综合模式 from 低 to 高 (agents/team.py).", "const": "report" },
@@ -114,7 +114,7 @@
       "properties": {
         "endpoint": { "enum": ["claude-code", "codex", "antigravity"] },
         "model": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$" },
-        "effort": { "enum": ["low", "medium", "high", "xhigh", "max", "ultra"] }
+        "effort": { "enum": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"] }
       },
       "additionalProperties": false
     },

@@ -48,7 +48,7 @@ def served(tmp_path, monkeypatch):
 
 
 def test_only_safe_addresses():
-    assert market.safe_url('https://lumenagent.duckdns.org/market/')
+    assert market.safe_url('https://lumenai.ca/market/')
     assert market.safe_url('http://127.0.0.1:8000/')
     assert not market.safe_url('http://example.com/market/')
     assert not market.safe_url('file:///C:/market/')

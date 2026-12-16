@@ -7,7 +7,7 @@ right member, picks the right tool by itself, and you watch it work on the right
 
 **[Download for Windows / 下载 Windows 版](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)**
 (363 MB) · unzip, double-click `Lumen.cmd` - its own Python is inside, nothing to install · 解压后双击 `Lumen.cmd`，自带 Python，无需安装 ·
-[Website / 网站](https://chenyuzhou1218-star.github.io/Lumen/)
+[Website / 网站](https://lumenai.ca)
 
 [English](#english) · [中文](#中文)
 
@@ -23,6 +23,9 @@ right member, picks the right tool by itself, and you watch it work on the right
   and documents (CodeDeck), PDFs (CodePDF), music and sound, data analysis, printable parts, games, short films, and dozens
   of small utilities (CodeTools). Say what you want; the tool opens on the right and a blue cursor works in it - your own
   mouse and keyboard stay yours.
+- **Plugins of your own, and a free market.** Say in a sentence what small tool you need and the team writes it, or write one
+  Python file yourself. The plugin market has what other people made: Lumen checks each download and shows what it may do,
+  and you decide whether it is installed. Anyone can submit one: [how to make a plugin](https://lumenai.ca/developers.html).
 - **It remembers you.** Before a new conversation starts, an AI reviews the earlier ones and keeps what matters - who you
   are, how you talk, your rules, where the work stands - a few lines to some 50K characters, at most ~80K, compressed again
   rather than cut. You can read, edit and clear it in Settings → Long-term memory.
@@ -92,6 +95,7 @@ Python and JavaScript libraries Lumen installs come under their own licenses.
 
 - **一个对话，一整队人**：Lumen 带队；Spark 写代码，Prism 检查，Torch 把程序真跑一遍，Ray 上网查资料，Lantern 管文件，Beacon 监督复查，Iris 操控电脑。成员能同时干活，互不重叠。
 - **自己挑工具，不用 @**：剪视频（CodeCut）、用你自己的 Blender 做 3D（Code3D）、网页（CodePage）、幻灯片和文档（CodeDeck）、PDF（CodePDF）、音乐音效、数据分析、能打印的零件、小游戏、短片，还有几十个小工具（CodeTools）。说出你要什么，工具会在右边打开，一个蓝色的小鼠标在里面干活，不占用你的鼠标键盘。
+- **自制插件和免费的插件市场**：一句话说出你要什么小工具，团队就替你写；也可以自己写一个 Python 文件。插件市场里是别人做好的，Lumen 会核对下载的文件、告诉你它能做什么，装不装由你决定。谁都能提交：[如何制作插件](https://lumenai.ca/developers.html)。
 - **它记得你**：每次新对话开始前，AI 会回顾以前的对话，把要点留下来：你是谁、怎么说话、立过的规矩、活做到哪一步。少则几行，平常 5 万字以内，最多约 8 万字；超了就再压缩，不会直接截掉。在“设置 → 长期记忆”里能看、能改、能清空。
 - **平等，不当跟班**：你说错了它会直说，它对的时候你逼它也不改口；该你拍板的事，你定了它就照着做好。
 - **批准方式你来定**：完全放开（从不问）· 帮我审查（只在删文件和用鼠标键盘之前问）· 全部问我。除此之外没有别的限制：每个文件夹、每个盘都能用；需要管理员权限时，Windows 会自己弹窗问你。
