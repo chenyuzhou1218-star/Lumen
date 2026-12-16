@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Lumen — an AI team on your desktop</title>
+<title>Lumen AI — an AI team on your desktop</title>
 <meta name="description" content="Lumen is a free, open-source AI team for Windows. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
-<meta property="og:title" content="Lumen — an AI team on your desktop">
+<meta property="og:title" content="Lumen AI — an AI team on your desktop">
 <meta property="og:description" content="Free and open source. Download for Windows, unzip and start.">
-<meta property="og:image" content="assets/intro-poster-en.jpg">
+<meta property="og:image" content="https://lumenai.ca/assets/intro-poster-en.jpg">
 <link rel="icon" href="assets/favicon.png">
 <style>
 :root {
@@ -362,6 +362,7 @@ PLUGIN = Plugin(&#39;count-files&#39;, &#39;Count files&#39;, &#39;mine&#39;, &#
   </div>
 </footer>
 
+<script src="assets/seo.js"></script>
 <script>
 const T = {
 en: {
@@ -748,6 +749,8 @@ const LANGS = Object.keys(T);
 const HTML_LANG = {en: "en", zh: "zh-CN", fr: "fr", es: "es", de: "de", it: "it", pt: "pt"};
 
 function pick() {
+  const asked = askedLang(LANGS);
+  if (asked) return asked;
   try { const saved = localStorage.getItem("lumen-site-lang"); if (LANGS.includes(saved)) return saved; } catch (e) {}
   for (const l of navigator.languages || [navigator.language || "en"]) {
     const code = String(l).toLowerCase().slice(0, 2);
@@ -764,7 +767,7 @@ function apply(lang) {
     if (HTML_KEYS.has(key)) el.innerHTML = text; else el.textContent = text;
   });
   document.querySelectorAll("[data-alt]").forEach(el => { el.alt = t[el.dataset.alt]; });
-  document.title = "Lumen — " + t.h1;
+  tellSearch(LANGS, HTML_LANG, "Lumen AI — " + t.h1, t.lead);
   // the film in Chinese for the Chinese page, in English for every other language
   const film = document.getElementById("film"), cut = lang === "zh" ? "zh" : "en";
   if (film.dataset.cut !== cut) {
@@ -791,6 +794,7 @@ apply(lang);
 document.getElementById("lang").addEventListener("change", e => {
   lang = e.target.value;
   try { localStorage.setItem("lumen-site-lang", lang); } catch (err) {}
+  keepAskedLang(lang);
   apply(lang);
 });
 
