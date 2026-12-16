@@ -129,6 +129,21 @@ def test_an_event_goes_only_where_and_when_the_user_asked(home, tg):
     assert tg.sent[-1][1]["text"] == "Lumen · site\n⚠ 没做完：x" and n.last["telegram"]["ok"]
 
 
+def test_settings_held_for_a_moment_are_waited_for_not_taken_for_empty(home, monkeypatch):
+    conf = notify.load()
+    conf["telegram"].update(on=True, chat_id="42")
+    notify.save(conf)
+    real, held = notify.Path.read_text, [2]
+
+    def read_text(self, *a, **kw):
+        if self.name == "notify.json" and held[0]:
+            held[0] -= 1
+            raise PermissionError(13, "in use by another process")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(notify.Path, "read_text", read_text)
+    assert notify.load()["telegram"]["chat_id"] == "42" and held[0] == 0
+
+
 def test_remote_binds_one_chat_with_the_code_and_ignores_everyone_else(home, tg):
     home["telegram"] = TOKEN
     conf = notify.load()

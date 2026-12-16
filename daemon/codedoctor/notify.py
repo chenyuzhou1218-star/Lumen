@@ -47,9 +47,21 @@ DEFAULTS = {
 }
 
 
+def _when_free(do):
+    """Windows (a virus scanner, mostly) can hold a file that was just written for a moment: try again for about a second."""
+    for wait in (0.02, 0.05, 0.1, 0.2, 0.3, 0.4):
+        try:
+            return do()
+        except PermissionError:
+            time.sleep(wait)
+    return do()
+
+
 def load() -> dict:
+    """The saved settings over DEFAULTS. A file held for a moment is waited for, not taken for "nothing set up": that dropped
+    the user's messages, and a save after it would have dropped their settings."""
     try:
-        saved = json.loads((home() / "notify.json").read_text(encoding="utf-8"))
+        saved = json.loads(_when_free(lambda: (home() / "notify.json").read_text(encoding="utf-8")))
     except (OSError, ValueError):
         saved = {}
     out = json.loads(json.dumps(DEFAULTS))
@@ -67,7 +79,7 @@ def save(conf: dict) -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(conf, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, p)
+        _when_free(lambda: os.replace(tmp, p))
 
 
 # --- secrets: Windows Credential Manager -----------------------------------------------------------------------------
