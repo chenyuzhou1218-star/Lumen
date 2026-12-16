@@ -10,7 +10,7 @@
 把 `D:\CodeDoctor\bin`（或仓库里的 `code-doctor\bin`）加进 PATH 之后，在任意终端（cmd、PowerShell、Windows Terminal）里都能用：
 
 ```bash
-cd C:\Users\cheng\Desktop\a
+cd C:\your-project
 codedoctor fix "购物车总价少算了，积分抵扣后还会变成负数"
 ```
 

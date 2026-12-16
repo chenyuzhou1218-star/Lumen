@@ -39,7 +39,7 @@
 进入本文件所在目录：
 
 ```powershell
-cd "C:\Users\cheng\Documents\Codex\2026-10-31\new-chat\outputs\codecut"
+cd tools\codecut
 .\codecut.cmd doctor
 .\codecut.cmd list .\demo\project.json
 .\codecut.cmd render .\demo\project.json -o .\demo\my-video.mp4

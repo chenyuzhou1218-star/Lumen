@@ -7,20 +7,20 @@
     {
       "id": "intro",
       "kind": "code",
-      "source": "C:\\Users\\cheng\\Documents\\Codex\\2026-10-31\\new-chat\\outputs\\codecut\\demo\\animation.html",
+      "source": "animation.html",
       "duration": 2
     },
     {
       "id": "video",
       "kind": "video",
-      "source": "C:\\Users\\cheng\\Documents\\Codex\\2026-10-31\\new-chat\\outputs\\codecut\\demo\\video.mp4",
+      "source": "video.mp4",
       "duration": 2,
       "volume": 0.4,
       "overlays": [
         {
           "id": "picture",
           "kind": "code",
-          "source": "C:\\Users\\cheng\\Documents\\Codex\\2026-10-31\\new-chat\\outputs\\codecut\\demo\\animation.html",
+          "source": "animation.html",
           "duration": 2,
           "x": 360,
           "y": 190,
@@ -34,7 +34,7 @@
     {
       "id": "music",
       "kind": "audio",
-      "source": "C:\\Users\\cheng\\Documents\\Codex\\2026-10-31\\new-chat\\outputs\\codecut\\demo\\music.mp3",
+      "source": "music.mp3",
       "duration": 3.5,
       "start": 0.5,
       "volume": 0.2
