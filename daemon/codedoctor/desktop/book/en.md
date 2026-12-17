@@ -5,7 +5,7 @@ Lumen is a team of AIs that lives on your Windows PC. You talk only to Lumen, in
 ## 1. Getting started
 
 - **What you need**: Windows, Python 3.12, and one AI: Claude Code or Codex (sign in once in the terminal after installing), or an API key (any service compatible with the OpenAI or Anthropic interface works).
-- **Installing**: In the Lumen folder, run `setup.ps1` (the Chinese-language instructions are in `安装环境.ps1`). It creates a `.venv` in this folder and installs the packages Lumen needs, without touching the Python on your system. After that, double-click `Lumen.cmd` to open Lumen.
+- **Installing**: In the Lumen folder, run `setup.ps1`. It creates a `.venv` in this folder and installs the packages Lumen needs, without touching the Python on your system. After that, double-click `Lumen.cmd` to open Lumen.
 - **First launch**: After the welcome page, choose your interface language and a working folder, and you're ready to go. You can change the model later, below the input box.
 - **Next time**: Lumen returns to the folder you were in last. The left sidebar lets you switch folders, start a new chat, and search your chats.
 

@@ -5,7 +5,7 @@ Lumen es un equipo de IA que se instala en tu PC con Windows. Tú solo hablas co
 ## 1. Primeros pasos
 
 - **Lo que necesitas**: Windows, Python 3.12 y una IA: Claude Code o Codex (después de instalarlo, inicia sesión una vez en la terminal), o una clave de API (sirve cualquier servicio compatible con la API de OpenAI o con la de Anthropic).
-- **Instalación**: dentro de la carpeta de Lumen, ejecuta `setup.ps1` (las instrucciones en chino están en `安装环境.ps1`). Creará un `.venv` en esa misma carpeta e instalará los paquetes que Lumen necesita, sin tocar el Python de tu sistema. Después, haz doble clic en `Lumen.cmd` para abrirlo.
+- **Instalación**: dentro de la carpeta de Lumen, ejecuta `setup.ps1`. Creará un `.venv` en esa misma carpeta e instalará los paquetes que Lumen necesita, sin tocar el Python de tu sistema. Después, haz doble clic en `Lumen.cmd` para abrirlo.
 - **Primera vez**: después de la pantalla de bienvenida, elige el idioma de la interfaz y una carpeta de trabajo, y ya puedes empezar. El modelo puedes cambiarlo más tarde, debajo del cuadro de entrada.
 - **Próximas veces**: Lumen vuelve a la última carpeta que usaste. La barra lateral izquierda te permite cambiar de carpeta, abrir un chat nuevo o buscar en tus chats.
 

@@ -5,7 +5,7 @@ Lumen ist ein Team aus KIs, das auf deinem Windows-Computer läuft. Du sprichst 
 ## 1. Erste Schritte
 
 - **Was du brauchst**: Windows, Python 3.12 und eine KI: Claude Code oder Codex (nach der Installation einmal im Terminal anmelden) oder einen API-Schlüssel (Dienste mit OpenAI- oder Anthropic-kompatibler Schnittstelle funktionieren).
-- **Installation**: Führe `setup.ps1` im Lumen-Ordner aus (die chinesische Anleitung steht in `安装环境.ps1`). Dabei wird in diesem Ordner eine `.venv` angelegt und alle Pakete installiert, die Lumen braucht. Dein System-Python bleibt unverändert. Danach öffnest du Lumen mit einem Doppelklick auf `Lumen.cmd`.
+- **Installation**: Führe `setup.ps1` im Lumen-Ordner aus. Dabei wird in diesem Ordner eine `.venv` angelegt und alle Pakete installiert, die Lumen braucht. Dein System-Python bleibt unverändert. Danach öffnest du Lumen mit einem Doppelklick auf `Lumen.cmd`.
 - **Erstes Öffnen**: Nach der Begrüßungsseite wählst du die Oberflächensprache und einen Arbeitsordner, dann kann es losgehen. Das Modell kannst du später unter dem Eingabefeld wechseln.
 - **Beim nächsten Öffnen**: Lumen kehrt in den Ordner zurück, mit dem du zuletzt gearbeitet hast. In der linken Leiste wechselst du den Ordner, beginnst einen neuen Chat oder durchsuchst deine Chats.
 

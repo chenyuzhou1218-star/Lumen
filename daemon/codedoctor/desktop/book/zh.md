@@ -5,7 +5,7 @@ Lumen 是装在你 Windows 电脑上的一队 AI。你只跟 Lumen 说话，说�
 ## 1. 开始使用
 
 - **需要什么**：Windows、Python 3.12，再加上一种 AI：Claude Code 或 Codex（装好后在终端里登录一次），或者一个 API 密钥（兼容 OpenAI 或 Anthropic 接口的服务都行）。
-- **安装**：在 Lumen 文件夹里运行 `setup.ps1`（中文说明见 `安装环境.ps1`）。它会在这个文件夹里建一个 `.venv`，装好 Lumen 需要的包，不动你系统里的 Python。之后双击 `Lumen.cmd` 打开。
+- **安装**：在 Lumen 文件夹里运行 `setup.ps1`。它会在这个文件夹里建一个 `.venv`，装好 Lumen 需要的包，不动你系统里的 Python。之后双击 `Lumen.cmd` 打开。
 - **第一次打开**：欢迎页之后选界面语言、选一个工作文件夹，就能开始。模型可以以后在输入框下面换。
 - **以后打开**：Lumen 会回到你上次的文件夹。左边栏可以切换文件夹、开新聊天、搜索聊天。
 

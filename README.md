@@ -120,7 +120,7 @@ Python and JavaScript libraries Lumen installs come under their own licenses.
 装好 Python 3.12 后，在本文件夹运行：
 
 ```bash
-powershell -ExecutionPolicy Bypass -File .\安装环境.ps1
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
 它会在这个文件夹里建一个 `.venv`（不动你系统里的 Python），装好需要的库，最后告诉你上面哪些程序还没装。之后双击 `Lumen.cmd` 打开。功能手册在 Lumen 里面：设置 → 功能手册。
