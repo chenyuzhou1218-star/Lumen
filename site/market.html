@@ -8,7 +8,7 @@
 <meta name="description" content="Small tools other people made, free to add to your Lumen. Each one ran on its sample and had its code checked, and a maintainer read it before it was listed.">
 <meta property="og:image" content="https://lumenai.ca/assets/intro-poster-en.jpg">
 <link rel="icon" href="assets/favicon.png">
-<link rel="stylesheet" href="assets/sub.css">
+<link rel="stylesheet" href="assets/sub.css?v=1217">
 </head>
 <body>
 <header>
@@ -246,7 +246,7 @@ window.onLang = draw;
 fetch("market/index.json", {cache: "no-cache"}).then((r) => r.ok ? r.json() : Promise.reject(r.status))
   .then((d) => { INDEX = d; draw(); }).catch(() => { FAILED = true; draw(); });
 </script>
-<script src="assets/seo.js"></script>
-<script src="assets/sub.js"></script>
+<script src="assets/seo.js?v=1217"></script>
+<script src="assets/sub.js?v=1217"></script>
 </body>
 </html>
