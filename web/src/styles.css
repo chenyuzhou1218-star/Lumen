@@ -239,14 +239,16 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .pill.model:hover, .pill.model.on { background: var(--tint2); }
 .pill.model .m { max-width: 220px; color: var(--ink); }
 .pill.model .lv { color: var(--ink3); flex: none; }
-/* 生成模型: the tag next to the model, and its section in the model menu */
-.pill.gen { background: var(--tint); margin-left: 4px; flex: 0 1 auto; padding: 0 10px; gap: 5px; }
+/* 生成模型: a button of its own beside the model, with its own menu */
+.row > .anchor.shrink.gen-anchor { flex: 0 1 auto; min-width: 0; margin-left: 6px; }
+.pill.gen { background: var(--tint); flex: 0 1 auto; padding: 0 10px; gap: 5px; min-width: 0; }
 .pill.gen:hover, .pill.gen.on { background: var(--tint2); color: var(--ink); }
-.pill.gen > span { max-width: 130px; color: var(--ink); }
-@container (max-width: 560px) { .pill.gen > span { display: none; } }
+.pill.gen > span { max-width: 130px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.gen > span.lv { color: var(--ink3); }
+@container (max-width: 560px) { .pill.gen > span:not(.g) { display: none; } }
 @container (max-width: 330px) { .pill.gen { display: none; } }
-.pop.models:has(.gen-kind.open) .scroll { max-height: 128px; min-height: 96px; flex: none; }
-.gen { border-top: 1px solid var(--rule); margin-top: 6px; padding-top: 2px; flex: none; }
+.pop.gens { min-width: 330px; max-height: min(460px, 70vh); }
+.gen { flex: none; }
 .gen-row { width: 100%; display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 4px 10px; border-radius: 9px; text-align: left;
   font-size: 0.8438rem; color: var(--ink); transition: background .1s; }
 .gen-row:hover, .gen-kind.open > .gen-row { background: var(--tint2); }

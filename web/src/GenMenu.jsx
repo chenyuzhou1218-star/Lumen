@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 
 export const GEN_ICON = { video: 'film', image: 'image', audio: 'wave' };
 
-/* The model menu's 生成模型: under the chat model, for video, picture and audio, which of the generation services set up in
+/* 生成模型, a button of its own beside the chat model: for video, picture and audio, which of the generation services set up in
    设置 → 生成服务 (and which of its models) makes the file when the chat model asks for one. Each kind is one line that opens
    its list: 不用, then every service with its models. A service that does not list its models (the user types them) has a
    box for a model name, kept in that service, and a link to where the service names them. */
@@ -80,16 +80,20 @@ export function GenMenu({ gen, where, api, setBox, setWhy }) {
   );
 }
 
-/* The small tag next to the model in the box: what makes the files now, a picture for each kind (its name when there is only one). */
+/* The button beside the model in the box: 生成, then what makes the files now (a picture for each kind, its name when there
+   is only one), or 不用 when nothing does. */
 export function GenTag({ gen, onClick, open }) {
   const tags = (gen && gen.tags) || [];
-  if (!tags.length) return null;
   const one = tags.length === 1;
-  const title = tags.map((x) => `${x.service} · ${x.model}`).join('\n');
+  const title = tags.length ? tags.map((x) => `${x.service} · ${x.model}`).join('\n') : t('不用');
   return (
-    <button type="button" className={`pill gen${open ? ' on' : ''}`} onClick={onClick} title={`${t('生成模型')}\n${title}`} aria-label={t('生成模型')}>
+    <button type="button" className={`pill gen${open ? ' on' : ''}${tags.length ? '' : ' unused'}`} onClick={onClick}
+      title={`${t('生成模型')}\n${title}`} aria-label={t('生成模型')}>
+      <span className="g">{t('生成')}</span>
       {tags.map((x) => <Icon key={x.kind} name={GEN_ICON[x.kind]} size={14} />)}
       {one && <span>{tags[0].model}</span>}
+      {!tags.length && <span className="lv">{t('不用')}</span>}
+      <Icon name="chev" size={13} />
     </button>
   );
 }

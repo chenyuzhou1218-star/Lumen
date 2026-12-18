@@ -255,7 +255,6 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
             title={box.model ? `${box.model}${level ? ` · ${level}` : ''} — ${t('换模型和思考档位')}` : t('先选一个模型')}>
             <span className="m">{box.model || t('选择模型')}</span>{level && <span className="lv">{level}</span>}<Icon name="chev" size={13} />
           </button>
-          <GenTag gen={box.gen} open={menu === 'model'} onClick={() => setMenu(menu === 'model' ? null : 'model')} />
           <Pop open={menu === 'model'} close={close} className="up right models">
             {(() => {
               const persist = box.levels.find((l) => l.key === 'persistent');
@@ -291,9 +290,16 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
                 </div>
               ))}
             </div>
-            <GenMenu gen={box.gen} where={where} api={api} setBox={setBox} setWhy={setWhy} />
           </Pop>
         </div>
+        {box.gen && box.gen.kinds && box.gen.kinds.length > 0 && (
+          <div className="anchor shrink gen-anchor">
+            <GenTag gen={box.gen} open={menu === 'gen'} onClick={() => setMenu(menu === 'gen' ? null : 'gen')} />
+            <Pop open={menu === 'gen'} close={close} className="up right gens">
+              <GenMenu gen={box.gen} where={where} api={api} setBox={setBox} setWhy={setWhy} />
+            </Pop>
+          </div>
+        )}
         {!voice && <button className="icon" title={t('说话输入')} aria-label={t('说话输入')} onClick={startVoice}><Icon name="mic" /></button>}
         {running && !text.trim() ? (
           <button className="send stop" title={t('停下来')} aria-label={t('停下来')} onClick={() => api.stop()}><Icon name="stop" size={14} /></button>
