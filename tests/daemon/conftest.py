@@ -100,6 +100,9 @@ def codex_asked(monkeypatch):
         raise FileNotFoundError("no Codex in tests")
 
     monkeypatch.setattr(codex, "ask_models", silent)
+    from codedoctor import engines
+
+    monkeypatch.setattr(engines, "status", lambda name: "missing")  # a test says otherwise when it needs one installed
     monkeypatch.setattr(codex, "_listed", None)
     monkeypatch.setattr(codex, "_asked", False)
     codex._list_file().unlink(missing_ok=True)

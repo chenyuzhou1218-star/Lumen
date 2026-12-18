@@ -18,7 +18,7 @@ from codedoctor.desktop.i18n import tr
 KEYS = ("tagline", "skip", "enter", "lang_title", "language", "pick_ai_title",
         "pick_ai_sub", "engine_checking", "engine_ready", "engine_missing", "use_api", "use_api_sub", "service", "address", "api_key",
         "key_hint", "no_key_needed", "model", "model_hint", "test", "testing", "let_fix", "let_fix_sub", "back", "next", "start_using",
-        "open_folder", "open_failed_any")
+        "open_folder", "open_failed_any", "own_programs", "programs_later")
 
 
 def texts() -> dict:

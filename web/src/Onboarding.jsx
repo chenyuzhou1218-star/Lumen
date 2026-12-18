@@ -65,7 +65,7 @@ export function Welcome({ texts, proceed, still }) {
 function Setup({ api }) {
   const [s, setS] = useState(null);
   const [step, setStep] = useState(0);
-  const [chosen, setChosen] = useState([]);
+  const [chosen, setChosen] = useState(['api']); // an API key is the usual way; the user's own programs are extra
   const [preset, setPreset] = useState('');
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
@@ -87,11 +87,18 @@ function Setup({ api }) {
     const offShow = api.on('show', (v) => { if (v.relanguage) load(); });
     const offStatus = api.on('status', (st) => {
       setS((x) => x && { ...x, engines: x.engines.map((e) => (e.name === st.name ? { ...e, status: st.status, text: st.text } : e)) });
-      if (st.status === 'ready') setChosen((c) => (c.length ? c : [st.name])); // a ready one is the natural first choice
     });
     const offTested = api.on('tested', (r) => { setTested(r); if (r.models && r.models.length) setModels(r.models); });
     return () => { offShow(); offStatus(); offTested(); };
   }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the service's own models, asked as soon as a key is in (no 测试 click needed): what it lists is what can be chosen
+  useEffect(() => {
+    if (!s || !chosen.includes('api')) return undefined;
+    const q = s.presets.find((x) => x.id === preset);
+    if (!q || (!q.local && !key.trim())) return undefined;
+    const later = setTimeout(() => { setTested({ busy: true, text: s.texts.testing }); api.obTest({ preset, url, key, model: '' }); }, 700);
+    return () => clearTimeout(later);
+  }, [s && s.presets, preset, url, key, chosen.includes('api')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return <div className="ob-card"><span className="spin" /></div>;
   const tx = s.texts;
   const p = s.presets.find((x) => x.id === preset) || s.presets[0];
@@ -125,13 +132,6 @@ function Setup({ api }) {
         <div className="ob-body" key="ai">
           <h1>{tx.pick_ai_title}</h1>
           <p className="ob-sub">{tx.pick_ai_sub}</p>
-          {s.engines.map((e) => (
-            <label key={e.name} className={`ob-ai${chosen.includes(e.name) ? ' on' : ''}${e.status === 'missing' ? ' off' : ''}`}>
-              <input type="checkbox" checked={chosen.includes(e.name)} disabled={e.status === 'missing'} onChange={() => toggle(e.name)} />
-              <span className="two"><b>{e.title}</b><small>{tx[`use_${e.name}_sub`]}</small>
-                <em className={e.status === 'ready' ? 'good' : ''}>{e.status ? '' : <span className="spin" />}{e.text}</em></span>
-            </label>
-          ))}
           <label className={`ob-ai${chosen.includes('api') ? ' on' : ''}`}>
             <input type="checkbox" checked={chosen.includes('api')} onChange={() => toggle('api')} />
             <span className="two"><b>{tx.use_api}</b><small>{tx.use_api_sub}</small></span>
@@ -153,6 +153,15 @@ function Setup({ api }) {
               </div></div>
             </div>
           )}
+          {s.engines.some((e) => e.status && e.status !== 'missing') && <p className="ob-sub ob-own">{tx.own_programs}</p>}
+          {s.engines.filter((e) => e.status && e.status !== 'missing').map((e) => (
+            <label key={e.name} className={`ob-ai${chosen.includes(e.name) ? ' on' : ''}`}>
+              <input type="checkbox" checked={chosen.includes(e.name)} onChange={() => toggle(e.name)} />
+              <span className="two"><b>{e.title}</b><small>{tx[`use_${e.name}_sub`]}</small>
+                <em className={e.status === 'ready' ? 'good' : ''}>{e.text}</em></span>
+            </label>
+          ))}
+          <p className="hint ob-later">{tx.programs_later}</p>
           <Switch on={fix} label={tx.let_fix} note={tx.let_fix_sub} onChange={setFix} />
           {firstName && <p className="ob-default"><Icon name="check" size={14} />{(tx.default_ai || '{0}').replace('{0}', firstName)}</p>}
         </div>

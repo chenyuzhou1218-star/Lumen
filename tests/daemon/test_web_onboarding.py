@@ -74,3 +74,33 @@ def test_a_folder_that_did_not_open_says_why(qapp, launcher):  # noqa: F811
     lw._failed("my-site", "PermissionError: denied")
     assert pump(qapp, 20, until=lambda: "denied" in (page(qapp, lw, "(document.querySelector('.ob-card.failed') || {}).textContent || ''", 1) or ""))
     assert shown
+
+
+def test_an_api_key_comes_first_and_its_models_come_without_a_test_click(qapp, launcher, monkeypatch):  # noqa: F811
+    """The user (2026-12-17): an API key is the usual way. It is chosen from the start; a program that is not on the
+    computer is not shown (it joins later in 设置 if the user wants it); a pasted key brings the service's own models."""
+    from codedoctor import engines, providers
+
+    monkeypatch.setattr(engines, "status", lambda name: "ready" if name == "codex" else "missing")
+    asked = []
+
+    async def probe(kind, base_url, api_key, model, timeout_s=60.0, transport=None):
+        asked.append({"key": api_key, "model": model})
+        return providers.ProbeResult(reachable=True, models=["deepseek-chat", "deepseek-reasoner"])
+
+    monkeypatch.setattr(providers, "probe", probe)
+    lw = launcher
+    assert pump(qapp, 20, until=lambda: page(qapp, lw, "!!document.querySelector('.ob-card.welcome')", 1))
+    page(qapp, lw, "(() => { document.querySelector('.ob-foot .btn.primary').click(); return true; })()")  # 进入 Lumen
+    assert pump(qapp, 5, until=lambda: page(qapp, lw, "!!document.querySelector('.ob-card.setup .ob-langs')", 1))
+    page(qapp, lw, "(() => { document.querySelector('.ob-foot .btn.primary').click(); return true; })()")  # 下一步
+    rows = "[...document.querySelectorAll('.ob-ai')].map(l => [l.querySelector('b').textContent, l.querySelector('input').checked])"
+    assert pump(qapp, 8, until=lambda: page(qapp, lw, rows, 1) == [["API 密钥", True], ["Codex", False]]), page(qapp, lw, rows, 1)
+    assert "设置 → 服务与密钥" in page(qapp, lw, "document.querySelector('.ob-later').textContent")
+    page(qapp, lw, """(() => { const i = document.querySelector('.ob-api input[type=password]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'sk-test-123');
+        i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()""")
+    assert pump(qapp, 5, until=lambda: asked), "the key did not bring the service's models"
+    assert asked[-1] == {"key": "sk-test-123", "model": None}  # no model yet: the service's own list is asked for
+    opts = "[...document.querySelectorAll('.ob-api .result')].map(r => r.textContent).join('')"
+    assert pump(qapp, 5, until=lambda: "2" in (page(qapp, lw, opts, 1) or "")), page(qapp, lw, opts, 1)

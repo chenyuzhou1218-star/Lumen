@@ -2034,7 +2034,18 @@
     "插件市场里没有这个插件了。": "This plugin is no longer in the plugin market.",
     "下载的文件和插件市场记录的 sha256 不一致，没有安装。": "The downloaded file does not match the sha256 in the plugin market's record; it was not installed.",
     "你自己已经有一个同名（同 id）的插件，没有安装。": "You already have a plugin of your own with the same id; it was not installed.",
-    "没有找到要安装的插件。": "The plugin to install was not found."
+    "没有找到要安装的插件。": "The plugin to install was not found.",
+    "你自己的 AI 程序": "Your own AI programs",
+    "已经有 Claude、ChatGPT 或 Google 的会员，可以把对应的程序接进来，走你自己的会员额度。想接哪个由你决定。": "If you already pay for Claude, ChatGPT or Google, you can connect its program here and use your own plan. You choose which, if any.",
+    "已接入": "Connected",
+    "重新检查": "Check again",
+    "官方安装说明": "How to install (official)",
+    "官方登录说明": "How to sign in (official)",
+    "接入": "Connect",
+    "这台电脑上还没有装。按官方说明装好，再回来点“重新检查”。": "Not installed on this computer. Install it as its makers describe, then come back and press “Check again”.",
+    "已经装好，还没有登录。按官方说明登录，再回来点“重新检查”。": "Installed but not signed in. Sign in as its makers describe, then come back and press “Check again”.",
+    "{0} 还没有装好并登录：按官方说明装好、登录后，再点“接入”。": "{0} is not installed and signed in yet: install it and sign in as its makers describe, then press “Connect”.",
+    "生成": "Generate"
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",

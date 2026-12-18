@@ -71,6 +71,21 @@ def _endpoint(raw: dict, e: dict, pending) -> dict:
     return out
 
 
+# the makers' own pages for installing and signing in (checked 2026-12-17); Lumen installs and signs in nothing itself
+OFFICIAL = {"claude_code": "https://code.claude.com/docs/en/setup", "codex": "https://learn.chatgpt.com/docs/codex/cli",
+            "antigravity": "https://antigravity.google/docs/getting-started/"}
+
+
+def _engines(raw: dict) -> list[dict]:
+    """The user's own AI programs that can be joined as services: each one only when the user chooses it."""
+    from codedoctor import engines
+    from codedoctor.desktop.i18n import tr
+
+    have = {e["id"] for e in raw["endpoints"]}
+    return [{"name": n, "title": engines.TITLES[n], "added": n.replace("_", "-") in have, "sub": tr(f"use_{n}_sub")}
+            for n in engines.NAMES]
+
+
 def _form(e: dict | None, page) -> dict:
     """An endpoint as the add / edit form shows it (never its key)."""
     if e is None:
@@ -295,7 +310,7 @@ def state(win) -> dict:
     out.update({
         "endpoints": [_endpoint(raw, e, page.pending_keys.get(e["id"], _NOTHING)) for e in raw["endpoints"]],
         "agents": [_agent(a, mode, workers) for a in raw["agents"]],
-        "mix_tiers": _mix_tiers(),
+        "mix_tiers": _mix_tiers(), "engines": _engines(raw),
         "mode": mode, "levels": [{"value": k, "label": t(LEVEL_CN[k])} for k in LEVELS],
         "memory": {"recall": any(int((a.get("memory") or {}).get("recall_k", 8)) > 0 for a in raw["agents"]),
                    "embedding": {"endpoint": emb.get("endpoint") or "", "model": emb.get("model", ""),
@@ -526,6 +541,15 @@ def act(win, action: str, data: dict) -> dict:
                     raise Refused(t("太长了：最多 {0} 个字。").replace("{0}", str(limit)))
                 digest.write_text(files[part], text)
             return state(win)
+        if action == "open_official":  # the maker's own page, in the user's browser: only these fixed addresses
+            url = OFFICIAL.get(data.get("name"))
+            if not url:
+                raise Refused(t("没有这个选项：") + str(data.get("name")))
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl(url))
+            return state(win)
         if page.raw is None:
             raise Refused(t("这个窗口没有从配置文件启动，不能在这里修改。"))
         raw = page.raw
@@ -567,6 +591,16 @@ def act(win, action: str, data: dict) -> dict:
             page.pending_keys[_gen_account(data["id"])] = None
         elif action == "drop_key":
             page.pending_keys[data["id"]] = None
+        elif action == "engine_add":  # the user's own Claude Code, Codex or Antigravity, as a service the AIs can use
+            from codedoctor import engines
+
+            name = data.get("name")
+            if name not in engines.NAMES:
+                raise Refused(t("没有这个选项：") + str(name))
+            if not engines.get(name).executable():  # signed in or not was asked by the page (asking again here would hold the window)
+                raise Refused(t("{0} 还没有装好并登录：按官方说明装好、登录后，再点“接入”。").replace("{0}", engines.TITLES[name]))
+            if not any(e["id"] == name.replace("_", "-") for e in raw["endpoints"]):
+                raw["endpoints"].append(engines.endpoint(name))
         elif action == "remove_endpoint":
             users = _used_by(raw, data["id"])
             if users:
@@ -786,7 +820,7 @@ def probe(win, what: str, data: dict, done) -> None:
                 done({"ok": False, "text": f"{type(res).__name__}: {res}"})
                 return
             words = {"ready": t("已登录，{0} 个模型").replace("{0}", str(len(engines.models(name)))), "login": t("还没有登录"), "missing": t("没有安装")}
-            done({"ok": res == "ready", "text": f"{engines.TITLES[name]}: {words.get(res, res)}"})
+            done({"ok": res == "ready", "status": res, "text": f"{engines.TITLES[name]}: {words.get(res, res)}"})
         run_async(ask(), answered)
         return
     if what == "generation":

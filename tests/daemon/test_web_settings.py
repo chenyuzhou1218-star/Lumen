@@ -73,7 +73,7 @@ def test_settings_open_in_the_page_with_every_section(qapp, window):  # noqa: F8
     assert win.web.last["page"] == "settings" and not win.pages.isVisible()  # nothing Qt over it
     assert js(qapp, win, "[...document.querySelectorAll('.settings-nav .nav span')].map(s => s.textContent)") == \
         ["服务与密钥", "生成服务", "AI 模型", "长期记忆", "自动测试", "电脑操作", "定时任务", "通知与遥控", "MCP 服务", "外观", "用量", "更新", "功能手册"]
-    assert js(qapp, win, "document.querySelectorAll('.card').length") == 2
+    assert js(qapp, win, "document.querySelectorAll('.card:not(.program)').length") == 2
     for i, title in ((3, "生成服务"), (4, "AI 模型"), (5, "长期记忆"), (6, "自动测试"), (7, "电脑操作"), (8, "定时任务"), (9, "通知与遥控"),
                      (10, "MCP 服务"), (11, "外观"), (12, "用量"), (13, "更新")):
         assert click(qapp, win, f".settings-nav .nav:nth-child({i})")
@@ -216,3 +216,83 @@ def test_the_generation_section_in_every_language(qapp, window):  # noqa: F811
             assert "{prompt}" in cat["exact"]["模板里可以用 {prompt} {model} {image} {duration} {aspect_ratio} {size} {voice}；AI 没给的值，所在的那一项会被去掉。"]
     finally:
         locale.load("zh")
+
+
+def test_the_users_own_ai_programs_join_only_when_they_choose(qapp, window, monkeypatch):  # noqa: F811
+    """The user (2026-12-17): an API key is the usual way; Claude Code, Codex or Antigravity join from 设置 only when the
+    user chooses one, and one that is missing or signed out points to its maker's official page (Lumen installs nothing)."""
+    from PySide6.QtGui import QDesktopServices
+
+    from codedoctor import claude_code, codex, engines
+
+    win = window
+    monkeypatch.setattr(engines, "status", lambda name: {"claude_code": "ready", "codex": "login"}.get(name, "missing"))
+    monkeypatch.setattr(claude_code, "executable", lambda: "claude")
+    monkeypatch.setattr(codex, "executable", lambda: None)
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
+    assert click(qapp, win, ".side-foot .nav")
+    assert pump(qapp, 8, until=lambda: js(qapp, win, "document.querySelectorAll('.card.program').length", 1) == 3)
+    buttons = "[...document.querySelectorAll('.card.program')].map(c => [c.querySelector('h4').textContent, " \
+              "[...c.querySelectorAll('footer button')].map(b => b.textContent)])"
+    assert pump(qapp, 8, until=lambda: js(qapp, win, buttons, 1) == [
+        ["Claude Code", ["重新检查", "接入"]], ["Codex", ["重新检查", "官方登录说明"]], ["Antigravity", ["重新检查", "官方安装说明"]]]), \
+        js(qapp, win, buttons, 1)
+    s = json.loads(win.web.bridge.settings())
+    assert [e["added"] for e in s["engines"]] == [False, False, False]  # nothing joined by itself
+    s = act(win, "engine_add", name="claude_code")
+    assert any(e["id"] == "claude-code" and e["kind"] == "engine" for e in s["endpoints"]) and s["engines"][0]["added"] and s["dirty"]
+    assert "error" in act(win, "engine_add", name="codex")  # not installed here: refused, nothing added
+    assert "error" in act(win, "engine_add", name="rm -rf")
+    act(win, "open_official", name="codex")
+    assert opened == ["https://learn.chatgpt.com/docs/codex/cli"]
+    assert "error" in act(win, "open_official", name="https://example.com") and len(opened) == 1  # only the makers' own pages
+
+
+def _type_and_send(qapp, win, words):  # noqa: F811
+    """As the user does it: the words typed into the new chat's box (kept as a draft while typed), then Enter."""
+    js(qapp, win, """(() => { const box = document.querySelector('.composer textarea');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, %s);
+        box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()""" % json.dumps(words))
+    assert pump(qapp, 3, until=lambda: win.web_draft == words), win.web_draft  # kept while being written
+    js(qapp, win, """(() => { document.querySelector('.composer textarea').dispatchEvent(new KeyboardEvent('keydown',
+        { key: 'Enter', bubbles: true })); return true; })()""")
+
+
+@pytest.mark.parametrize("words", ["你好", "每天早上9点提醒我喝水"])
+def test_a_sent_question_is_not_kept_as_a_draft_for_the_next_start(qapp, window, words):  # noqa: F811
+    """The user (2026-12-17): every start showed the last question again in the box. What was sent is not a draft; the
+    words of one that names a time go only after the user's answer, and are not kept once sent either."""
+    from codedoctor.desktop import chat_tools
+
+    win = window
+    win.web.bridge.set_model("home", json.dumps({"endpoint": "fake", "model": "set-demo"}))  # nothing is chosen for the user
+    _type_and_send(qapp, win, words)
+    if "每天" in words:  # asked first: 定时任务 or this message now
+        assert win.cfg.source and pump(qapp, 5, until=lambda: js(qapp, win, "!!document.querySelector('.ask-text')", 1)), \
+            (win.cfg.source, win.task_view.task_id)
+        pump(qapp, 1)  # the user reads the question before answering
+        js(qapp, win, "[...document.querySelectorAll('button')].find(b => b.textContent === '现在就发这条消息').click(); 1")
+    assert pump(qapp, 20, until=lambda: win.task_view.task_id is not None), "not sent"
+    pump(qapp, 1.5)
+    win.navigate("home")  # back to 新聊天, as at the next question
+    pump(qapp, 1.5)
+    assert win.web_draft in ("", None), win.web_draft
+    assert js(qapp, win, "document.querySelector('.composer textarea').value") == ""
+    draft = win.web_draft if win.web_draft is not None else win.home.composer.edit.toPlainText()  # what closing keeps
+    chat_tools.keep_draft(win.draft_key, draft)
+    assert chat_tools.draft(win.draft_key) == ""
+
+
+def test_an_old_draft_that_was_already_sent_is_not_given_back(qapp, window):  # noqa: F811
+    """A question kept as a draft by an older Lumen came back at every start (kept on closing, given back on opening): words
+    that already went as a question in this project are not given back; words never sent are."""
+    win = window
+    win.web.bridge.set_model("home", json.dumps({"endpoint": "fake", "model": "set-demo"}))
+    assert json.loads(win.web.bridge.send("home", "旧的问题"))["ok"]
+    assert pump(qapp, 20, until=lambda: win.task_view.task_id is not None)
+    edit = win.home.composer.edit
+    for kept, given in (("旧的问题", ""), ("还没发的话", "还没发的话")):
+        edit.setPlainText(kept)  # what the last close kept, as the next start reads it
+        win.web.bridge._draft_given = False
+        assert json.loads(win.web.bridge.home())["draft"] == given

@@ -2034,7 +2034,18 @@
     "插件市场里没有这个插件了。": "Este plugin já não está no mercado de plugins.",
     "下载的文件和插件市场记录的 sha256 不一致，没有安装。": "O ficheiro transferido não coincide com o sha256 do mercado; não foi instalado.",
     "你自己已经有一个同名（同 id）的插件，没有安装。": "Já tem um plugin seu com o mesmo id; não foi instalado.",
-    "没有找到要安装的插件。": "O plugin a instalar não foi encontrado."
+    "没有找到要安装的插件。": "O plugin a instalar não foi encontrado.",
+    "你自己的 AI 程序": "Seus próprios programas de IA",
+    "已经有 Claude、ChatGPT 或 Google 的会员，可以把对应的程序接进来，走你自己的会员额度。想接哪个由你决定。": "Se você já paga Claude, ChatGPT ou Google, pode conectar o programa aqui e usar seu próprio plano. Você escolhe qual.",
+    "已接入": "Conectado",
+    "重新检查": "Verificar de novo",
+    "官方安装说明": "Como instalar (oficial)",
+    "官方登录说明": "Como entrar (oficial)",
+    "接入": "Conectar",
+    "这台电脑上还没有装。按官方说明装好，再回来点“重新检查”。": "Não está instalado neste computador. Instale pela página oficial e depois volte e clique em “Verificar de novo”.",
+    "已经装好，还没有登录。按官方说明登录，再回来点“重新检查”。": "Instalado, mas sem login. Entre pela página oficial e depois volte e clique em “Verificar de novo”.",
+    "{0} 还没有装好并登录：按官方说明装好、登录后，再点“接入”。": "{0} ainda não está instalado e com login: instale e entre pela página oficial, depois clique em “Conectar”.",
+    "生成": "Gerar"
   },
   "templates": {
     "浏览器打开 {0}": "Navegador: abrir {0}",

@@ -151,6 +151,57 @@ function fromPreset(p, taken) {
     key_env: p.key_env, data_class: p.local ? 'local_only' : 'internal', text_calls: true, models: '', key_saved: false, key_pending: '' };
 }
 
+/* The user's own Claude Code, Codex and Antigravity (their Claude, ChatGPT or Google plan): joined only when the user
+   chooses. One that is missing or signed out points to its maker's own instructions; Lumen installs and signs in nothing. */
+function Programs({ api, s, act }) {
+  const probe = useProbe(api);
+  const [found, setFound] = useState({});
+  const check = async (name) => {
+    setFound((x) => ({ ...x, [name]: { busy: true, text: t('正在检查……') } }));
+    const r = await probe('engine', { name });
+    setFound((x) => ({ ...x, [name]: r }));
+  };
+  useEffect(() => { (s.engines || []).forEach((e) => check(e.name)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!s.engines || !s.engines.length) return null;
+  return (
+    <>
+      <div className="section-bar programs">
+        <b>{t('你自己的 AI 程序')}</b>
+        <span className="hint">{t('已经有 Claude、ChatGPT 或 Google 的会员，可以把对应的程序接进来，走你自己的会员额度。想接哪个由你决定。')}</span>
+      </div>
+      <div className="cards">
+        {s.engines.map((e) => {
+          const r = found[e.name];
+          const status = r && !r.busy ? r.status : '';
+          return (
+            <article key={e.name} className="card program">
+              <header>
+                <h4>{e.title}</h4>
+                {e.added && <span className="tag good">{t('已接入')}</span>}
+              </header>
+              <p className="meta">{e.sub}</p>
+              <Result r={r} />
+              {status === 'missing' && <p className="meta">{t('这台电脑上还没有装。按官方说明装好，再回来点“重新检查”。')}</p>}
+              {status === 'login' && <p className="meta">{t('已经装好，还没有登录。按官方说明登录，再回来点“重新检查”。')}</p>}
+              <footer>
+                <button className="btn small" onClick={() => check(e.name)} disabled={r && r.busy}>{t('重新检查')}</button>
+                {(status === 'missing' || status === 'login') && (
+                  <button className="btn small" onClick={() => act('open_official', { name: e.name })}>
+                    {status === 'missing' ? t('官方安装说明') : t('官方登录说明')}</button>
+                )}
+                <span className="grow" />
+                {status === 'ready' && !e.added && (
+                  <button className="btn small primary" onClick={() => act('engine_add', { name: e.name })}>{t('接入')}</button>
+                )}
+              </footer>
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function Services({ api, s, act, ask }) {
   const probe = useProbe(api);
   const [editing, setEditing] = useState(null); // endpoint id, '' for a new one
@@ -197,6 +248,7 @@ function Services({ api, s, act, ask }) {
         ))}
       </div>
       {editing !== null && <ServiceForm api={api} s={s} existing={editing} act={act} close={() => setEditing(null)} />}
+      <Programs api={api} s={s} act={act} />
     </>
   );
 }
