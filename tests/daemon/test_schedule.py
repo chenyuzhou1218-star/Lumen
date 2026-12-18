@@ -85,12 +85,17 @@ def test_paused_and_one_time_tasks():
     ("每隔 3 小时检查一下构建", {"kind": "hours", "hours": 3}, "检查一下构建"),
     ("明天 9 点帮我跑测试", {"kind": "once", "at": "2026-12-06T09:00"}, "跑测试"),
     ("every 2 hours run the tests", {"kind": "hours", "hours": 2}, "run the tests"),
+    ("每天凌晨12点备份数据库", {"kind": "daily", "time": "00:00"}, "备份数据库"),  # midnight, not noon
+    ("每天晚上12点半提醒我睡觉", {"kind": "daily", "time": "00:30"}, "提醒我睡觉"),
+    ("每天中午12点提醒我吃饭", {"kind": "daily", "time": "12:00"}, "提醒我吃饭"),
 ])
 def test_a_message_that_names_a_time(text, when, rest):
     assert schedule.parse(text, NOW) == {"when": when, "text": rest}
 
 
-@pytest.mark.parametrize("text", ["帮我看看这个 bug", "明天9点的会议资料在哪个文件夹？", "把超时从 3 小时改成 2 小时"])
+@pytest.mark.parametrize("text", ["帮我看看这个 bug", "明天9点的会议资料在哪个文件夹？", "把超时从 3 小时改成 2 小时",
+                                  "请把这句翻成葡萄牙语：“每天凌晨12点钟响”。",  # a time quoted, not asked for (2026-12-17)
+                                  '把 "every 2 hours" 翻成中文', "「明天9点帮我开会」这句话语法对吗？"])
 def test_ordinary_messages_are_not_taken_for_schedules(text):
     assert schedule.parse(text, NOW) is None
 

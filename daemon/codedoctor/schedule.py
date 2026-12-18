@@ -359,7 +359,9 @@ def _clock(m: re.Match) -> str | None:
     if m.group("q"):
         mm = 15 * _num(m.group("q")[0])
     part = m.group("part") or ""
-    if part in ("下午", "傍晚", "晚上", "夜里") and h < 12:
+    if part in ("凌晨", "晚上", "夜里") and h == 12:  # 凌晨 12 点, 晚上 12 点: midnight
+        h = 0
+    elif part in ("下午", "傍晚", "晚上", "夜里") and h < 12:
         h += 12
     if part == "中午" and h < 6:
         h += 12
@@ -369,6 +371,15 @@ def _clock(m: re.Match) -> str | None:
 
 
 _LEAD = re.compile(r"^[\s，,。：:]*(?:请|麻烦)?\s*(?:帮我|给我|替我|你)?\s*[，,：:]?\s*")
+
+
+_QUOTED = re.compile(r"“[^”]*”|「[^」]*」|『[^』]*』|\"[^\"]*\"|‘[^’]*’")
+
+
+def _unquoted(text: str) -> str:
+    """The text with what is inside quotation marks blanked out (same length, so a match's place stays the same there):
+    a time in a sentence to translate or quote is not a schedule."""
+    return _QUOTED.sub(lambda m: " " * len(m.group(0)), text)
 
 
 def _rest(text: str, span: tuple[int, int]) -> str:
@@ -384,16 +395,17 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
     s = text.strip()
     if not s or len(s) > 2000:
         return None
-    m = re.search(r"每(?:隔)?\s*" + _NUM + r"\s*个?\s*(?:小时|钟头)", s)
+    seen = _unquoted(s)
+    m = re.search(r"每(?:隔)?\s*" + _NUM + r"\s*个?\s*(?:小时|钟头)", seen)
     if m:
         hours = _num(m.group(1))
         if 1 <= hours <= 168:
             return {"when": {"kind": "hours", "hours": hours}, "text": _rest(s, m.span())}
-    m = re.search(r"每(?:个)?小时", s)
+    m = re.search(r"每(?:个)?小时", seen)
     if m:
         return {"when": {"kind": "hours", "hours": 1}, "text": _rest(s, m.span())}
     m = re.search(r"(?:每天|每日|天天|每个工作日|工作日每天|每(?:个)?(?:星期|周|礼拜)(?P<days>[一二三四五六日天七](?:\s*[、,，和及到至-]\s*[一二三四五六日天七])*))\s*"
-                  r"(?:的)?\s*" + _CLOCK, s)
+                  r"(?:的)?\s*" + _CLOCK, seen)
     if m:
         clock = _clock(m)
         if clock:
@@ -406,11 +418,11 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
             else:
                 when = {"kind": "daily", "time": clock}
             return {"when": when, "text": _rest(s, m.span())}
-    m = re.search(r"(?P<day>今天|明天|后天|(?P<mon>\d{1,2})\s*月\s*(?P<d>\d{1,2})\s*[日号])\s*(?:的)?\s*" + _CLOCK, s)
+    m = re.search(r"(?P<day>今天|明天|后天|(?P<mon>\d{1,2})\s*月\s*(?P<d>\d{1,2})\s*[日号])\s*(?:的)?\s*" + _CLOCK, seen)
     if m:
         clock = _clock(m)
         rest = _rest(s, m.span())
-        if clock and re.match(r"^(帮我|提醒我|替我|给我|自动|运行|跑|执行)", s[m.end():].strip(" ，,：:") or ""):
+        if clock and re.match(r"^(帮我|提醒我|替我|给我|自动|运行|跑|执行)", seen[m.end():].strip(" ，,：:") or ""):
             if m.group("mon"):
                 try:
                     day = now.replace(month=int(m.group("mon")), day=int(m.group("d")))
@@ -425,10 +437,10 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
             if at <= now:
                 return None
             return {"when": {"kind": "once", "at": fmt(at)}, "text": rest}
-    m = re.search(r"\bevery\s+(\d{1,3})\s+hours?\b", s, re.I)
+    m = re.search(r"\bevery\s+(\d{1,3})\s+hours?\b", seen, re.I)
     if m and 1 <= int(m.group(1)) <= 168:
         return {"when": {"kind": "hours", "hours": int(m.group(1))}, "text": _rest(s, m.span())}
-    m = re.search(r"\bevery\s+day\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", s, re.I)
+    m = re.search(r"\bevery\s+day\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", seen, re.I)
     if m:
         h, minute, period = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").lower()
         if period:

@@ -237,6 +237,17 @@ def _branch(daemon, row: dict) -> dict | None:
     return out
 
 
+def _sent_before(win, text: str) -> bool:
+    """Whether these words already went as a question in this project (then they are not a draft to give back)."""
+    words = text.strip()
+    try:
+        rows = win.d.s.db.query("SELECT 1 FROM tasks WHERE trim(json_extract(body, '$.instructions')) = ? OR title = ? LIMIT 1",
+                                (words, words))
+    except Exception:  # no store to ask: the draft is given back as it was
+        return False
+    return bool(list(rows))
+
+
 def side_json(win) -> dict:
     """The sidebar: this folder's chats (by the names given to them, without those put away), which are pinned and which
     is open, the other folders, the services without a key, and which page of the panel on the right is open. The list
@@ -409,6 +420,9 @@ class Bridge(QObject):
         if not getattr(self, "_draft_given", False):  # what was being written when the window last closed, once
             self._draft_given = True
             draft = c.edit.toPlainText()
+            if draft.strip() and _sent_before(win, draft):  # a question that went long ago (2026-12-17: one came back at
+                draft = ""                                    # every start, kept and given back each time) is not a draft
+                win.web_draft = ""
         return json.dumps({"project": win.cfg.name, "tools": [{"key": k, "name": MENTIONS[k]} for k in mentionable()],
                            "box": self._box(c), "warnings": warnings, "lumen": _avatar("lumen"), "draft": draft}, ensure_ascii=False)
 
