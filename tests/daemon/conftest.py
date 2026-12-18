@@ -90,6 +90,21 @@ def claude_menu(monkeypatch):
     return menu
 
 
+@pytest.fixture(autouse=True)
+def codex_asked(monkeypatch):
+    """The real Codex is never started by a test: asked, it does not answer, so its models_cache.json is read (a test
+    gives ask_models an answer to see what Lumen makes of one)."""
+    from codedoctor import codex
+
+    def silent(timeout_s=45.0):
+        raise FileNotFoundError("no Codex in tests")
+
+    monkeypatch.setattr(codex, "ask_models", silent)
+    monkeypatch.setattr(codex, "_listed", None)
+    monkeypatch.setattr(codex, "_asked", False)
+    codex._list_file().unlink(missing_ok=True)
+
+
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     root = tmp_path / "shop"

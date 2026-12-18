@@ -17,6 +17,10 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
+import tempfile
+import threading
+import time
 from pathlib import Path
 
 from codedoctor.engines import EFFORTS as EFFORT_KEYS
@@ -43,16 +47,105 @@ def home() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
-def models() -> list[dict]:
-    """The models Codex lists (its own cache of what the account may use, models_cache.json), in its order, each with
-    its own reasoning levels; "yours" is the one set in Codex's config.toml."""
-    data = json.loads((home() / "models_cache.json").read_text(encoding="utf-8"))
+_listed: list[dict] | None = None  # what Codex said, this run or the last
+_asked = False  # asked again this run (or asking now)
+_lock = threading.Lock()
+
+
+def _list_file() -> Path:
+    return Path(os.environ.get("CODEDOCTOR_HOME") or Path.home() / ".codedoctor") / "engines" / "codex_models.json"
+
+
+def _yours() -> str | None:
+    """The model set in Codex's own config.toml, if one is."""
     try:
         import tomllib
 
-        mine = tomllib.loads((home() / "config.toml").read_text(encoding="utf-8")).get("model")
+        return tomllib.loads((home() / "config.toml").read_text(encoding="utf-8")).get("model")
     except (OSError, ValueError):
-        mine = None
+        return None
+
+
+def ask_models(timeout_s: float = 45.0) -> list[dict]:
+    """The models the installed Codex offers, as its own /model menu has them: `codex app-server`'s model/list (the
+    account's models for this very version of Codex, each with its reasoning levels). Started in the temporary folder
+    and stopped as soon as it has answered; nothing is sent to a model, so no quota is used."""
+    from codedoctor import engines
+
+    exe = executable()
+    if not exe:
+        raise FileNotFoundError("Codex is not installed")
+    proc = subprocess.Popen([*exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, cwd=tempfile.gettempdir(), env=engines.env(),
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    timer = threading.Timer(timeout_s, proc.kill)
+    timer.start()
+
+    def send(message: dict) -> None:
+        proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+        proc.stdin.flush()
+
+    try:
+        send({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "lumen", "version": "1"}}})
+        found: list[dict] = []
+        asking = None
+        for line in proc.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("id") == 1:
+                if "error" in event:
+                    raise ValueError(str(event["error"]))
+                send({"method": "initialized"})
+                asking = 2
+                send({"id": asking, "method": "model/list", "params": {}})
+            elif asking is not None and event.get("id") == asking:
+                if "error" in event:
+                    raise ValueError(str(event["error"]))
+                answer = event.get("result") or {}
+                page = answer.get("data")
+                if not isinstance(page, list):
+                    raise ValueError("Codex gave no model list")
+                found += [m for m in page if isinstance(m, dict)]
+                more = answer.get("nextCursor")
+                if not more or asking >= 20:
+                    return found
+                asking += 1
+                send({"id": asking, "method": "model/list", "params": {"cursor": more}})
+        raise TimeoutError("Codex did not answer")
+    finally:
+        timer.cancel()
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def parse_models(listed: list[dict]) -> list[dict]:
+    """Codex's answer as Lumen shows it: [{"id", "name", "efforts", "default_effort", "yours"}], in its order, hidden
+    ones left out. "yours": the model set in Codex's config.toml, else the one Codex itself runs by default."""
+    mine = _yours() or next((str(m.get("model") or m.get("id")) for m in listed if m.get("isDefault")), None)
+    out, seen = [], set()
+    for m in listed:
+        key = str(m.get("model") or m.get("id") or "")
+        if m.get("hidden") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,79}", key) or key in seen:
+            continue
+        seen.add(key)
+        efforts = [e.get("reasoningEffort") for e in m.get("supportedReasoningEfforts") or [] if isinstance(e, dict)]
+        out.append({"id": key, "name": str(m.get("displayName") or key),
+                    "efforts": [e for e in efforts if e in EFFORT_KEYS],
+                    "default_effort": m.get("defaultReasoningEffort"), "yours": key == mine})
+    return out
+
+
+def cached_models() -> list[dict]:
+    """What Codex last kept in its own models_cache.json: only when Codex itself cannot be asked. It may be old, or
+    written by another Codex (its desktop app) whose models and levels differ from the one Lumen starts."""
+    data = json.loads((home() / "models_cache.json").read_text(encoding="utf-8"))
+    mine = _yours()
     out = []
     for m in sorted(data.get("models") or [], key=lambda m: m.get("priority", 99)):
         if m.get("visibility") != "list" or not m.get("slug"):
@@ -61,6 +154,68 @@ def models() -> list[dict]:
         out.append({"id": m["slug"], "name": m.get("display_name") or m["slug"], "efforts": efforts,
                     "default_effort": m.get("default_reasoning_level"), "yours": m["slug"] == mine})
     return out
+
+
+def refresh() -> list[dict]:
+    """Ask Codex now (a few seconds: off the UI thread) and keep its answer."""
+    global _listed
+    found = parse_models(ask_models())
+    if not found:
+        raise ValueError("Codex listed no models")
+    with _lock:
+        _listed = found
+    try:
+        path = _list_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"asked": time.time(), "models": found}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return found
+
+
+def _refresh_quietly() -> None:
+    try:
+        refresh()
+    except Exception:  # not installed, not signed in, not answering: the last list stays
+        pass
+
+
+def refresh_later() -> None:
+    """Ask Codex again in the background, once a run."""
+    global _asked
+    with _lock:
+        if _asked:
+            return
+        _asked = True
+    threading.Thread(target=_refresh_quietly, daemon=True, name="codex-models").start()
+
+
+def models() -> list[dict]:
+    """The models Codex offers, as its own /model menu lists them. The list kept from last time answers at once and a
+    fresh one is asked for in the background; with none kept (the first time), Codex is asked and waited for, and
+    only when it cannot answer is its own models_cache.json read."""
+    global _listed, _asked
+    with _lock:
+        listed = _listed
+    if listed is None:
+        try:
+            listed = json.loads(_list_file().read_text(encoding="utf-8"))["models"]
+            with _lock:
+                _listed = listed
+        except (OSError, ValueError, KeyError, TypeError):
+            with _lock:
+                first = not _asked
+                _asked = True
+            listed = None
+            if first:
+                try:
+                    listed = refresh()
+                except Exception:  # not installed or not answering
+                    listed = None
+            if listed is None:
+                listed = cached_models()  # raises when there is none either: engines.models() shows no list
+    refresh_later()
+    return [dict(m, efforts=list(m.get("efforts") or [])) for m in listed]
 
 
 def _toml(value) -> str:

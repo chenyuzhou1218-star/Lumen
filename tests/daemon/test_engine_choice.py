@@ -41,6 +41,45 @@ def test_codex_lists_its_own_models_with_their_own_levels(codex_home):
     assert listed[1]["yours"] and not listed[0]["yours"]  # the default set in Codex's config.toml
 
 
+ANSWER = [  # what `codex app-server` answers to model/list, cut down to what Lumen reads
+    {"id": "gpt-9.1-astra", "model": "gpt-9.1-astra", "displayName": "GPT-9.1-Astra", "hidden": False, "isDefault": True,
+     "defaultReasoningEffort": "low",
+     "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra")]},
+    {"id": "gpt-9-sol", "model": "gpt-9-sol", "displayName": "GPT-9-Sol", "hidden": False, "isDefault": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high")]},
+    {"id": "gpt-secret", "model": "gpt-secret", "displayName": "Secret", "hidden": True, "isDefault": False,
+     "supportedReasoningEfforts": [{"reasoningEffort": "low"}]},
+]
+
+
+def test_codex_itself_is_asked_and_its_answer_wins_over_its_cache(codex_home, monkeypatch):
+    """The user (2026-12-17): the models Codex's own /model menu offers are the ones Lumen offers. Its cache file may be
+    old or written by another Codex (the desktop app's listed 持续 for GPT-6.3-Astra, the CLI Lumen starts did not)."""
+    asked = []
+    monkeypatch.setattr(codex, "ask_models", lambda timeout_s=45.0: asked.append(1) or [dict(m) for m in ANSWER])
+    listed = codex.models()
+    assert [m["name"] for m in listed] == ["GPT-9.1-Astra", "GPT-9-Sol"]  # its order, the hidden one left out
+    assert listed[1]["efforts"] == ["low", "medium", "high"] and listed[0]["efforts"][-1] == "ultra"
+    assert listed[0]["default_effort"] == "low"
+    assert not listed[0]["yours"]  # config.toml sets gpt-9-luna, which this Codex no longer offers
+    # kept for the next start: read at once, then asked again in the background
+    monkeypatch.setattr(codex, "_listed", None)
+    monkeypatch.setattr(codex, "_asked", True)
+    monkeypatch.setattr(codex, "ask_models", lambda timeout_s=45.0: pytest.fail("asked while the kept list answers"))
+    assert [m["id"] for m in codex.models()] == ["gpt-9.1-astra", "gpt-9-sol"] and len(asked) == 1
+
+
+def test_without_a_setting_of_its_own_codex_default_is_yours(codex_home):
+    (codex_home / "config.toml").write_text('model_reasoning_effort = "high"\n', encoding="utf-8")
+    assert [m["yours"] for m in codex.parse_models(ANSWER)] == [True, False]
+
+
+def test_a_codex_that_cannot_answer_leaves_its_cache_then_nothing(codex_home):
+    assert [m["id"] for m in codex.models()][0] == "gpt-9-sol"  # asked (no answer in tests): its cache is read
+    (codex_home / "models_cache.json").unlink()
+    assert engines.models("codex") == []  # no list at all: its own default still runs, nothing is invented
+
+
 def test_the_choice_is_checked_against_what_the_engine_has(codex_home, make_config):
     d = Daemon(make_config())
     sub = d.submit_task("doctor", "t", "i", engine="codex", engine_model="gpt-9-sol", engine_effort="ultra")
