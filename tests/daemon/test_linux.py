@@ -344,3 +344,40 @@ def test_the_words_of_the_linux_window_are_in_every_language():
         for zh in ("还差一步，Lumen 才能打开", "加上规则", "这次不隔离，直接打开", "退出", "这个 Lumen 是用安装包装的：下载新的安装包装上就更新了。"):
             assert cat.get(zh), (lang, zh)
     assert locale.catalog("fr")["exact"]["退出"] == "Quitter"
+
+
+def test_a_package_says_where_the_source_of_its_ffmpeg_is():
+    """2026-12-25: the note beside FFmpeg named 7.0.2 while 9.0.2 was packed. The builders stop at that now."""
+    from tools import make_linux, make_mac
+
+    assert make_mac.licensed is make_linux.licensed
+    make_linux.licensed("imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2")
+    make_linux.licensed("imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v9.0")
+    with pytest.raises(SystemExit, match="1.2.3"):
+        make_linux.licensed("imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v1.2.3")
+
+
+def test_the_tools_are_in_the_package(tmp_path, monkeypatch):
+    """The tools have repositories of their own beside this one. 2026-12-25: packages were built without a single one of them."""
+    from codedoctor.video import TOOLSETS
+
+    mk = tool("make_linux")
+    everything = {f"tools/{t}/{f}" for t in TOOLSETS for f in ("editor.py", "embed.py")} | {f"tools/codecut/tools/{f}" for f in (
+        "ffmpeg", "NOTICE.md", "COPYING.GPLv3.txt", "IMAGEIO_FFMPEG_LICENSE.txt")} | {"daemon/codedoctor/desktop/app.py", "daemon/codedoctor/desktop/web_dist/index.html"}
+    assert len(TOOLSETS) == 12
+    mk.whole(everything)
+    for one in ("tools/codefilm/editor.py", "tools/codecut/tools/NOTICE.md"):
+        with pytest.raises(SystemExit, match=re.escape(one)):
+            mk.whole(everything - {one})
+
+    def repository(folder, files):
+        for rel, text in files.items():
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_text(text, encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True)
+    repository(tmp_path / "tools" / "codecut", {"editor.py": "1", "start.cmd": "no", "tools/NOTICE.md": "2"})
+    (tmp_path / ".gitignore").write_text("tools/code*/\n", encoding="utf-8")
+    repository(tmp_path, {"daemon/x.py": "3"})
+    monkeypatch.setattr(mk, "REPO", tmp_path)
+    assert {rel for rel, _ in mk.lumen_files(None)} == {".gitignore", "daemon/x.py", "tools/codecut/editor.py", "tools/codecut/tools/NOTICE.md"}

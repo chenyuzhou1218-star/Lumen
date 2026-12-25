@@ -11,7 +11,8 @@ For each kind of computer:
   Lumen-light-linux-x86_64.tar.gz   with --light: without Chromium and the big tools, for a small computer (codedoctor/light.py)
 
 What goes in:
-  1. the committed files of this repository (git archive HEAD), without Windows' own scripts; or --source, a folder
+  1. the committed files of this repository and of the tools' own ones, if they have such (git archive HEAD), without Windows' own
+     scripts; or --source, a folder
   2. Python (python-build-standalone: runs on any distribution, wherever its folder is)
   3. Lumen's and the tools' libraries, their wheels unpacked, without what only Qt developers need
   4. small libraries Qt wants and many desktops lack (Debian's builds; tools/linux_lock.py DEBS), beside Qt's own
@@ -47,7 +48,7 @@ SITE = "python/lib/python3.12/site-packages"
 MAINTAINER = "chenyuzhou1218-star <333588661+chenyuzhou1218-star@users.noreply.github.com>"
 
 # Windows' own, and what is not part of the program
-NOT_LUMEN = re.compile(r"(\.cmd|\.ps1|\.exe)$|^(site|\.github|\.git)(/|$)|__pycache__|\.pyc$|(^|/)node_modules/|^tools/codecut/tools/IMAGEIO")
+NOT_LUMEN = re.compile(r"(\.cmd|\.ps1|\.exe)$|^(site|\.github|\.git)(/|$)|__pycache__|\.pyc$|(^|/)node_modules/")
 # of Python: its own tests, its editor, and Tk
 NOT_PYTHON = re.compile(r"^python/(share/|lib/(tcl|tk|itcl|thread|libtcl|libtk)|lib/python3\.12/(test|idlelib|turtledemo|tkinter|lib2to3)/"
                         r"|lib/python3\.12/config-|lib/python3\.12/lib-dynload/_tkinter|bin/(idle|2to3|pydoc))")
@@ -114,8 +115,25 @@ class Item:
 
 # --- what goes in --------------------------------------------------------------------------------------------------------
 
+def repositories() -> list[tuple[str, Path]]:
+    """This one, and the tools', each with a history of its own (none of them has one in the public copy: all in this one)."""
+    return [("", REPO), *((f"tools/{p.parent.name}/", p.parent) for p in sorted((REPO / "tools").glob("code*/.git")))]
+
+
+def whole(there: set[str], ffmpeg: bool = True) -> None:
+    """The twelve tools are in the package, each with its window, and FFmpeg's licence lies beside it. The tools have repositories
+    of their own: on 2026-12-25 packages were built from this one alone, and nothing said so."""
+    known = re.search(r"^TOOLSETS = \(([^)]*)\)", (REPO / "daemon" / "codedoctor" / "video.py").read_text(encoding="utf-8"), re.M)[1]
+    must = [f"tools/{t}/{f}" for t in re.findall(r'"(\w+)"', known) for f in ("editor.py", "embed.py")]
+    must += ["daemon/codedoctor/desktop/app.py", "daemon/codedoctor/desktop/web_dist/index.html"]
+    if ffmpeg:
+        must += [f"tools/codecut/tools/{f}" for f in ("ffmpeg", "NOTICE.md", "COPYING.GPLv3.txt", "IMAGEIO_FFMPEG_LICENSE.txt")]
+    if lost := [f for f in must if f not in there]:
+        raise SystemExit(f"{len(lost)} files are not in the package: " + ", ".join(lost[:8]))
+
+
 def lumen_files(source: Path | None, light: bool = False):
-    """This repository's committed files, or a folder's."""
+    """The committed files, or a folder's."""
     if light:
         yield "LIGHT", b"This is the light Lumen: without Chromium and the big tools (daemon/codedoctor/light.py).\n"
         yield from ((rel, data) for rel, data in lumen_files(source) if not LIGHT_NOT_LUMEN.search(rel))
@@ -127,11 +145,12 @@ def lumen_files(source: Path | None, light: bool = False):
                 data = f.read_bytes()
                 yield rel, data
         return
-    tar = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", "HEAD"], check=True, capture_output=True).stdout
-    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
-        for m in t:
-            if m.isfile() and not NOT_LUMEN.search(m.name):
-                yield m.name, t.extractfile(m).read()
+    for top, folder in repositories():
+        tar = subprocess.run(["git", "-C", str(folder), "archive", "--format=tar", "HEAD"], check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+            for m in t:
+                if m.isfile() and not NOT_LUMEN.search(top + m.name):
+                    yield top + m.name, t.extractfile(m).read()
 
 
 def python_files(path: Path):
@@ -222,6 +241,14 @@ def light_qt(files: list[Item], small: list[tuple[str, bytes]]) -> tuple[list[It
     return [i for i in files if i.path in keep], [lib for lib in small if lib[0] in used]
 
 
+def licensed(exe: str) -> None:
+    """The note beside FFmpeg has to say where the source of this very version is (GPL v3, section 6): the note once named another
+    version than the one that was packed (2026-12-25)."""
+    version = re.search(r"-v(\d+(?:\.\d+)+)$", exe)[1]
+    if f"ffmpeg-{version}.tar.xz" not in (REPO / "tools" / "codecut" / "tools" / "NOTICE.md").read_text(encoding="utf-8"):
+        raise SystemExit(f"tools/codecut/tools/NOTICE.md does not say where the source of FFmpeg {version} is ({exe})")
+
+
 def items(arch: str, downloads: Path, source: Path | None, light: bool = False):
     """Every file of the program folder."""
     part = json.loads(LOCK.read_text(encoding="utf-8"))[arch]
@@ -251,6 +278,7 @@ def items(arch: str, downloads: Path, source: Path | None, light: bool = False):
         if w["name"].lower().startswith("imageio"):  # only its ffmpeg
             with zipfile.ZipFile(downloads / w["file"]) as z:
                 exe = next(n for n in z.namelist() if re.search(r"/binaries/ffmpeg-linux", n))
+                licensed(exe)
                 yield Item("tools/codecut/tools/ffmpeg", z.read(exe), 0o755)
             continue
         for item in wheel_files(downloads / w["file"]):
@@ -474,6 +502,8 @@ def build(arch: str, a) -> None:
             deb.add(item)
             if not item.link:
                 sums.append(f"{hashlib.md5(item.data).hexdigest()}  opt/lumen/{item.path}\n")
+    if not a.light:
+        whole(seen)
     depends, lost = needs(wanted, have)
     if lost:
         say(f"{arch}: nobody has these: " + "; ".join(lost))

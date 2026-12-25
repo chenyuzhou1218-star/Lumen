@@ -40,7 +40,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from tools import make_linux  # noqa: E402  (what both packages do the same way)
-from tools.make_linux import Item, python_files, say  # noqa: E402
+from tools.make_linux import Item, licensed, python_files, repositories, say, whole  # noqa: E402
 
 HERE = REPO / "tools" / "mac"
 LOCK = REPO / "tools" / "mac_lock.json"
@@ -74,19 +74,15 @@ def git(*args: str, cwd: Path = REPO) -> str:
     return subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-def repositories() -> list[tuple[str, Path]]:
-    """This one, and the tools', each with a history of its own (none of them has one in the public copy: all in this one)."""
-    return [("", REPO), *((f"tools/{p.parent.name}/", p.parent) for p in sorted((REPO / "tools").glob("code*/.git")))]
-
-
 def lumen_files(committed: bool):
+    own = tuple(top for top, _ in repositories() if top)  # the tools with a repository of their own
     for top, folder in repositories():
         names = git("ls-files", "-z", cwd=folder).split("\0") if committed else git("ls-files", "-z", "-co", "--exclude-standard", cwd=folder).split("\0")
         if committed and (changed := git("status", "--porcelain", "-uno", cwd=folder).strip()):
             raise SystemExit(f"{folder} has changes that are not committed:\n{changed}")
         for name in sorted({n for n in names if n}):
             rel, path = top + name, folder / name
-            if path.is_file() and not NOT_LUMEN.search(rel) and not (not top and rel.startswith("tools/code")):
+            if path.is_file() and not NOT_LUMEN.search(rel) and not (not top and own and rel.startswith(own)):
                 yield rel, path.read_bytes()
 
 
@@ -162,6 +158,7 @@ def items(downloads: Path, committed: bool):
 
                 with zipfile.ZipFile(path) as z:
                     exe = next(n for n in z.namelist() if "/binaries/ffmpeg-" in n)
+                    licensed(exe)
                     yield Item("tools/codecut/tools/ffmpeg", thin(z.read(exe)), 0o755)
                     for name in ("COPYING.GPLv3.txt", "NOTICE.md", "IMAGEIO_FFMPEG_LICENSE.txt"):
                         own = REPO / "tools" / "codecut" / "tools" / name
@@ -316,6 +313,7 @@ def make_app(a, app: Path, version: str) -> None:
         if item.path not in seen:
             seen.add(item.path)
             found.append(item)
+    whole(seen, ffmpeg="tools/codecut/tools/ffmpeg" in seen)
     before = len(found)
     found = without_unused_qt(found)
     say(f"  {before - len(found)} files of Qt's that nothing here uses stay out")
