@@ -2045,7 +2045,30 @@
     "这台电脑上还没有装。按官方说明装好，再回来点“重新检查”。": "Not installed on this computer. Install it as its makers describe, then come back and press “Check again”.",
     "已经装好，还没有登录。按官方说明登录，再回来点“重新检查”。": "Installed but not signed in. Sign in as its makers describe, then come back and press “Check again”.",
     "{0} 还没有装好并登录：按官方说明装好、登录后，再点“接入”。": "{0} is not installed and signed in yet: install it and sign in as its makers describe, then press “Connect”.",
-    "生成": "Generate"
+    "生成": "Generate",
+    "还差一步，Lumen 才能打开": "One more step before Lumen can open",
+    "这个系统（AppArmor）只让它认识的程序把网页关在隔离区里，Lumen 的界面要用到。点“加上规则”会加一条只管这个 Lumen 文件夹的规则，系统会问一次你的密码。": "This system (AppArmor) lets only programs it knows keep web pages in a closed-off space, and Lumen's window needs one. “Add the rule” adds a rule for this Lumen folder alone; the system asks for your password once.",
+    "加上规则": "Add the rule",
+    "这次不隔离，直接打开": "Open without it this time",
+    "规则没有加上：": "The rule was not added: ",
+    "没有加上：密码窗口关掉了。": "Not added: the password window was closed.",
+    "这个 Lumen 是用安装包装的：下载新的安装包装上就更新了。": "This Lumen was installed from a package: download the new package and install it to update.",
+    "安装包": "Package",
+    "打开下载页": "Open the download page",
+    "退出": "Quit",
+    "生成视频": "Make a video",
+    "生成图片": "Make a picture",
+    "生成声音": "Make sound",
+    "审批操作": "Decide an action",
+    "在终端里执行": "Run in the terminal",
+    "macOS 还没有允许 Lumen 听你说话：在“系统设置 → 隐私与安全”里，把“麦克风”和“语音识别”里的 Lumen 打开。": "macOS does not let Lumen listen yet: in System Settings → Privacy & Security, turn Lumen on under Microphone and Speech Recognition.",
+    "这台 Mac 还没有这个语言的听写：在“系统设置 → 键盘 → 听写”里加上它。": "This Mac has no dictation for this language yet: add it in System Settings → Keyboard → Dictation.",
+    "截屏，读窗口的标题": "Take screenshots, read window titles",
+    "动鼠标和键盘": "Use the mouse and keyboard",
+    "在别的程序里点击、打字": "Click and type in other programs",
+    "macOS 已允许": "Allowed by macOS",
+    "去允许": "Allow…",
+    "这两项由 macOS 管：在“系统设置 → 隐私与安全”里打开 Lumen，只用做一次。“看屏幕”打开以后，退出 Lumen 再打开才生效。": "macOS decides these two: turn Lumen on in System Settings → Privacy & Security, once. After allowing the screen, quit Lumen and open it again for it to take effect."
   },
   "templates": {
     "浏览器打开 {0}": "Browser: open {0}",
@@ -2331,6 +2354,14 @@
     "{0} · 版本 {1}": "{0} · version {1}",
     "更新到 {0}": "Update to {0}",
     "来自插件市场 · {0} · 版本 {1}": "From the plugin market · {0} · version {1}",
-    "连不上插件市场：{0}": "Could not reach the plugin market: {0}"
+    "连不上插件市场：{0}": "Could not reach the plugin market: {0}",
+    "问你：{0}": "Asks you: {0}",
+    "改动项目外的文件：{0}": "Change a file outside the project: {0}",
+    "密钥不对，或者没有权限（HTTP {0}）": "Wrong key, or no permission (HTTP {0})",
+    "余额不足（HTTP {0}）": "No credit left (HTTP {0})",
+    "地址不对，或者没有这个模型（HTTP {0}）": "Wrong address, or no such model (HTTP {0})",
+    "额度用完了，或者问得太频繁（HTTP {0}）": "Quota used up, or too many requests (HTTP {0})",
+    "服务那边出错了，过一会儿再试（HTTP {0}）": "The service had an error; try again in a while (HTTP {0})",
+    "服务没有接受这个请求（HTTP {0}）": "The service did not accept this request (HTTP {0})"
   }
 }

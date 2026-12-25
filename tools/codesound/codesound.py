@@ -133,7 +133,7 @@ def cmd_check(a) -> dict:
         return {'ok': False, 'error': f'第 {e.lineno} 行语法错误：{e.msg}', 'line': e.lineno}
     called = {n.func.attr for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
               and isinstance(n.func.value, ast.Name) and n.func.value.id == 'cs'}
-    known = {'song', 'section', 'track', 'fx', 'save', 'pitch', 'compose', 'fade', 'master', 'transpose', 'tempo_at', 'midi_file'}
+    known = {n.name for n in ast.parse((KIT / 'cs.py').read_text(encoding='utf-8')).body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and not n.name.startswith('_')}
     unknown = sorted(called - known)
     if unknown:
         return {'ok': False, 'error': f'cs 里没有这些：{", ".join(unknown)}（schema 里有全部）'}
@@ -145,12 +145,12 @@ def _run(folder: Path, action: str, a) -> dict:
     quality = getattr(a, 'quality', 'check')
     with tempfile.TemporaryDirectory(prefix='codesound-') as tmp:
         answer = Path(tmp) / 'answer.json'
-        job = {'folder': str(folder), 'script': settings['script'], 'action': action, 'sr': 44100 if quality == 'final' else 22050, 'answer': str(answer),
+        job = {'folder': str(folder), 'script': settings['script'], 'action': action, 'sr': getattr(a, 'rate', 44100) if quality == 'final' else 22050, 'answer': str(answer),
                'stems': bool(getattr(a, 'stems', False)), 'seed': settings['seed'], 'output': 'final.wav' if quality == 'final' else 'latest.wav'}
         path = Path(tmp) / 'job.json'
         path.write_text(json.dumps(job, ensure_ascii=False), encoding='utf-8')
         try:
-            proc = subprocess.Popen([sys.executable, str(KIT / 'runner.py'), str(path)], cwd=str(folder), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            proc = subprocess.Popen([sys.executable, str(KIT / 'runner.py'), str(path)], cwd=str(folder), stdout=None if getattr(a, 'progress', False) else subprocess.DEVNULL, stderr=subprocess.PIPE,
                                     creationflags=NO_WINDOW | LOW_PRIORITY, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
         except OSError as e:
             raise Stop(f'启动不了：{e}') from e
@@ -177,7 +177,7 @@ def cmd_render(a) -> dict:
 def cmd_new(a) -> dict:
     """A new project whose song.py asks for a style: the fastest way from nothing to music."""
     answer = cmd_init(a)
-    (Path(a.folder).resolve() / 'song.py').write_text(f"import cs\n\ncs.compose({a.style!r}, seconds={a.seconds:g}, seed={a.seed})\n", encoding='utf-8')
+    (Path(a.folder).resolve() / 'song.py').write_text(f"import cs\n\ncs.compose({a.style!r}, seconds={a.seconds:g}, seed={a.seed}{', loop=True' if a.loop else ''})\ncs.master({a.level!r})\n", encoding='utf-8')
     return answer
 
 
@@ -214,7 +214,7 @@ def cmd_export(a) -> dict:
     source = next((folder / 'out' / n for n in ('final.wav', 'latest.wav') if (folder / 'out' / n).is_file()), None)
     if source is None:
         raise Stop('先合成一次')
-    ffmpeg = next(iter(sorted((ROOT.parent / 'codecut' / 'tools').glob('ffmpeg*.exe'))), None) or shutil.which('ffmpeg')
+    ffmpeg = next(iter(sorted((ROOT.parent / 'codecut' / 'tools').glob('ffmpeg*.exe' if os.name == 'nt' else 'ffmpeg'))), None) or shutil.which('ffmpeg')
     if not ffmpeg:
         raise Stop('没有找到 FFmpeg（CodeCut 带的那个）')
     target = folder / 'out' / f'{source.stem}.{a.format}'
@@ -235,23 +235,38 @@ def _vlq(n: int) -> bytes:
 
 
 DRUM_NOTES = {'kick': 36, 'snare': 38, 'clap': 39, 'rim': 37, 'hat': 42, 'open_hat': 46, 'shaker': 70, 'tom_low': 45, 'tom_mid': 47, 'tom_high': 50, 'crash': 49, 'ride': 51,
-              'taiko': 35, 'war_drum': 41, 'timpani': 43, 'gong': 52, 'wood_block': 76}
+              'taiko': 35, 'war_drum': 41, 'timpani': 43, 'gong': 52, 'wood_block': 76, 'kick_808': 35, 'brush': 40, 'cowbell': 56, 'tambourine': 54, 'conga': 63, 'bongo': 60,
+              'triangle': 81, 'snap': 39, 'small_cymbal': 55}
+# the nearest instrument of General MIDI, so that another program opens the song with something like the right players
+PROGRAMS = {'piano': 0, 'electric_piano': 4, 'celesta': 8, 'glock': 9, 'music_box': 10, 'vibraphone': 11, 'marimba': 12, 'xylophone': 13, 'bell': 14, 'bronze_bell': 14, 'yangqin': 15, 'organ': 16,
+            'sheng': 20, 'accordion': 21, 'guitar': 24, 'ukulele': 24, 'steel_guitar': 25, 'mandolin': 25, 'double_bass': 32, 'bass_guitar': 33, 'synth_bass': 38, 'acid_bass': 38, 'sub_bass': 39,
+            'violin': 40, 'viola': 41, 'cello': 42, 'pluck_synth': 45, 'harp': 46, 'strings': 48, 'staccato_strings': 48, 'choir': 52, 'trumpet': 56, 'trombone': 57, 'horn': 60, 'brass': 61,
+            'oboe': 68, 'clarinet': 71, 'flute': 73, 'bamboo_flute': 77, 'chip_square': 80, 'chip_pulse': 80, 'chip_triangle': 80, 'lead': 81, 'pad': 88, 'warm_pad': 89, 'supersaw': 90, 'glass_pad': 92,
+            'pipa': 106, 'guzheng': 107, 'koto': 107, 'kalimba': 108, 'erhu': 110, 'suona': 111, 'steel_drum': 114}
 
 
 def cmd_midi(a) -> dict:
     """Notes as a standard file, for any notation or music program."""
     folder = folder_of(a.folder)
-    if not (folder / 'out' / 'score.json').is_file():
-        _run(folder, 'score', a)
-    score = json.loads((folder / 'out' / 'score.json').read_text(encoding='utf-8'))
+    written, script = folder / 'out' / 'score.json', folder / load(folder)['script']
+    if not written.is_file() or written.stat().st_mtime < script.stat().st_mtime:  # never the notes of an older version
+        said = _run(folder, 'score', a)
+        if not said.get('ok'):
+            return said
+    score = json.loads(written.read_text(encoding='utf-8'))
     ticks = 480
     chunks = []
-    meta = _vlq(0) + b'\xff\x51\x03' + int(60_000_000 / score['tempo']).to_bytes(3, 'big') + _vlq(0) + b'\xff\x2f\x00'
+    name = lambda text: _vlq(0) + b'\xff\x03' + _vlq(len(text.encode('utf-8'))) + text.encode('utf-8')  # noqa: E731
+    meta = (name(str(score.get('title') or folder.name)) + _vlq(0) + b'\xff\x58\x04' + bytes([int(score.get('beats_per_bar') or 4), 2, 24, 8])
+            + _vlq(0) + b'\xff\x51\x03' + int(60_000_000 / score['tempo']).to_bytes(3, 'big') + _vlq(0) + b'\xff\x2f\x00')
     chunks.append(b'MTrk' + struct.pack('>I', len(meta)) + meta)
     used = 0
-    for index, t in enumerate(score['tracks']):
+    free = [c for c in range(16) if c != 9]  # ten is the drums'
+    pitched = 0
+    for t in score['tracks']:
         drum = t['instrument'] == 'drums'
-        channel = 9 if drum else min(index, 8)
+        channel = 9 if drum else free[pitched % len(free)]
+        pitched += not drum
         events = []
         for e in t['notes']:
             note = DRUM_NOTES.get(e['m'], 38) if drum else e['m']
@@ -260,7 +275,9 @@ def cmd_midi(a) -> dict:
             events.append((start + max(1, int(e['d'] * ticks)), 0, note, 0))
         events.sort()
         now = 0
-        body = bytearray()
+        body = bytearray(name(str(t['name'])))
+        if not drum:
+            body += _vlq(0) + bytes([0xC0 | channel, PROGRAMS.get(t['instrument'], 0)])
         for when, on, note, vel in events:
             body += _vlq(when - now) + bytes([(0x90 if on else 0x80) | channel, max(0, min(127, note)), max(1, min(127, vel)) if on else 0])
             now = when
@@ -288,6 +305,8 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('--style', default='古风')
     q.add_argument('--seconds', type=float, default=90)
     q.add_argument('--seed', type=int, default=1)
+    q.add_argument('--loop', action='store_true', help='no opening and no end: it can go round for ever')
+    q.add_argument('--level', choices=('轻柔', '标准', '平台', '响亮'), default='标准')
     q.set_defaults(fn=cmd_new)
     q = sub.add_parser('measure')
     q.add_argument('file')
@@ -301,6 +320,8 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('--quality', choices=('check', 'final'), default='check')
     q.add_argument('--stems', action='store_true')
     q.add_argument('--timeout', type=float, default=0)
+    q.add_argument('--rate', type=int, choices=(44100, 48000), default=44100, help='48000 for a film')
+    q.add_argument('--progress', action='store_true', help='one line of JSON per step while it works')
     q.set_defaults(fn=cmd_render)
     return p
 

@@ -28,7 +28,7 @@ _ID = os.environ.get("LUMEN_FLOW_MODEL", "gpt-6.1-sol")  # the user's choice (20
 _ENGINE = os.environ.get("LUMEN_FLOW_ENGINE", "codex")  # codex | claude_code
 MODEL = {"engine": _ENGINE, "id": _ID, "model": f"{'Codex' if _ENGINE == 'codex' else 'Claude Code'} · {_ID}"}  # as the box's menu gives it
 TRIALS = Path(r"D:\CodeDoctor\trials")
-FFMPEG = Path(__file__).resolve().parent / "codecut" / "tools" / "ffmpeg.exe"
+FFMPEG = Path(__file__).resolve().parent / "codecut" / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
 # the user's own Blender, for Code3D (it never downloads one); another machine sets CODE3D_BLENDER itself
 os.environ.setdefault("CODE3D_BLENDER", r"D:\没用的\3d\blender.exe")
 

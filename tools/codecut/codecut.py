@@ -27,6 +27,33 @@ class CutError(Exception):
     pass
 
 
+# H.264 as every player and site expects it: HD colour said out loud, so that no player guesses. Passes that are encoded again later lose next to nothing.
+COLOUR = ['-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
+MID = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', *COLOUR]
+END = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '18', *COLOUR]
+TO_709 = 'out_color_matrix=bt709:out_range=tv'
+SAID = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'   # the encoder takes these from the picture, not from its options
+FITS = ('contain', 'blur', 'cover')
+# a phone's HDR film (HLG, PQ) brought down to what an ordinary screen shows; without this it looks grey
+TONE = 'zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
+
+
+def in_chinese(text: str) -> str:
+    """What went wrong, for a person at the window. A message not listed here stays as it is."""
+    for pattern, said in (
+            (r'Clip (.+?) needs ([\d.]+) s of footage from ([\d.]+) s, but (.+?) has only ([\d.]+) s.*', r'片段 {1} 从第 {3} 秒起要用 {2} 秒，可是素材 {4} 只有 {5} 秒：把它缩短，或者把速度调慢'),
+            (r'Audio clip (.+?) starts after the visual timeline ends.*', r'音频 {1} 开始的时候，画面已经放完了：把它往前挪'),
+            (r'Cannot read media: (.+?)(?:\n.*)?', r'这个文件打不开，可能坏了或者不是视频、音频：{1}'), (r'Source not found: (.+)', r'素材不见了：{1}。它被移动或改名了，重新导入就好'),
+            (r'No video stream: (.+)', r'这个文件里没有画面：{1}'), (r'No audio stream: (.+)', r'这个文件里没有声音：{1}'), (r'Add at least one visual scene\..*', '时间线还是空的：先放一段视频或图片'),
+            (r'Output already exists\..*', '同名的文件已经有了：换个名字，或者选择覆盖'), (r'Output must end in \.mp4\..*', '成片的名字要以 .mp4 结尾'), (r'Output may not overwrite a project or source file\..*', '成片不能盖掉素材或工程文件：换个名字'),
+            (r'(.+?) unavailable\. Set .*', r'找不到 {1}：它应该在 CodeCut 的 tools 文件夹里'), (r'No browser for code scenes\..*', '代码画面要用 Edge 或 Chrome 来画，这台电脑上没有找到'),
+            (r'ffmpeg stopped early: (.*)', r'做到一半停下了（磁盘满了，或者素材坏了）：{1}'), (r'Rendered (?:frame count|duration) does not match the timeline\..*', '成片的长度和时间线对不上，已经丢掉没有保存：多半是某段素材坏了')):
+        m = re.fullmatch(pattern, text.strip(), re.S)
+        if m:
+            return re.sub(r'\{(\d)\}', lambda g: (m.group(int(g.group(1))) or '')[:200], said)
+    return text
+
+
 def emit(data):
     print(json.dumps(data, ensure_ascii=False, allow_nan=False), flush=True)
 
@@ -42,8 +69,16 @@ def run(args, timeout=600, cwd=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         raise CutError(str(e)) from e
     if result.returncode:
-        raise CutError(result.stderr.decode('utf-8', errors='replace')[-5000:])
+        raise CutError(result.stderr.decode('utf-8', errors='replace')[-5000:].strip() or f'ffmpeg stopped early: exit code {result.returncode}')
     return result
+
+
+# what the window remembers (its cache, the unsaved work): in the user's folder when Lumen was installed by a Linux package, or is a
+# Mac app (signed as a whole: a file added inside breaks it)
+INSTALLED = not os.access(ROOT, os.W_OK) or any(p.suffix == '.app' for p in ROOT.parents)
+STATE = Path.home() / '.codedoctor' / 'tools' / 'codecut' if INSTALLED else ROOT / 'state'
+
+STARTED = {}  # programs that have answered once in this process
 
 
 def tool(name):
@@ -53,9 +88,12 @@ def tool(name):
         candidates += [str(p) for p in (ROOT / 'tools').glob('ffmpeg*.exe')]
     for p in candidates:
         if p and Path(p).is_file():
+            if p in STARTED:
+                return STARTED[p]
             try:
-                run([p, '-version'], timeout=10)
-                return str(Path(p).resolve())
+                run([p, '-version'], timeout=60)  # the system looks a new program over before its first start: a busy or offline computer takes its time
+                STARTED[p] = str(Path(p).resolve())
+                return STARTED[p]
             except CutError:
                 continue
     raise CutError(f'{name} unavailable. Set CODECUT_{name.upper()} to its executable path.')
@@ -73,7 +111,7 @@ def media_info(path):
     duration = sum(float(v) * f for v, f in zip(match.groups(), [3600, 60, 1])) if match else None
     if 'Video:' not in text and 'Audio:' not in text:
         raise CutError(f'Cannot read media: {path}\n{text[-1800:]}')
-    return dict(duration=duration, video='Video:' in text, audio='Audio:' in text)
+    return dict(duration=duration, video='Video:' in text, audio='Audio:' in text, hdr=bool(re.search(r'Video:.*(arib-std-b67|smpte2084)', text)))
 
 
 def save(path, project):
@@ -158,6 +196,8 @@ def validate(project, path, require_scenes=True):
             number(item.get('saturation', 1), 'saturation', 0, 3)
             if item.get('rotate', 0) not in [0, 90, 180, 270]:
                 raise CutError('rotate must be 0, 90, 180 or 270.')
+            if item.get('fit', 'contain') not in FITS:
+                raise CutError(f'fit must be one of {", ".join(FITS)}.')
             crop = item.get('crop', [0, 0, 0, 0])
             if not isinstance(crop, list) or len(crop) != 4:
                 raise CutError('crop must be [left, top, right, bottom].')
@@ -240,12 +280,35 @@ def launch_browser(pw):
                    'python -m playwright install chromium (' + '; '.join(errors) + ')')
 
 
+def qt_page(url, item, width, height):
+    """(page, whether it has renderFrame, its errors): the same page as below, drawn by Qt."""
+    import urllib.error
+    import urllib.request
+
+    from qtpage import QtPage
+    if url.startswith('http'):
+        try:
+            with urllib.request.urlopen(url, timeout=30):
+                pass
+        except urllib.error.HTTPError as e:
+            raise CutError(f'Code entry returned HTTP {e.code}.') from e
+        except OSError as e:
+            raise CutError(f'Code entry could not be opened: {e}') from e
+    page = QtPage(width, height)
+    page.page.goto(url, wait=item.get('wait', 0.3))
+    page.page.evaluate('(window.__codecutTimeout = window.setTimeout.bind(window), window.__codecutClearTimeout = window.clearTimeout.bind(window), 1)')
+    hook = page.page.evaluate("typeof window.renderFrame === 'function'")
+    if not hook:
+        page.clock.freeze()
+    return page, hook, page.errors
+
+
 @contextlib.contextmanager
 def code_page(item, project_path, width, height):
     try:
         from playwright.sync_api import sync_playwright
-    except ImportError as e:
-        raise CutError('Install dependencies: python -m pip install -r requirements.txt; python -m playwright install chromium') from e
+    except ImportError:
+        sync_playwright = None  # the engine inside Qt does it (qtpage.py)
     source = local_source(item, project_path)
     root = item.get('root')
     folder = (project_path.parent / root).resolve() if root else (source.parent if isinstance(source, Path) else None)
@@ -257,6 +320,11 @@ def code_page(item, project_path, width, height):
             url = base + '/' + quote(source.relative_to(folder).as_posix())
         else:
             url = source
+        if sync_playwright is None:
+            page, hook, errors = qt_page(url, item, width, height)
+            stack.callback(page.close)
+            yield page, hook, errors
+            return
         pw = stack.enter_context(sync_playwright())
         browser = launch_browser(pw)
         stack.callback(browser.close)
@@ -318,8 +386,7 @@ def encode_code(item, project, path, dest, width, height):
     fps = project['fps']
     frames = round(item['duration'] * fps)
     args = [ff, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', fps,
-            '-i', 'pipe:0', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
-            '-pix_fmt', 'yuv420p', '-r', fps, '-frames:v', frames, str(dest)]
+            '-i', 'pipe:0', '-an', '-vf', f'scale={TO_709},{SAID}', *MID, '-r', fps, '-frames:v', frames, str(dest)]
     with code_page(item, path, width, height) as (page, hook, errors), tempfile.TemporaryFile() as log:
         progress('code', id=item['id'], mode='renderFrame' if hook else 'browser-clock', frames=frames)
         proc = subprocess.Popen([str(a) for a in args], stdin=subprocess.PIPE, stderr=log,
@@ -368,7 +435,7 @@ def audio_filter(item, d):
     return ','.join(parts)
 
 
-def encode_visual(item, project, path, dest, scratch, width=None, height=None):
+def encode_visual(item, project, path, dest, scratch, width=None, height=None, last=False):
     ff = tool('ffmpeg')
     w, h = width or project['width'], height or project['height']
     fps = project['fps']
@@ -388,7 +455,7 @@ def encode_visual(item, project, path, dest, scratch, width=None, height=None):
         if not info['video']:
             raise CutError(f'No video stream: {source}')
         if info['duration'] is not None and trim + d * item.get('speed', 1) > info['duration'] + 0.05:
-            raise CutError(f'Clip {item["id"]} extends beyond source duration {info["duration"]}.')
+            raise CutError(f'Clip {item["id"]} needs {d * item.get("speed", 1):.2f} s of footage from {trim:.2f} s, but {source.name} has only {info["duration"]:.2f} s. Set duration to at most {max(0, (info["duration"] - trim) / item.get("speed", 1)):.2f}, or lower speed.')
         audio = info['audio']
         inputs = ['-ss', trim, '-i', source]
     if not audio:
@@ -396,6 +463,8 @@ def encode_visual(item, project, path, dest, scratch, width=None, height=None):
     filters = []
     if kind == 'video':
         filters.append(f'setpts=(PTS-STARTPTS)/{item.get("speed",1)}')
+        if info.get('hdr'):
+            filters.append(TONE)
     l,t,r,b = item.get('crop', [0,0,0,0])
     if any([l,t,r,b]):
         filters.append(f'crop=iw*{1-l-r}:ih*{1-t-b}:iw*{l}:ih*{t}')
@@ -406,18 +475,27 @@ def encode_visual(item, project, path, dest, scratch, width=None, height=None):
         filters.extend(['hflip', 'vflip'])
     if item.get('mirror', False):
         filters.append('hflip')
-    filters += [f'scale={w}:{h}:force_original_aspect_ratio=decrease', f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2',
-                'setsar=1', f'fps={fps}', f'tpad=stop_mode=clone:stop_duration={d}',
+    fit = item.get('fit', 'contain')
+    if fit == 'cover':          # fills the frame, what sticks out is cut
+        filters += [f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos:{TO_709}', f'crop={w}:{h}']
+    elif fit == 'blur':         # whole, over a blurred copy of itself instead of black
+        sw, sh = max(2, w // 8 * 2), max(2, h // 8 * 2)
+        # the colours are settled before the picture is split: this ffmpeg falls over when both halves do it at once
+        filters.append(f'scale={TO_709},format=yuv420p,split[back][front];[back]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},gblur=sigma=9,eq=brightness=-0.06,scale={w}:{h}:flags=bicubic,setsar=1[soft];'
+                       f'[front]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[whole];[soft][whole]overlay=(W-w)/2:(H-h)/2:format=yuv420')
+    else:
+        filters += [f'scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos:{TO_709}', f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2']
+    filters += ['setsar=1', f'fps={fps}', f'tpad=stop_mode=clone:stop_duration={d}',
                 f'eq=brightness={item.get("brightness",0)}:contrast={item.get("contrast",1)}:saturation={item.get("saturation",1)}']
     if item.get('fade_in', 0):
         filters.append(f'fade=t=in:st=0:d={item["fade_in"]}')
     if item.get('fade_out', 0):
         filters.append(f'fade=t=out:st={max(0,d-item["fade_out"])}:d={item["fade_out"]}')
-    vf = ','.join(filters)
+    vf = ','.join([*filters, SAID])
     af = audio_filter(item if audio else {'volume':0}, d) + ',apad'
     run([ff, '-hide_banner', '-loglevel', 'error', '-y', *inputs, '-map', '0:v:0', '-map', '0:a:0' if audio else '1:a:0',
-         '-vf', vf, '-af', af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-         '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-t', d, '-video_track_timescale', '90000', dest])
+         '-vf', vf, '-af', af, *(END if last else MID),
+         '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-ac', '2', '-t', d, '-video_track_timescale', '90000', dest])
 
 
 def render(project, path, output, force=False, single=None):
@@ -445,20 +523,20 @@ def render(project, path, output, force=False, single=None):
     with tempfile.TemporaryDirectory(prefix='codecut-') as temp:
         scratch = Path(temp)
         final_scenes = []
+        done_after = bool(single) or not project.get('texts')      # no titles to burn in: what the scenes are encoded as is what goes out
         for i, scene in enumerate(scenes):
             progress('scene', id=scene['id'], index=i+1, total=len(scenes))
             base = scratch / f'scene-{i}.mp4'
-            encode_visual(scene, project, path, base, scratch)
+            encode_visual(scene, project, path, base, scratch, last=done_after and not scene.get('overlays'))
             for j, layer in enumerate(scene.get('overlays', [])):
                 overlay = scratch / f'layer-{i}-{j}.mp4'
                 encode_visual(layer, project, path, overlay, scratch, layer['width'], layer['height'])
                 combined = scratch / f'mix-{i}-{j}.mp4'
                 # Overlay audio is intentionally muted; add sound on the audio track explicitly.
                 start = layer.get('start', 0)
-                graph = f'[1:v]setpts=PTS-STARTPTS+{start}/TB[layer];[0:v][layer]overlay=x={layer.get("x",0)}:y={layer.get("y",0)}:eof_action=pass:repeatlast=0:enable=\'gte(t,{start})\'[v]'
+                graph = f'[1:v]setpts=PTS-STARTPTS+{start}/TB[layer];[0:v][layer]overlay=x={layer.get("x",0)}:y={layer.get("y",0)}:eof_action=pass:repeatlast=0:enable=\'gte(t,{start})\',{SAID}[v]'
                 run([ff, '-hide_banner', '-loglevel', 'error', '-y', '-i', base, '-i', overlay,
-                     '-filter_complex', graph, '-map', '[v]', '-map', '0:a:0', '-c:v', 'libx264',
-                     '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'copy',
+                     '-filter_complex', graph, '-map', '[v]', '-map', '0:a:0', *(END if done_after and j == len(scene.get('overlays', [])) - 1 else MID), '-c:a', 'copy',
                      '-r', project['fps'], '-video_track_timescale', '90000',
                      '-t', duration(scene, project['fps']), combined])
                 base = combined
@@ -468,7 +546,7 @@ def render(project, path, output, force=False, single=None):
         joined = scratch / 'joined.mp4'
         # Re-encode audio once across joins to avoid per-segment AAC priming gaps.
         run([ff, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listing,
-             '-c:v', 'copy', '-c:a', 'aac', '-ar', '48000', '-ac', '2', joined], cwd=scratch)
+             '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-ac', '2', joined], cwd=scratch)
         total = sum(duration(s, project['fps']) for s in scenes)
         fd, pending_name = tempfile.mkstemp(prefix='.codecut-', suffix='.mp4', dir=output.parent)
         os.close(fd)
@@ -484,7 +562,7 @@ def render(project, path, output, force=False, single=None):
                 if not info['audio']:
                     raise CutError(f'No audio stream: {src}')
                 if info['duration'] is not None and a.get('trim', 0) + a['duration'] * a.get('speed',1) > info['duration'] + .05:
-                    raise CutError(f'Audio clip {a["id"]} extends beyond source duration.')
+                    raise CutError(f'Clip {a["id"]} needs {a["duration"] * a.get("speed", 1):.2f} s of footage from {a.get("trim", 0):.2f} s, but {src.name} has only {info["duration"]:.2f} s. Set duration to at most {max(0, (info["duration"] - a.get("trim", 0)) / a.get("speed", 1)):.2f}, or lower speed.')
                 if a.get('start', 0) >= total:
                     raise CutError(f'Audio clip {a["id"]} starts after the visual timeline ends.')
                 inputs += ['-ss', a.get('trim', 0), '-i', src]
@@ -501,11 +579,11 @@ def render(project, path, output, force=False, single=None):
                 inputs += ['-loop', '1', '-framerate', project['fps'], '-i', png]
                 start = title.get('start', 0)
                 end = start + title['duration']
-                filters.append(f'[{"0:v" if n == 0 else "title"+str(n-1)}][{idx}:v]overlay=enable=\'gte(t,{start})*lt(t,{end})\':shortest=1[title{n}]')
+                filters.append(f'[{"0:v" if n == 0 else "title"+str(n-1)}][{idx}:v]overlay=enable=\'gte(t,{start})*lt(t,{end})\':shortest=1,{SAID}[title{n}]')
                 vmap = f'[title{n}]'
-                vcodec = ['-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-r',project['fps']]
+                vcodec = [*END, '-r', project['fps']]
             run([ff, '-hide_banner', '-loglevel', 'error', '-y', *inputs, '-filter_complex', ';'.join(filters),
-                 '-map', vmap, '-map', '[a]', *vcodec, '-c:a', 'aac', '-ar', '48000', '-ac', '2',
+                 '-map', vmap, '-map', '[a]', *vcodec, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
                  '-t', total, '-movflags', '+faststart', pending])
             # Decode the actual result before publishing it.
             decoded = run([ff, '-v', 'error', '-xerror', '-i', pending, '-progress', 'pipe:1', '-f', 'null', '-'])
@@ -528,24 +606,71 @@ def render(project, path, output, force=False, single=None):
                 width=project['width'], height=project['height'], fps=project['fps'])
 
 
-def make_title(title, width, height, output):
-    from PIL import Image, ImageDraw, ImageFont
-    font = None
-    for candidate in [r'C:\Windows\Fonts\msyhbd.ttc', r'C:\Windows\Fonts\msyh.ttc', r'C:\Windows\Fonts\arial.ttf', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']:
+def title_font(size):
+    """思源黑体 bold (Noto Sans SC, SIL OFL: it may be burned into a film that is sold), which Windows 11 and Linux have; else what is there."""
+    from PIL import ImageFont
+    for candidate in [r'C:\Windows\Fonts\NotoSansSC-VF.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc', '/usr/share/fonts/google-noto-cjk/NotoSansCJK-Bold.ttc',
+                      r'C:\Windows\Fonts\msyhbd.ttc', r'C:\Windows\Fonts\msyh.ttc', r'C:\Windows\Fonts\arial.ttf', '/System/Library/Fonts/STHeiti Medium.ttc', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+                      '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']:
         if Path(candidate).is_file():
-            font = ImageFont.truetype(candidate, int(title.get('font_size',48)))
+            font = ImageFont.truetype(candidate, int(size), index=2 if 'NotoSansCJK' in candidate else 1 if 'STHeiti' in candidate else 0)  # the simplified letters of that collection; Apple's first ones are the traditional, with every comma in the middle
+            if 'VF' in candidate:
+                try:
+                    font.set_variation_by_axes([700])
+                except (OSError, ValueError):
+                    pass
+            return font
+    return ImageFont.load_default()
+
+
+def title_lines(text, font, room):
+    """The words in lines that stay inside the picture: a long subtitle used to run off both sides. No line starts with a comma or a full stop."""
+    out = []
+    for part in text.split('\n'):
+        line = ''
+        pieces = []
+        for piece in re.findall(r'[A-Za-z0-9\u00c0-\u024f\'’\-_.,:;!?%/]+\s*|\s+|.', part):
+            pieces += [piece] if font.getlength(piece.rstrip()) <= room else list(piece)      # one word wider than the picture is cut
+        for piece in pieces:
+            if line and font.getlength((line + piece).rstrip()) > room and piece not in '，。、；：！？”’）》…':
+                out.append(line.rstrip())
+                line = piece.lstrip()
+            else:
+                line += piece
+        out.append(line.rstrip())
+    return out
+
+
+def make_title(title, width, height, output):
+    from PIL import Image, ImageDraw, ImageFilter
+    size = int(title.get('font_size', 48))
+    room = width * .9 - (28 if title.get('box', True) else 0)
+    while True:
+        font = title_font(size)
+        lines = title_lines(title['text'], font, room)
+        if size <= 9 or (len(lines) * size * 1.62 <= height * .92 and all(font.getlength(x) <= room for x in lines)):
             break
-    font = font or ImageFont.load_default()
+        size = int(size * .92)
     image = Image.new('RGBA', (width,height))
     draw = ImageDraw.Draw(image)
-    text = title['text']
-    box = draw.multiline_textbbox((0,0), text, font=font, spacing=8, stroke_width=1)
+    text = '\n'.join(lines)
+    gap = round(size * .28)
+    edge = max(1, round(size / 24))
+    box = draw.multiline_textbbox((0,0), text, font=font, spacing=gap, align='center', stroke_width=edge)
     tw, th = box[2]-box[0], box[3]-box[1]
-    x = title.get('x',width/2)-tw/2-box[0]
-    y = title.get('y',height*.8)-th/2-box[1]
+    pad = 18 if title.get('box', True) else 6 + round(size * .22)      # room for the box, or the shadow
+    x = title.get('x',width/2)-tw/2
+    y = title.get('y',height*.8)-th/2
+    # kept inside the picture whatever place was asked for
+    x = min(max(x, pad), max(pad, width-tw-pad)) - box[0]
+    y = min(max(y, pad), max(pad, height-th-pad)) - box[1]
     if title.get('box',True):
         draw.rounded_rectangle((x+box[0]-14,y+box[1]-8,x+box[2]+14,y+box[3]+8),radius=8,fill=(0,0,0,155))
-    draw.multiline_text((x,y), text, fill=title.get('color','#ffffff'), font=font,spacing=8,align='center',stroke_width=1,stroke_fill=(0,0,0,190))
+    else:   # no box: a soft shadow keeps the words readable on a bright picture
+        shade = Image.new('RGBA', (width, height))
+        ImageDraw.Draw(shade).multiline_text((x, y+edge), text, fill=(0,0,0,210), font=font, spacing=gap, align='center', stroke_width=edge*2, stroke_fill=(0,0,0,210))
+        image.alpha_composite(shade.filter(ImageFilter.GaussianBlur(max(2, size / 9))))
+    draw.multiline_text((x,y), text, fill=title.get('color','#ffffff'), font=font,spacing=gap,align='center',stroke_width=edge if title.get('box',True) else max(1, edge // 2),stroke_fill=(0,0,0,190))
     image.save(output)
 
 
@@ -586,7 +711,7 @@ def add_subtitles(project, path, args):
         start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000 + args.shift
         end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000 + args.shift
         ident = model.add_text(max(0, start), line)
-        model.update(ident, {'start': model.quantize(max(0, start)), 'duration': max(.2, end - start), 'font_size': args.size, 'color': '#ffffff', 'box': True,
+        model.update(ident, {'start': model.quantize(max(0, start)), 'duration': max(.2, end - start), 'font_size': args.size, 'color': '#ffffff', 'box': False,
                              'x': project['width'] / 2, 'y': project['height'] * .88})
         added += 1
     if not added:
@@ -659,7 +784,7 @@ def schema():
                     'x': 20, 'y': 20, 'width': 320, 'height': 180},
         'audio': {'id': 'a1', 'kind': 'audio', 'source': 'music.mp3', 'duration': 5, 'start': 0, 'trim': 0, 'volume': 0.5},
         'text': {'id':'t1','kind':'text','text':'Title','start':0,'duration':3,'font_size':48,'color':'#ffffff','x':640,'y':576,'box':True},
-        'clip_options': {'speed':1,'fade_in':0,'fade_out':0,'rotate':0,'mirror':False,'crop':[0,0,0,0],'brightness':0,'contrast':1,'saturation':1},
+        'clip_options': {'speed':1,'fade_in':0,'fade_out':0,'fit':'contain | blur (whole, over a blurred copy instead of black bars) | cover (fills, cropped)','rotate':0,'mirror':False,'crop':[0,0,0,0],'brightness':0,'contrast':1,'saturation':1},
         'code_hook': 'Optional: window.renderFrame = async (seconds, {width,height}) => { draw(seconds); };',
         'code_options': {'wait': 0.3, 'root': 'folder served over HTTP, relative to project.json (default: the entry\'s folder)'},
         'overlay_options': {'start': 0},
@@ -724,6 +849,15 @@ def parser():
     subs.add_argument('file', type=Path)
     subs.add_argument('--size', type=int, default=36)
     subs.add_argument('--shift', type=float, default=0, help='Seconds to move them all by')
+    srt = sub.add_parser('srt', help='Subtitle files on their own: shift or retime, check, fix, or make them from a script (subs.py)')
+    srt.add_argument('what', choices=['shift', 'check', 'fix', 'make'])
+    srt.add_argument('file', nargs='?', help='The .srt/.vtt file (make: a script, one subtitle a line)')
+    srt.add_argument('--seconds', type=float, default=0, help='shift: seconds to add, negative makes them earlier')
+    srt.add_argument('--speed', type=float, default=1, help='shift: divide every time by this, 0.25..4 (25 fps subtitles on 23.976 fps: 1.0427)')
+    srt.add_argument('--text', help='make: the script itself, instead of a file')
+    srt.add_argument('--pace', type=float, default=4.5, help='make: characters a second, 1..15 (Chinese about 4 to 5)')
+    srt.add_argument('--start', type=float, default=0, help='make: seconds where the first subtitle starts')
+    srt.add_argument('-o', '--output', help='The .srt to write (a .vtt is written beside it); an existing file is never overwritten')
     text = sub.add_parser('text', help='Add a title burned into the video')
     text.add_argument('project', type=Path)
     text.add_argument('text')
@@ -787,14 +921,11 @@ def main(argv=None):
         except CutError as e:
             checks['ffmpeg'] = {'ok': False, 'error': str(e)}
         try:
-            from playwright.sync_api import sync_playwright
-            with sync_playwright() as pw:
-                browser = launch_browser(pw)
-                page = browser.new_page()
-                page.set_content('<h1>CodeCut</h1>')
-                assert page.locator('h1').inner_text() == 'CodeCut'
-                assert len(page.screenshot()) > 100
-                browser.close()
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'index.html').write_text('<h1>CodeCut</h1>', encoding='utf-8')
+                with code_page({'kind': 'code', 'source': 'index.html'}, Path(tmp) / 'x.json', 320, 180) as (page, _hook, _errors):
+                    assert page.evaluate("() => document.querySelector('h1').innerText") == 'CodeCut'
+                    assert len(page.screenshot(type='png')) > 100
             checks['chromium'] = {'ok': True}
         except Exception as e:
             checks['chromium'] = {'ok': False, 'error': str(e)}
@@ -814,6 +945,10 @@ def main(argv=None):
         return demo(args.directory.resolve())
     if args.command == 'info':
         return {'ok': True, 'media': str(args.media.resolve()), **media_info(args.media.resolve())}
+    if args.command == 'srt':
+        sys.path.insert(0, str(ROOT))
+        import subs
+        return subs.command(args)
     path = args.project.resolve()
     if args.command == 'init':
         if path.exists():
@@ -908,6 +1043,8 @@ def main(argv=None):
         if getattr(args, 'open', False):
             if os.name == 'nt':
                 os.startfile(result['output'])
+            elif shutil.which('xdg-open') or shutil.which('open'):
+                subprocess.Popen([shutil.which('xdg-open') or shutil.which('open'), str(result['output'])], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             else:  # the export worked; only opening it is left to the person
                 result = {**result, 'warnings': [*(result.get('warnings') or []), 'Automatic playback is available on Windows only; the MP4 was exported.']}
         return result

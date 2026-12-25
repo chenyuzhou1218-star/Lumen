@@ -12,6 +12,8 @@ from pathlib import Path
 BANDS = (('超低', 20, 60), ('低音', 60, 250), ('低中', 250, 800), ('中频', 800, 2500), ('高中', 2500, 6000), ('高频', 6000, 16000))
 # a usual share of the energy per band, in dB relative to the whole, for a mixed piece of music
 USUAL = {'超低': (-16, -5), '低音': (-9, -2), '低中': (-12, -3), '中频': (-17, -6), '高中': (-26, -11), '高频': (-36, -16)}
+# a few players and no drums: the middle is where such music lives
+CHAMBER = {**USUAL, '低中': (-12, -2), '中频': (-17, -3.5)}
 NAMES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
 
 
@@ -45,28 +47,30 @@ def spectrum_frames(mono: list, sr: int, size: int = 1024, most: int = 180) -> l
     return frames
 
 
+def band_energy(mono: list, sr: int) -> dict:
+    """How much of the sound lies in each band."""
+    size = 1024
+    energy = {name: 0.0 for name, _, _ in BANDS}
+    edges = [(name, max(1, math.ceil(lo * size / sr)), min(size // 2, math.ceil(hi * size / sr))) for name, lo, hi in BANDS]
+    for frame in spectrum_frames(mono, sr, size):
+        for name, a, b in edges:
+            energy[name] += sum(m * m for m in frame[a:b])
+    return energy
+
+
 def measure(left: list, right: list, sr: int) -> dict:
+    import master  # the one place loudness is worked out
+
     n = len(left)
     if not n:
         return {}
-    peak = max(max(abs(a), abs(b)) for a, b in zip(left, right))
+    peak = max(max(max(left), -min(left)), max(max(right), -min(right)))
     clipped = sum(1 for a in left if abs(a) >= .999) + sum(1 for a in right if abs(a) >= .999)
     mono = [(a + b) * .5 for a, b in zip(left, right)]
     rms = math.sqrt(sum(a * a for a in mono) / n)
     side = math.sqrt(sum(((a - b) * .5) ** 2 for a, b in zip(left, right)) / n)
-    frames = spectrum_frames(mono, sr)
-    size = 1024
-    energy = {name: 0.0 for name, _, _ in BANDS}
-    whole = 1e-12
-    for frame in frames:
-        for k, mag in enumerate(frame):
-            hz = k * sr / size
-            power = mag * mag
-            for name, lo, hi in BANDS:
-                if lo <= hz < hi:
-                    energy[name] += power
-                    whole += power
-                    break
+    energy = band_energy(mono, sr)
+    whole = sum(energy.values()) or 1e-12
     bands = {name: round(10 * math.log10(max(energy[name], 1e-12) / whole), 1) for name in energy}
     second = max(1, sr // 2)
     curve = []
@@ -78,20 +82,26 @@ def measure(left: list, right: list, sr: int) -> dict:
         silent = silent + 1 if level < -50 else 0
         longest = max(longest, silent)
     played = [c for c in curve if c > -50]
-    return {'seconds': round(n / sr, 2), 'peak_db': round(db(peak), 1), 'rms_db': round(db(rms), 1), 'crest_db': round(db(peak) - db(rms), 1), 'clipped_samples': clipped,
+    return {'seconds': round(n / sr, 2), 'loudness_lufs': round(master.loudness(left, right, sr), 1), 'true_peak_db': round(db(master.true_peak(left, right)), 1), 'peak_db': round(db(peak), 1), 'rms_db': round(db(rms), 1), 'crest_db': round(db(peak) - db(rms), 1), 'clipped_samples': clipped,
             'stereo_width': round(side / max(rms, 1e-9), 2), 'bands_db': bands, 'level_curve_db': curve, 'dynamic_range_db': round(max(played) - min(played), 1) if played else 0.0,
             'longest_silence_s': longest * .5}
 
 
-def sound_notes(m: dict) -> list:
-    """Measured faults, in words."""
+def usual(drums: bool) -> dict:
+    return USUAL if drums else CHAMBER
+
+
+def sound_notes(m: dict, drums: bool = False) -> list:
+    """Measured faults, in words. Without word of drums the wider limits hold: a piano alone is no fault."""
     out = []
     if not m:
         return ['没有声音：这首歌是空的。']
     if m['clipped_samples']:
         out.append(f"有 {m['clipped_samples']} 个采样削波，会听到破音：把音轨的 vol 调低。")
-    if m['rms_db'] < -24:
-        out.append(f"整体太小声（{m['rms_db']} dB）。")
+    if m['loudness_lufs'] < -24:
+        out.append(f"整体太小声（{m['loudness_lufs']} LUFS，视频和音乐平台一般在 -14 到 -16）。")
+    if m['true_peak_db'] > -.5 and not m['clipped_samples']:
+        out.append(f"最高点到了 {m['true_peak_db']} dB，转成 MP3 可能破音：留出 1 dB。")
     if m['crest_db'] < 6:
         out.append(f"压得太死，只有 {m['crest_db']} dB 的动态：鼓或低音太满。")
     if m['stereo_width'] < .08:
@@ -108,7 +118,7 @@ def sound_notes(m: dict) -> list:
              '中频': ('中频太多，声音发硬、顶耳朵。', '中频太少，主旋律站不出来：主旋律的 vol 加一点。'),
              '高中': ('高中频太多，刺耳：high_cut=6000 或减小镲。', '高中频太少，声音发闷，像隔着墙：加镲、拨弦，或减少 high_cut。'),
              '高频': ('高频太多，发嘶。', '')}
-    for name, (lo, hi) in USUAL.items():
+    for name, (lo, hi) in usual(drums).items():
         value = m['bands_db'].get(name)
         if value is None:
             continue
@@ -217,9 +227,11 @@ def picture(path: Path, score: dict, left: list, sr: int, measured: dict) -> Non
     width, height = 1280, 720
     font = None  # no Chinese font: the labels stay in plain letters
     # font_file, not path: the loop once reused `path` and the picture was saved over the name of a font (.ttc)
-    for font_file in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
+    for font_file in ('C:/Windows/Fonts/NotoSansSC-VF.ttf', 'C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+                      '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc', '/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc',
+                      '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'):  # Windows, macOS, Linux
         try:
-            font = ImageFont.truetype(font_file, 13)
+            font = ImageFont.truetype(font_file, 13, index=2 if 'NotoSansCJK' in font_file else 1 if 'STHeiti' in font_file else 0)
             break
         except OSError:
             continue

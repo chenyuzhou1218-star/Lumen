@@ -1,5 +1,9 @@
 {
   "name": "crystal_valley",
   "script": "game.js",
-  "title": "水晶谷"
+  "title": "水晶谷",
+  "about": "天黑之前找齐所有水晶，躲开石卫士。",
+  "lang": "zh",
+  "author": "",
+  "id": "ex-crystal_valley"
 }

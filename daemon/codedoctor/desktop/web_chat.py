@@ -13,6 +13,7 @@ room for it: the page reports that rectangle (Bridge.slot) and the widget is put
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import time
 from pathlib import Path
@@ -299,7 +300,7 @@ def asks_json(win) -> dict:
 
 def boot_json(win) -> dict:
     """What the page needs once: the interface language and its texts, and the appearance preferences."""
-    from codedoctor.desktop import i18n
+    from codedoctor.desktop import here, i18n
 
     lang = i18n.language()
     catalog = {}
@@ -311,6 +312,9 @@ def boot_json(win) -> dict:
         from codedoctor.desktop import locale as desktop_locale
 
         catalog = desktop_locale.catalog(lang)
+    names = here.page(lang)
+    if names:  # not Windows: what the texts call by Windows' names (desktop/here.py)
+        catalog = {**catalog, "here": names}
     return {"lang": lang, "catalog": catalog, "prefs": prefs_json(win.ui), "project": win.cfg.name,
             "welcome": {k: i18n.tr(k) for k in ("tagline", "skip", "enter")}}
 
@@ -354,7 +358,9 @@ def plugins_json(found: list | None, done: bool) -> dict:
         groups.setdefault(p["group"], []).append({"id": p["id"], "name": p["name"], "about": p.get("blurb", "")})
     broken = getattr(found, "broken", None) or []
     return {"big": [{"key": k, "name": n, "about": i18n.tr(f"{k}_sub")} for k, n in BIG],
-            "groups": [{"name": _t(g), "glyph": GROUP_KEY.get(g.strip().lower(), "创作"), "items": [{**i, "name": _t(i["name"]), "about": _t(i["about"])} for i in items]} for g, items in groups.items()],
+            "groups": [{"name": _t(g), "glyph": GROUP_KEY.get(g.strip().lower(), "创作"),
+                        "items": [{**i, "name": _t(i["name"]), "about": _t(i["about"]), **({"glyph": f"p:{i['id']}"} if f"p:{i['id']}" in GLYPHS else {})}
+                                  for i in items]} for g, items in groups.items()],
             "mine": mine, "broken": [b for b in broken if b.get("mine")], "waiting": user_plugins.waiting() if done else [],
             "folder": str(user_plugins.folder()), "done": done, "glyphs": GLYPHS}
 
@@ -1363,10 +1369,17 @@ class Bridge(QObject):
             return
         if sys.platform == "win32":
             subprocess.Popen(["explorer", "/select,", str(p)])
+        elif sys.platform == "darwin":
+            from codedoctor.desktop import macdesk
+
+            macdesk.show_in_finder(p)
         else:
             from PySide6.QtGui import QDesktopServices
 
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.parent)))
+            from codedoctor.desktop import linuxdesk
+
+            if not (linuxdesk.LINUX and linuxdesk.show_in_folder(p)):
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.parent)))
 
     @Slot(str)
     def open_file(self, path: str) -> None:
@@ -1464,7 +1477,7 @@ class Bridge(QObject):
             old.stop()
         rec = self.recorder = voice.Recorder()
         rec.failed.connect(lambda why: self.heard.emit(json.dumps(
-            {"error": _t("没有找到麦克风，或者它被别的程序占用了。") if why == "no_mic" else str(why)}, ensure_ascii=False)))
+            {"error": _t("没有找到麦克风，或者它被别的程序占用了。") if why == "no_mic" else _t(str(why))}, ensure_ascii=False)))
         rec.start()
         voice.warm()
         return True
@@ -1483,7 +1496,7 @@ class Bridge(QObject):
                 text = voice.transcribe(pcm, language or "zh")
                 self.heard.emit(json.dumps({"text": text}, ensure_ascii=False))
             except Exception as e:
-                self.heard.emit(json.dumps({"error": str(e)}, ensure_ascii=False))
+                self.heard.emit(json.dumps({"error": _t(str(e))}, ensure_ascii=False))
         threading.Thread(target=work, daemon=True, name="voice-text").start()
 
     @Slot()
@@ -1491,6 +1504,12 @@ class Bridge(QObject):
         rec, self.recorder = self.recorder, None
         if rec is not None:
             rec.stop()
+
+
+# The parts over the page are windows of their own, for a tool's window can only be laid into such a one. A Mac's tool lies over
+# Lumen's window instead (macglue.py), and there each of these, and every widget around them, would keep pictures as big as the
+# whole window: 200 MB for nothing.
+OWN_WINDOWS = sys.platform != "darwin"
 
 
 class WebChat(QWidget):
@@ -1504,7 +1523,7 @@ class WebChat(QWidget):
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
         self.win = win
-        self.setAttribute(Qt.WA_NativeWindow, True)
+        self.setAttribute(Qt.WA_NativeWindow, OWN_WINDOWS)
         self.view = QWebEngineView(self)
         s = self.view.settings()
         s.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, True)
@@ -1544,7 +1563,7 @@ class WebChat(QWidget):
             browser.changed.connect(self._browser_changed)
         for w in self.parts.values():
             w.setParent(self)
-            w.setAttribute(Qt.WA_NativeWindow, True)  # native from the start: a native child made later remakes its parents' windows
+            w.setAttribute(Qt.WA_NativeWindow, OWN_WINDOWS)  # native from the start: a native child made later remakes its parents' windows
             w.setAutoFillBackground(True)  # opaque: nothing of the page under it shows through
             pal = w.palette()
             pal.setColor(w.backgroundRole(), paper(self.win.ui))
@@ -1690,6 +1709,10 @@ class WebChat(QWidget):
 
     def push_prefs(self) -> None:
         self.view.page().setBackgroundColor(paper(self.win.ui))
+        if sys.platform == "darwin":
+            from codedoctor.desktop import macdesk
+
+            macdesk.paper(self.win, self.win.ui)
         for part in self.parts.values():
             pal = part.palette()
             pal.setColor(part.backgroundRole(), paper(self.win.ui))
@@ -1753,5 +1776,7 @@ def available() -> bool:
 
 
 def enabled(ui: dict) -> bool:
-    """The React window, whenever it is built (npm run build in web/). There is no other window any more."""
-    return available()
+    """The React window, whenever it is built (npm run build in web/). The light Lumen has no Chromium to draw it with (light.py)."""
+    from codedoctor import light
+
+    return available() and not light.ON

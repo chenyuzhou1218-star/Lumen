@@ -20,6 +20,8 @@ import json
 import re
 from pathlib import Path
 
+from codedoctor.desktop import here
+
 HAN = re.compile(r"[一-鿿]")
 _DIR = Path(__file__).resolve().parent / "locale"
 _exact: dict[str, str] = {}
@@ -35,7 +37,8 @@ def _compile(tpl: str) -> re.Pattern:
 
 def load(lang: str) -> None:
     """Use `lang`'s catalog (English for what it lacks); Chinese: nothing to do."""
-    global _active, _hant
+    global _active, _hant, _lang
+    _lang = "zh" if lang == "zh-TW" else lang
     _exact.clear()
     _templates.clear()
     _active = lang != "zh"
@@ -73,6 +76,7 @@ def catalog(lang: str) -> dict:
 
 _cache: dict[str, str] = {}
 _hant = False
+_lang = "zh"
 _LEAD = re.compile(r"^[\s●•○◆▶▸▾⇅✓✔×·\-–—()（）\[\]【】📌]+")
 _SENT = re.compile(r"(?<=[。！？])")
 
@@ -80,7 +84,7 @@ _SENT = re.compile(r"(?<=[。！？])")
 def t(text):
     """The text in the interface language (unchanged when unknown, not Chinese, or the language is Chinese)."""
     if not _active or not isinstance(text, str) or not HAN.search(text):
-        return text
+        return text if here.WINDOWS or _active else here.words(text, "zh")
     hit = _cache.get(text)
     if hit is None:
         if _hant:
@@ -89,6 +93,7 @@ def t(text):
             hit = zh_hant.convert(text)
         else:
             hit = _translate(text)
+        hit = here.words(hit, _lang)
         if len(_cache) > 20000:
             _cache.clear()
         _cache[text] = hit
@@ -196,7 +201,7 @@ def install(lang: str) -> None:
     """Load the catalog and wrap Qt's text setters (once per process)."""
     global _installed
     load(lang)
-    if _installed or not _active:
+    if _installed or (here.WINDOWS and not _active):  # Linux and the Mac: Chinese too, for this computer's names (here.py)
         return
     _installed = True
     from PySide6.QtGui import QAction

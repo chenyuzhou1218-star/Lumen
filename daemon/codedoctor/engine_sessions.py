@@ -21,10 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import time
 
-from codedoctor import engines
+from codedoctor import engines, light
 
-IDLE_S = 20 * 60
-MOST = 3  # about 200 MB each on a small computer
+IDLE_S = 90 if light.ON else 20 * 60
+MOST = 1 if light.ON else 3  # about 200 MB each on a small computer
 SPARE = "spare"
 
 

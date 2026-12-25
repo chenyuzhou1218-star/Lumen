@@ -13,8 +13,10 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 
+os.environ.setdefault('LUMEN_PROJECTS', str(Path(tempfile.gettempdir()) / 'lumen-check'))  # an example is opened as a copy, and not among the person's documents
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QPA_FONTDIR', 'C:/Windows/Fonts')
 os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--disable-gpu')
@@ -80,6 +82,9 @@ def js(app, win, code: str, wait: float = 8):
     return json.loads(r) if r not in (None, '') else None
 
 
+PUT_BACK: list = []
+
+
 def keep_prefs(editor) -> None:
     """The check opens examples; the user's own remembered project stays what it was (QSettings 'Lumen'/<tool>)."""
     from PySide6.QtCore import QSettings
@@ -98,6 +103,7 @@ def keep_prefs(editor) -> None:
         prefs.sync()
 
     atexit.register(put_back)
+    PUT_BACK.append(put_back)
 
 
 def open_window(tool: str, argv: list, mode: str):
@@ -114,7 +120,7 @@ def open_window(tool: str, argv: list, mode: str):
         import app_window
 
         folder, watch, _ = app_window.args_of(argv)
-        project = app_window.Project(editor.CONFIG, folder, watch)
+        project = getattr(editor, 'PROJECT', app_window.Project)(editor.CONFIG, folder, watch)
         win = webshell.window(project, editor.CONFIG.name, TOOLS / tool / 'ui_dist', mode=mode, minimum=(380, 300))
     return app, win
 
@@ -160,7 +166,10 @@ def main() -> int:
         win.deleteLater()
         pump(app, 0.3)
     print('ok' if not problems else 'PROBLEMS:\n' + '\n'.join(problems))
-    return 0 if not problems else 1
+    if PUT_BACK:
+        PUT_BACK[0]()  # as it was before the first window
+    sys.stdout.flush()
+    os._exit(0 if not problems else 1)  # several windows in one program without its own loop: Qt falls over while it is taken apart, and that hid the answer
 
 
 if __name__ == '__main__':

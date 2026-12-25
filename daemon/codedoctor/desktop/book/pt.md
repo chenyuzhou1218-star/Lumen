@@ -1,6 +1,6 @@
 # Manual de recursos do Lumen
 
-O Lumen é uma equipe de IAs instalada no seu computador Windows. Você só fala com o Lumen, em linguagem comum; ele distribui o trabalho para o membro mais adequado da equipe, escolhe sozinho as ferramentas certas e entrega o resultado para você. Ele escreve código, investiga problemas, edita vídeos, faz modelos 3D, cria páginas da web e PDFs, pesquisa na internet e opera o computador.
+O Lumen é uma equipe de IAs instalada no seu computador. Você só fala com o Lumen, em linguagem comum; ele distribui o trabalho para o membro mais adequado da equipe, escolhe sozinho as ferramentas certas e entrega o resultado para você. Ele escreve código, investiga problemas, edita vídeos, faz modelos 3D, cria páginas da web e PDFs, pesquisa na internet e opera o computador.
 
 ## 1. Primeiros passos
 

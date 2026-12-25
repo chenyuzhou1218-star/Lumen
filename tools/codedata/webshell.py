@@ -130,6 +130,8 @@ def _window_class():
             s.setAttribute(QWebEngineSettings.LocalContentCanAccessFileUrls, True)
             s.setAttribute(QWebEngineSettings.LocalContentCanAccessRemoteUrls, False)
             self.view.setContextMenuPolicy(Qt.NoContextMenu)  # the page has its own menus
+            if hasattr(self.view.page(), 'permissionRequested'):
+                self.view.page().permissionRequested.connect(self._permission)
             self.view.page().setBackgroundColor(QColor(PAPER[self.mode]))  # nothing white flashes in the dark mode
             self.api = Api(handler, self)
             self.channel = QWebChannel(self)
@@ -155,6 +157,15 @@ def _window_class():
 
         def js(self, code: str, done=None) -> None:
             self.view.page().runJavaScript(code, 0, done or (lambda _r: None))
+
+        def _permission(self, asked) -> None:
+            """A game played in the window may hold the mouse, which is how the camera turns. Nothing else is given."""
+            from PySide6.QtWebEngineCore import QWebEnginePermission
+
+            if asked.permissionType() == QWebEnginePermission.PermissionType.MouseLock:
+                asked.grant()
+            else:
+                asked.deny()
 
         def _loaded(self, ok: bool) -> None:
             self.loaded = ok

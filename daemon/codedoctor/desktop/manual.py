@@ -5,11 +5,12 @@ Opened from 设置 → 帮助 → 功能手册, from the project picker (它能�
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QPushButton, QTextBrowser, QVBoxLayout, QWidget
 
-from codedoctor.desktop import i18n
+from codedoctor.desktop import here, i18n
 from codedoctor.desktop.i18n import tr
 from codedoctor.desktop.theme import C
 from codedoctor.desktop.widgets import label
@@ -20,14 +21,24 @@ CSS = (f"QTextBrowser {{ background: rgba(255,255,255,175); border: 1px solid rg
 
 
 def text_of(lang: str) -> str:
+    """The book, as it is on this computer. It is written for Windows; what is another thing on a Mac or on Linux - what Lumen
+    needs, how it is installed, whose window asks for the password - stands in book/here.json: whole lines, each with a word
+    of the line it stands for. The keys and the keychain have their names there as everywhere (here.py)."""
     if lang == "zh-TW" and (BOOK / "zh.md").exists():  # the Chinese book, converted
         from codedoctor.desktop import zh_hant
 
-        return zh_hant.convert((BOOK / "zh.md").read_text(encoding="utf-8"))
+        return zh_hant.convert(text_of("zh"))
     path = BOOK / f"{lang}.md"
     if not path.exists():
         path = BOOK / "en.md"
-    return path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    system = "mac" if here.MAC else "linux" if here.LINUX else ""
+    if system:
+        lines = text.split("\n")
+        for word, line in json.loads((BOOK / "here.json").read_text(encoding="utf-8"))[system].get(path.stem, []):
+            lines = [line if word in old else old for old in lines]
+        text = here.words("\n".join(lines), path.stem).replace("PowerShell", here.shell_name())
+    return text
 
 
 class ManualView(QWidget):

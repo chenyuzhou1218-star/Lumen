@@ -7,7 +7,7 @@
   "第 {0} 行：": "Ligne {0} : ",
   "完成": "Terminé",
   "已停止。已经做完的修改留在项目里。": "Arrêté. Les modifications déjà faites restent dans le projet.",
-  "没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。": "Lumen est introuvable (il devrait être dans D:\\CodeDoctor\\code-doctor).",
+  "没有找到 Lumen。": "Lumen est introuvable.",
   "打开一份日志": "Ouvrir un journal",
   "做好了。": "C'est fait.",
   "没有完成，详情见上面": "Pas terminé ; détails ci-dessus",
@@ -123,5 +123,15 @@
   "这些数字变了：": "Ces chiffres ont changé : ",
   "进度 {0}%": "Progression {0} %",
   "没有找到 Edge 或 Chrome，机器玩家开不了": "Edge ou Chrome introuvable : le bot ne peut pas démarrer",
-  "打开文件夹": "Ouvrir le dossier"
+  "打开文件夹": "Ouvrir le dossier",
+  "出报告": "Faire un rapport",
+  "对数刻度": "Échelle log",
+  "报告做好了：{0}": "Rapport prêt : {0}",
+  "指标": "Mesure",
+  "最好": "Meilleur",
+  "没有能画的数": "Rien à tracer",
+  "现在": "Maintenant",
+  "文件：{0}": "Fichiers : {0}",
+  "，还要 {0}": ", encore {0}",
+  "启动不了：Python 没有跑起来": "Échec : Python n’a pas démarré"
 }

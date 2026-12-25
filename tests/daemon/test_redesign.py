@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 
 import pytest
@@ -212,6 +213,7 @@ def test_links_open_in_the_browser_on_the_right(make_config, qapp, monkeypatch):
         win.close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the older Qt terminal is PowerShell's; the window's own is in test_web_shell.py")
 def test_the_terminal_is_a_real_shell_that_remembers(tmp_path, qapp):
     from codedoctor.desktop.dock import Terminal
 

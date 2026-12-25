@@ -1,0 +1,5 @@
+#!/bin/sh
+# Before Lumen's files go: the compiled files the installation made, which the package manager does not know of.
+set -e
+find /opt/lumen -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+exit 0

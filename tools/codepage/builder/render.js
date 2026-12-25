@@ -2,12 +2,13 @@
    A node: {id, type, values:{}, style:{}, children:[[...], ...]}. Components come from components.json. */
 'use strict';
 
-const CP = { lib: null, byId: {} };
+const CP = { lib: null, byId: {}, group: {} };
 
 function cpLoad(lib) {
   CP.lib = lib;
   CP.byId = {};
-  for (const cat of lib.categories) for (const item of cat.items) CP.byId[item.id] = item;
+  CP.group = {};
+  for (const cat of lib.categories) for (const item of cat.items) { CP.byId[item.id] = item; CP.group[item.id] = cat.id; }
 }
 
 function cpEsc(text) {
@@ -69,19 +70,36 @@ function cpAnim(node) {
   return CP_ANIMS.includes(a) ? ` cp-anim cp-anim-${a}` : '';
 }
 
+/* The words that stand in a component itself (日期, 上一页), in the language of the page. */
+function cpWords(text, lang) {
+  const table = (CP.lib.words || {})[String(lang || 'zh').slice(0, 2)];
+  if (!table || !text) return text;
+  for (const [zh, w] of Object.entries(table)) text = text.split(zh).join(w);
+  return text;
+}
+
+/* A Chinese title breaks after a comma, not in the middle of a word. */
+function cpPhrases(html) {
+  return html.replace(/(<h[12][^>]*>)([^<>]*[\u4e00-\u9fff][^<>]*)(?=<\/h[12]>)/g, (_, tag, words) => {
+    const parts = words.match(/[^，。、：；！？]+[，。、：；！？]*/g) || [];
+    return parts.length > 1 && parts.join('') === words ? tag + parts.map((p) => `<span class="cp-ph">${p}</span>`).join('') : tag + words;
+  });
+}
+
 function cpNode(node, edit) {
   const item = CP.byId[node.type];
   if (!item) return '';
   /* a field the page file leaves out has the component's own value (the same in codepage.py) */
   const values = { ...Object.fromEntries((item.fields || []).map((f) => [f.key, f.value === undefined ? '' : f.value])), ...(node.values || {}) };
-  let html = cpFill(item.html, values, !!item.raw);
+  let html = item.raw ? cpFill(item.html, values, true) : cpPhrases(cpFill(cpWords(item.html, CP.lang), values, false));
   const kids = node.children || [];
   const slot = (i) => `<div class="cp-slot"${edit ? ` data-slot="${node.id}:${i}"` : ''}>${(kids[i] || []).map((k) => cpNode(k, edit)).join('')}</div>`;
   html = html.replace(/\{\{slot:(\d)\}\}/g, (_, i) => slot(Number(i)));
   /* a deck of slides: one slide for each list of children, as many as there are */
   html = html.replace(/\{\{slot:\*\}\}/g, () => kids.map((_, i) => `<section class="cp-slide">${slot(i)}</section>`).join(''));
   const style = cpStyle(node.style);
-  return `<div class="cp-block${cpAnim(node)}"${edit ? ` data-node="${node.id}"` : ''}${style ? ` style="${style}"` : ''}>${html}</div>`;
+  const anchor = String(node.anchor || '').replace(/[^\w-]/g, '');  /* what a link in the menu jumps to: #menu */
+  return `<div${anchor ? ` id="${anchor}"` : ''} class="cp-block${cpAnim(node)}"${edit ? ` data-node="${node.id}"` : ''}${style ? ` style="${style}"` : ''}>${html}</div>`;
 }
 
 function cpWalk(nodes, fn) {
@@ -89,6 +107,13 @@ function cpWalk(nodes, fn) {
     fn(n);
     for (const list of n.children || []) cpWalk(list, fn);
   }
+}
+
+function cpOn(hex) {  /* white or near-black text, whichever reads on this colour */
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return '#fff';
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111' : '#fff';
 }
 
 function cpCss(page) {
@@ -104,45 +129,84 @@ function cpCss(page) {
   let moving = false;
   cpWalk(page.blocks || [], (n) => {
     add(n.type);
-    const js = (CP.byId[n.type] || {}).js;
+    const js = cpWords((CP.byId[n.type] || {}).js, page.lang);
     if (js && !scripts.includes(js)) scripts.push(js);
     if (cpAnim(n)) moving = true;
   });
   if (moving && CP.lib.anim_js) scripts.push(CP.lib.anim_js);
   /* the same defaults as a new page (blank() in codepage.py): a page file may name only what it changes */
   const t = { ...CP.lib.themes[0], radius: 10, font: CP.lib.fonts[0].css, ...(page.theme || {}) };
-  const on = (hex) => {  /* white or near-black text, whichever reads on this colour */
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
-    if (!m) return '#fff';
-    const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111' : '#fff';
-  };
-  const root = `:root{--cp-on-primary:${on(t.primary)};--cp-primary:${t.primary};--cp-bg:${t.bg};--cp-ink:${t.ink};--cp-soft:${t.soft};--cp-line:${t.line};--cp-radius:${Number(t.radius === undefined ? 10 : t.radius)}px;--cp-font:${t.font}}`;
+  const root = `:root{--cp-on-primary:${cpOn(t.primary)};--cp-primary:${t.primary};--cp-bg:${t.bg};--cp-ink:${t.ink};--cp-soft:${t.soft};--cp-line:${t.line};--cp-radius:${Number(t.radius === undefined ? 10 : t.radius)}px;--cp-font:${t.font}}`;
   return { css: [root, CP.lib.base, ...css].join('\n'), scripts };
 }
 
 /* edit: marks for the builder's canvas; the page people get has none of them. */
 function cpBody(page, edit) {
+  CP.lang = page.lang;
   return (page.blocks || []).map((n) => cpNode(n, edit)).join('\n');
 }
 
+/* The page people get: menus at the top and footers at the bottom stand outside <main>, pictures further down wait until they are nearly seen. The same in codepage.py. */
+const CP_OUTSIDE = ['nav', 'notice', 'footer'];
+const CP_SKIP = { zh: '跳到正文', en: 'Skip to content', es: 'Ir al contenido', fr: 'Aller au contenu', de: 'Zum Inhalt springen', it: 'Vai al contenuto', pt: 'Ir para o conteúdo' };
+
+function cpParts(page) {
+  const blocks = page.blocks || [];
+  const outside = (n) => CP_OUTSIDE.includes(CP.group[n.type]);
+  let from = 0;
+  while (from < blocks.length && outside(blocks[from])) from += 1;
+  let to = blocks.length;
+  while (to > from && outside(blocks[to - 1])) to -= 1;
+  const html = blocks.map((n, i) => (i < from + 1 ? cpNode(n, false) : cpNode(n, false).replace(/<img (?![^>]*loading=)/g, '<img loading="lazy" decoding="async" ')));
+  return [html.slice(0, from).join('\n'), html.slice(from, to).join('\n'), html.slice(to).join('\n')];
+}
+
+function cpIcon(page) {
+  if (page.icon) return page.icon;
+  const letter = cpEsc(Array.from(String(page.title || '').trim())[0] || 'C');
+  const t = { ...CP.lib.themes[0], ...(page.theme || {}) };
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="${cpEsc(t.primary)}"/><text x="32" y="34" font-family="sans-serif" font-size="34" font-weight="700" fill="${cpOn(t.primary)}" text-anchor="middle" dominant-baseline="central">${letter}</text></svg>`)}`;
+}
+
+/* What a search engine, a shared link and a browser's tab want to know */
+function cpHead(page) {
+  const t = { ...CP.lib.themes[0], ...(page.theme || {}) };
+  const url = String(page.url || '').trim();
+  const about = cpEsc(page.description);
+  const lines = [`<title>${cpEsc(page.title || '')}</title>`];
+  if (page.description) lines.push(`<meta name="description" content="${about}">`);
+  lines.push(`<meta name="theme-color" content="${cpEsc(t.bg)}">`, `<meta property="og:type" content="website">`, `<meta property="og:title" content="${cpEsc(page.title || '')}">`);
+  if (page.description) lines.push(`<meta property="og:description" content="${about}">`);
+  if (url) lines.push(`<meta property="og:url" content="${cpEsc(url)}">`, `<link rel="canonical" href="${cpEsc(url)}">`);
+  if (page.share) lines.push(`<meta property="og:image" content="${cpEsc(page.share)}">`);
+  lines.push(`<meta name="twitter:card" content="${page.share ? 'summary_large_image' : 'summary'}">`, `<link rel="icon" href="${cpEsc(cpIcon(page))}">`);
+  return lines.join('\n');
+}
+
 function cpDocument(page) {
+  CP.lang = page.lang;
   const { css, scripts } = cpCss(page);
   const js = scripts.length ? `\n<script>\n${scripts.join('\n')}\n</script>` : '';
-  const title = cpEsc(page.title || '');
-  const note = page.description ? `\n<meta name="description" content="${cpEsc(page.description)}">` : '';
+  const lang = page.lang || 'zh-CN';
+  const [top, middle, bottom] = cpParts(page);
+  const skip = top ? `<a class="cp-skip" href="#cp-main">${CP_SKIP[lang.slice(0, 2)] || CP_SKIP.en}</a>\n` : '';
+  const number = page.icp ? `\n<p class="cp-icp"><a href="https://beian.miit.gov.cn/" target="_blank" rel="nofollow noopener">${cpEsc(page.icp)}</a></p>` : '';
   return `<!doctype html>
-<html lang="${cpEsc(page.lang || 'zh-CN')}">
+<html lang="${cpEsc(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>${note}
+${cpHead(page)}
 <style>
 ${css}
 </style>
 </head>
 <body>
-${cpBody(page, false)}${js}
+${skip}${top}
+<main id="cp-main">
+${middle}
+</main>
+${bottom}${number}${js}
 </body>
 </html>
 `;

@@ -110,14 +110,10 @@ class Launcher(QMainWindow):
         from codedoctor.desktop import web_chat
 
         self.web = None
-        if web_chat.enabled(self.ui):  # the greeting, the setup and the card are the window's own page (web_onboarding.py)
-            from codedoctor.desktop.web_onboarding import OnboardingView
-
-            self.web = OnboardingView(self)
-            self.setCentralWidget(self.web)
-        if projects.load_setup() is None and self.web is not None:
+        self.paged = web_chat.enabled(self.ui)  # the greeting, the setup and the card are the window's own page (web_onboarding.py)
+        if projects.load_setup() is None and self.paged:
             self.welcome_screen = True  # the page shows the greeting; _after_welcome goes on to the setup
-            self.web.show_page({"page": "welcome"})
+            self._page({"page": "welcome"})
         elif projects.load_setup() is None:  # the first time: say hello, then ask the two things there are to ask
             from codedoctor.desktop.welcome import Welcome
 
@@ -146,6 +142,16 @@ class Launcher(QMainWindow):
         sl.addStretch(1)
         return screen
 
+    def _page(self, view: dict) -> None:
+        """The launcher's own page, made only when it has something to say: a start that goes well shows none, and a web page
+        nobody sees takes some 40 MB for as long as Lumen runs."""
+        if self.web is None:
+            from codedoctor.desktop.web_onboarding import OnboardingView
+
+            self.web = OnboardingView(self)
+            self.setCentralWidget(self.web)
+        self.web.show_page(view)
+
     def _show(self, screen: QWidget) -> None:
         self.stack.setCurrentWidget(screen)
         motion.enter(screen, duration=380, dy=16)
@@ -155,7 +161,7 @@ class Launcher(QMainWindow):
             return  # proceed fires from a button and again when the greeting completes
         if self.web is not None:
             self.welcome_screen = None
-            self.web.show_page({"page": "setup"})
+            self._page({"page": "setup"})
             return
         screen, self.welcome_screen = self.welcome_screen, None
         self._setup()
@@ -263,8 +269,8 @@ class Launcher(QMainWindow):
 
     def _failed(self, name: str, why: str) -> None:
         """The one card there is: why it did not open, with 打开文件夹."""
-        if self.web is not None:
-            self.web.show_page({"page": "failed", "title": tr("open_failed", name=name) if name else tr("open_failed_any"), "why": why})
+        if self.paged:
+            self._page({"page": "failed", "title": tr("open_failed", name=name) if name else tr("open_failed_any"), "why": why})
             self.show_me()
             self._quit_with_last_window()
             return

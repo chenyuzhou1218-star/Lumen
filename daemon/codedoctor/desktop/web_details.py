@@ -184,11 +184,12 @@ def _checklist(daemon, task_id: str) -> dict | None:
 
 
 def _actions(daemon, task_id: str) -> dict | None:
+    from codedoctor.computer.gate import PLAIN
     from codedoctor.desktop.computer_view import STATUS_CN, describe_cn
 
     if daemon.s.computer is None:
         return None
-    acts = daemon.s.computer.actions(task_ids=orch.tree(daemon.s, task_id), limit=300)
+    acts = [a for a in daemon.s.computer.actions(task_ids=orch.tree(daemon.s, task_id), limit=300) if a["kind"] not in PLAIN]
     if not acts:
         return None
     tone = {"executed": "good", "refused": "bad", "denied": "bad", "user_denied": "bad", "failed": "bad", "pending_user": "warn", "pending_guardian": "warn"}

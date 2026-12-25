@@ -450,10 +450,37 @@ def tube(points, radius: float = .02, at=(0, 0, 0), mat=None, end: float | None 
     return obj
 
 
-def text(words: str, size: float = .3, depth: float = .03, at=(0, 0, 0), rot=(90, 0, 0), mat=None, name: str = 'text') -> bpy.types.Object:
-    """Standing 3D text (Latin letters, Blender's own font)."""
+# Free fonts (SIL OFL) with Chinese in them, wherever this computer keeps them: what is made with them may be sold.
+_FONTS = ('C:/Windows/Fonts/NotoSansSC-VF.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc',
+          '/usr/share/fonts/google-noto-cjk/NotoSansCJK-Bold.ttc', '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc')
+
+
+def _font(path: str = ''):
+    """The font to write with. A file of the project's own when it is named."""
+    import os
+
+    for f in (path, *_FONTS):
+        if f and os.path.isfile(f):
+            for known in bpy.data.fonts:
+                if known.filepath == f:
+                    return known, f
+            return bpy.data.fonts.load(f), f
+    if path:
+        raise FileNotFoundError(f'没有这个字体文件：{path}')
+    return None, ''
+
+
+def text(words: str, size: float = .3, depth: float = .03, at=(0, 0, 0), rot=(90, 0, 0), mat=None, bold: float = 1, font: str = '', name: str = 'text') -> bpy.types.Object:
+    """Standing 3D words, in Chinese or any other language. bold 0 (thin)..2 (heavy). font: a .ttf or .otf file in the project, else a free one (Noto Sans)."""
     curve = bpy.data.curves.new(name, 'FONT')
-    curve.body, curve.size, curve.extrude, curve.bevel_depth = words, size, depth, depth * .1
+    face, where = _font(font)
+    if face is not None:
+        curve.font = face
+    curve.body, curve.size, curve.extrude = words, size, depth
+    if where.endswith('-VF.ttf'):  # a font with a thickness to choose comes in its thinnest: its outline is grown to the weight wanted
+        curve.offset = size * .017 * bold
+    curve.bevel_depth = min(depth * .1, size * .01)
+    curve.resolution_u = 6
     curve.align_x, curve.align_y = 'CENTER', 'CENTER'
     obj = bpy.data.objects.new(name, curve)
     bpy.context.collection.objects.link(obj)

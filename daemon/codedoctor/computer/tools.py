@@ -8,6 +8,7 @@ its capability on, so a model never sees tools it could not use.
 from __future__ import annotations
 
 import asyncio
+import sys
 
 from codedoctor.agents.tools import TOOLS, Tool, ToolContext, ToolResult, _err, _obj
 from codedoctor.computer.gate import describe
@@ -20,6 +21,11 @@ SHOT = {"type": "string", "description": "screenshot id the coordinates refer to
 
 INPUT_TOOLS = ("mouse_move", "mouse_click", "type_text", "press_keys", "look_around", "aim_at", "hold_keys", "hold_mouse")
 APP_TOOLS = ("launch_app", "close_app")
+# what this system calls things, for the model
+SYSTEM = {"win32": "Windows knows (notepad, chrome)", "darwin": "macOS knows (TextEdit, Google Chrome)"}.get(sys.platform, "the system knows (gedit, firefox)")
+SHORTCUTS = ('["cmd", "s"] or ["enter"] (cmd, option, ctrl, shift). Shortcuts that switch programs or open the system\'s own menus are not allowed.'
+             if sys.platform == "darwin" else
+             '["ctrl", "s"] or ["enter"]. The Windows key and window-switching shortcuts are not allowed.')
 VIEW_TOOLS = ("screenshot", "list_windows", "wait_and_look")
 ACTION_TOOLS = (*INPUT_TOOLS, *APP_TOOLS, "terminal")
 
@@ -95,7 +101,8 @@ def list_windows(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(ok=True, external=True, content=(
         "Windows you may see and act in:\n" + ("\n".join(lines) or "(none is open)") +
         (f"\n({others} other windows exist; they are not shown and cannot be used.)" if others > 0 else "") +
-        "\nPrograms: launch_app starts any program by its full path or a name Windows knows (mspaint, chrome)"
+        (f"\n{gate.desktop.limits}" if getattr(gate.desktop, "limits", "") else "") +
+        f"\nPrograms: launch_app starts any program by its full path or a name {SYSTEM}"
         + (f"; named in this project: {', '.join(t.id for t in gate.policy.launch)}" if gate.policy.launch else "") + "."))
 
 
@@ -221,8 +228,7 @@ NEW_TOOLS = [
     Tool("type_text", "Type text into the allowed window that is in front (click into it first). '\\n' presses Enter.",
          _obj({"text": {"type": "string", "minLength": 1, "maxLength": 4000}, "intent": INTENT, "irreversible": IRREVERSIBLE},
               ["text", "intent"]), type_text, effect_class="external", retry_safe=False),
-    Tool("press_keys", "Press a key or shortcut in the allowed window in front, e.g. [\"ctrl\", \"s\"] or [\"enter\"]. "
-                       "The Windows key and window-switching shortcuts are not allowed.",
+    Tool("press_keys", "Press a key or shortcut in the allowed window in front, e.g. " + SHORTCUTS,
          _obj({"keys": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string"}}, "intent": INTENT,
                "irreversible": IRREVERSIBLE}, ["keys", "intent"]), press_keys, effect_class="external", retry_safe=False),
     Tool("look_around", "Turn the view in a game that holds the mouse (Minecraft and other first-person games): a relative "
@@ -246,7 +252,7 @@ NEW_TOOLS = [
                        "about 1-3 s for wood by hand), using or placing (right). At most 5 s.",
          _obj({"button": {"enum": ["left", "right"]}, "seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 5},
                "intent": INTENT}, ["seconds", "intent"]), hold_mouse, effect_class="external", retry_safe=False),
-    Tool("launch_app", "Start a program: its full path, or a name Windows knows (notepad, chrome); args are optional.",
+    Tool("launch_app", f"Start a program: its full path, or a name {SYSTEM}; args are optional.",
          _obj({"app": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}}, "intent": INTENT}, ["app", "intent"]), launch_app, effect_class="external", retry_safe=False),
     Tool("close_app", "Close a program you started (by its pid). force=true kills it without saving and needs the user.",
          _obj({"pid": {"type": "integer"}, "force": {"type": "boolean"}, "intent": INTENT, "irreversible": IRREVERSIBLE},

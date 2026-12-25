@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLineEdit, QMenu, QScrollArea, QVBoxLayout,
                                QWidget)
 
+from codedoctor import light
 from codedoctor.desktop import chat_tools, icons, projects
 from codedoctor.desktop.i18n import tr
 from codedoctor.desktop.theme import APP_NAME, C, FONT_FAMILY
@@ -359,6 +360,9 @@ class Sidebar(QFrame):
         pl.addWidget(self.new_btn)
         self.plugins_btn = Row(tr("plugins"), "grid", height=36)
         self.plugins_btn.clicked.connect(lambda: self._nav("plugins"))
+        if light.ON:  # neither the big tools nor a browser of its own (light.py)
+            for gone in (self.plugins_btn, self.mini_browser, self.rail.browser):
+                gone.setVisible(False)
         pl.addWidget(self.plugins_btn)
         self.search = QLineEdit()
         self.search.setObjectName("ChatSearch")

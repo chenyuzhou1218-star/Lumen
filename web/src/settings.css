@@ -179,7 +179,7 @@ textarea.gen-api { font-size: 0.75rem; line-height: 1.45; min-height: 220px; whi
 .ask-text { margin: 4px 0 8px; font-size: 0.875rem; line-height: 1.65; color: var(--ink2); white-space: pre-wrap; }
 .ask-list { margin: 0 0 8px; padding-left: 18px; font-size: 0.8125rem; color: var(--ink2); }
 
-/* the Lumen figure floats a little (外观) */
+/* the Lumen figure floats a little (外观), moved by the page's one clock (motion.js) */
 .app.float .hello-mark { animation: float 5s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-6px); } }
 

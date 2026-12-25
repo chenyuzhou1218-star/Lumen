@@ -1,0 +1,9 @@
+{
+  "name": "sky_steps",
+  "script": "game.js",
+  "title": "云上石阶",
+  "about": "踩着石台往上跳，跳到旗子那里。",
+  "lang": "zh",
+  "author": "",
+  "id": "ex-sky_steps"
+}

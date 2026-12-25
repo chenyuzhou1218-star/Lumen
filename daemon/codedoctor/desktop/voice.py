@@ -14,6 +14,7 @@ import math
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -26,6 +27,9 @@ RATE = 16000
 CHUNK = RATE // 20  # 50 ms per buffer: the waveform moves 20 times a second
 BUFFERS = 8
 MAX_SECONDS = 120
+# a Mac's two answers that are not words
+NOT_ALLOWED = "macOS 还没有允许 Lumen 听你说话：在“系统设置 → 隐私与安全”里，把“麦克风”和“语音识别”里的 Lumen 打开。"
+NO_LANGUAGE = "这台 Mac 还没有这个语言的听写：在“系统设置 → 键盘 → 听写”里加上它。"
 
 
 class _WaveFormat(ctypes.Structure):
@@ -44,8 +48,26 @@ _WaveHdr._fields_ = [("lpData", ctypes.c_void_p), ("dwBufferLength", wintypes.DW
 WHDR_DONE = 1
 
 
+def _recorder() -> list[str] | None:
+    """Linux: the desktop's own recorder, raw 16 kHz mono on its output (PipeWire and PulseAudio have parec, ALSA arecord)."""
+    import shutil
+
+    if shutil.which("parec"):
+        return ["parec", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=50", "--client-name=Lumen"]
+    if shutil.which("arecord"):
+        return ["arecord", "-q", "-f", "S16_LE", "-r", str(RATE), "-c", "1", "-t", "raw"]
+    return None
+
+
 def available() -> bool:
-    """A microphone Windows can record from."""
+    """A microphone Windows can record from; on Linux a recorder and the SenseVoice model (no system recognizer there); on a Mac
+    its own microphone and its own dictation (mac/native.py)."""
+    if sys.platform == "darwin":
+        from codedoctor.mac import native
+
+        return (lib := native.lib()) is not None and lib.lumen_may_hear(0) >= 0
+    if sys.platform.startswith("linux"):
+        return _recorder() is not None and sense_voice_ready()
     try:
         return os.name == "nt" and ctypes.windll.winmm.waveInGetNumDevs() > 0
     except OSError:
@@ -77,7 +99,57 @@ class Recorder(QObject):
             self._thread.join(3)
         return b"".join(self._frames)
 
+    def _run_linux(self) -> None:
+        try:
+            proc = subprocess.Popen(_recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        except (OSError, TypeError):
+            self.failed.emit("no_mic")
+            return
+        try:
+            while not self._stop.is_set() and time.monotonic() - self.started_at < MAX_SECONDS:
+                data = proc.stdout.read(CHUNK * 2)
+                if not data:
+                    if not self._frames:
+                        self.failed.emit("no_mic")
+                    return
+                self._frames.append(data)
+                self.level.emit(rms(data))
+        finally:
+            proc.terminate()
+            proc.wait(3)
+
+    def _run_mac(self) -> None:
+        from codedoctor.mac import native
+
+        lib = native.lib()
+        if lib.lumen_may_hear(1) < 1:  # the Mac's own window asked, now or before, and the answer was no
+            self.failed.emit(NOT_ALLOWED)
+            return
+
+        def heard(samples, count: int) -> None:
+            data = ctypes.string_at(samples, count * 2)
+            self._frames.append(data)
+            try:
+                self.level.emit(rms(data))
+            except RuntimeError:  # the window closed meanwhile
+                pass
+        call = native.SAMPLES(heard)
+        if not lib.lumen_hear(call):
+            self.failed.emit("no_mic")
+            return
+        try:
+            while not self._stop.is_set() and time.monotonic() - self.started_at < MAX_SECONDS:
+                time.sleep(0.02)
+        finally:
+            lib.lumen_hear_no_more()
+
     def _run(self) -> None:
+        if sys.platform == "darwin":
+            self._run_mac()
+            return
+        if sys.platform.startswith("linux"):
+            self._run_linux()
+            return
         winmm = ctypes.windll.winmm
         fmt = _WaveFormat(1, 1, RATE, RATE * 2, 2, 16, 0)
         handle = wintypes.HANDLE()
@@ -235,9 +307,32 @@ def transcribe(pcm: bytes, language: str = "zh") -> str:
             return _sense_voice(pcm)
         except Exception:  # a broken model file: the old way still answers
             pass
+    if sys.platform == "darwin":
+        return _mac(pcm, language)
     if os.name != "nt":  # the fallback below is Windows' own recognizer: elsewhere only the SenseVoice model answers
         raise RuntimeError("这台电脑上语音输入需要 SenseVoice 模型（还没有装好）。")
     return _windows(pcm, language)
+
+
+def _mac(pcm: bytes, language: str = "zh") -> str:
+    """The Mac's own dictation, on this computer only (SFSpeechRecognizer)."""
+    from codedoctor.mac import native
+
+    folder = tempfile.mkdtemp(prefix="cd-voice-")
+    path = os.path.join(folder, "voice.wav")
+    write_wav(pcm, path)
+    status = ctypes.c_int()
+    try:
+        text = native.text(native.lib().lumen_write_down(path.encode(), CULTURES.get(language, "zh-CN").encode(), ctypes.byref(status)))
+    finally:
+        try:
+            os.remove(path)
+            os.rmdir(folder)
+        except OSError:
+            pass
+    if status.value < 0:
+        raise RuntimeError(NOT_ALLOWED if status.value == -1 else NO_LANGUAGE)
+    return (text or "").strip()
 
 
 def _windows(pcm: bytes, language: str = "zh") -> str:

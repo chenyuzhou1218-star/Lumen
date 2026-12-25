@@ -126,23 +126,55 @@ def cmd_check(a) -> dict:
     return {'ok': True, 'lines': len(source.splitlines()), 'blender': bool(find_blender())}
 
 
+def papers(folder: Path, answer: dict) -> dict:
+    """The drawing (PDF, SVG, picture) and the views as DXF, from the lines Blender worked out."""
+    zh = (os.environ.get('LUMEN_LANG') or 'zh').lower().startswith('zh')
+    for p in answer.get('parts') or []:
+        views = p.pop('views', None)
+        if not views:
+            continue
+        try:
+            import sheet
+            svg, paper = sheet.drawing(p['name'], views, p, zh)
+            stem = folder / 'out' / p['name']
+            stem.with_name(f"{p['name']}-drawing.svg").write_text(svg, encoding='utf-8')
+            sheet.to_pdf(svg, paper, stem.with_name(f"{p['name']}-drawing.pdf"), stem.with_name(f"{p['name']}-drawing.png"))
+            for v in ('top', 'front', 'left'):
+                stem.with_name(f"{p['name']}-{v}.dxf").write_text(sheet.dxf(views[v]), encoding='ascii')
+            p['files'] += [f"out/{p['name']}-drawing.pdf", f"out/{p['name']}-top.dxf"]
+            answer.setdefault('pictures', []).append(f"out/{p['name']}-drawing.png")
+        except PermissionError:
+            answer.setdefault('warnings', []).append(f"{p['name']} 的图纸正开着，没有换成新的：关掉再生成一次")
+        except Exception as e:  # noqa: BLE001 (the part is made; only its drawing is missing)
+            answer.setdefault('warnings', []).append(f"{p['name']} 的图纸没有做成：{type(e).__name__}: {str(e)[:160]}")
+    return answer
+
+
 def cmd_build(a) -> dict:
     folder = folder_of(a.folder)
     settings = load(folder)
     exe = find_blender()
     if exe is None:
         raise Stop('没有找到 Blender：CodeCAD 用它来切割和测量。')
+    letters: dict = {}
+    source = (folder / settings['script']).read_text(encoding='utf-8-sig', errors='replace') if (folder / settings['script']).is_file() else ''
+    if 'label(' in source:
+        try:
+            import glyphs
+            letters = glyphs.outlines(''.join(chr(c) for c in range(32, 127)) + ''.join(c for c in source if ord(c) > 0x2000))
+        except Exception:  # noqa: BLE001 (without Qt the words are cut in a font of the computer)
+            pass
     with tempfile.TemporaryDirectory(prefix='codecad-') as tmp:
         result = Path(tmp) / 'result.json'
         job = Path(tmp) / 'job.json'
-        job.write_text(json.dumps({'kit': str(KIT), 'project': str(folder), 'script': settings['script'], 'result': str(result), 'printer': settings['printer'], 'picture': not a.no_picture}, ensure_ascii=False), encoding='utf-8')
+        job.write_text(json.dumps({'kit': str(KIT), 'project': str(folder), 'script': settings['script'], 'result': str(result), 'printer': settings['printer'], 'picture': not a.no_picture, 'drawing': not a.no_picture, 'glyphs': letters}, ensure_ascii=False), encoding='utf-8')
         cmd = [str(exe), '--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '9', '--python', str(KIT / 'runner.py'), '--', str(job)]
         try:
             res = subprocess.run(cmd, cwd=str(folder), capture_output=True, timeout=a.timeout or settings['max_seconds'], creationflags=NO_WINDOW | LOW_PRIORITY)
         except subprocess.TimeoutExpired as e:
             raise Stop('Blender 没有在时间内做完：减少布尔运算次数，或者 cad.segments(48)') from e
         if result.is_file():
-            return json.loads(result.read_text(encoding='utf-8'))
+            return papers(folder, json.loads(result.read_text(encoding='utf-8')))
         raise Stop('Blender 没有给出结果：' + res.stdout.decode('utf-8', 'replace')[-900:])
 
 

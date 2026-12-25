@@ -1,0 +1,14 @@
+#!/bin/sh
+# After the .deb is unpacked: Python's compiled files (nobody may write in /opt when Lumen starts), and the AppArmor rule
+# that lets Lumen's built-in browser close web pages off, on systems that ask for one (Ubuntu 23.10 and later).
+set -e
+if [ "$1" = configure ]; then
+    /opt/lumen/python/bin/python3 -E -s -m compileall -q -j 0 /opt/lumen/daemon /opt/lumen/tools /opt/lumen/python/lib/python3.12 >/dev/null 2>&1 || true
+    if [ -e /etc/apparmor.d/abi/4.0 ] && [ -x /usr/sbin/apparmor_parser ]; then
+        install -m 644 /opt/lumen/tools/linux/apparmor-lumen /etc/apparmor.d/lumen
+        if [ -d /sys/kernel/security/apparmor ]; then
+            /usr/sbin/apparmor_parser -r -T -W /etc/apparmor.d/lumen || true
+        fi
+    fi
+fi
+exit 0

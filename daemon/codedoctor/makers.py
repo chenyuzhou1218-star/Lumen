@@ -1,6 +1,6 @@
 """The tools that make things, for agents (2026-11-06): CodeSound, CodePage, CodeGame, CodeDeck, CodeData, CodeCAD, CodeLab.
 
-Each is a folder in Lumen's tools/ (D:/CodeDoctor/code-doctor/tools/<id>) with a JSON-first command line and a project folder, as Code3D is. They
+Each is a folder in Lumen's tools/ (tools/<id>) with a JSON-first command line and a project folder, as Code3D is. They
 all follow one shape, so that one pair of tools serves them all, and the list of tools sent to a model does not grow with each:
 
     maker_read   the guide (schema), checks, what is in a project, a picture already made
@@ -39,20 +39,20 @@ class Maker:
 
 
 MAKERS = {m.id: m for m in (
-    Maker("codesound", "CodeSound", "song.py", ("schema", "check", "score", "look"), ("init", "render", "midi"), True),
+    Maker("codesound", "CodeSound", "song.py", ("schema", "check", "score", "look"), ("init", "new", "render", "midi", "export"), True),
     Maker("codepage", "CodePage", "page.json", ("schema", "check", "look"), ("init", "build"), True),
-    Maker("codegame", "CodeGame", "game.js", ("schema", "check", "look"), ("init", "build", "play"), True),
+    Maker("codegame", "CodeGame", "game.js", ("schema", "check", "look"), ("init", "build", "play", "pack"), True),
     Maker("codedeck", "CodeDeck", "deck.json", ("schema", "look"), ("init", "build"), True),
-    Maker("codedata", "CodeData", "analysis.py", ("schema", "profile", "look"), ("init", "run", "recheck"), True),
+    Maker("codedata", "CodeData", "analysis.py", ("schema", "profile", "look"), ("init", "auto", "run", "recheck", "xlsx"), True),
     Maker("codecad", "CodeCAD", "part.py", ("schema", "check", "look"), ("init", "build"), True),
-    Maker("codelab", "CodeLab", "", ("schema", "watch", "compare", "picture", "look"), ()),
+    Maker("codelab", "CodeLab", "", ("schema", "watch", "compare", "picture", "look"), ("report",)),
     Maker("codetools", "CodeTools", "", ("schema", "look"), ("plugin", "plugin_try")),
-    Maker("codefilm", "CodeFilm", "film.json", ("schema", "check", "look"), ("init", "plan", "build"), True),
+    Maker("codefilm", "CodeFilm", "film.json", ("schema", "check", "look"), ("init", "plan", "build", "voice"), True),
     Maker("codepdf", "CodePDF", "", ("schema",), ("run",)),  # no project file; its own window (tool_view.NO_FOLDER) is not a folder follower
 )}
 IDS = tuple(MAKERS)
 READ_ACTIONS = ("schema", "check", "score", "profile", "look", "watch", "compare", "picture")
-RUN_ACTIONS = ("init", "render", "midi", "build", "play", "run", "recheck", "plugin", "plugin_try", "plan")
+RUN_ACTIONS = ("init", "render", "midi", "build", "play", "run", "recheck", "plugin", "plugin_try", "plan", "xlsx", "voice", "new", "export", "pack", "auto", "report")
 
 
 def home(tool: str) -> Path | None:
@@ -75,8 +75,8 @@ def allowed(name: str, config) -> bool:
 
 
 def needs_running(tools: list[str]) -> bool:
-    """Called in a tool that runs code? CodeLab only reads."""
-    return any(MAKERS[t].runs for t in tools if t in MAKERS)
+    """Called in a tool that is no use without running code? CodeLab reads logs, and that is free; only its report page needs more, and maker_run asks for it then."""
+    return any(MAKERS[t].runs for t in tools if t in MAKERS and t != "codelab")
 
 
 _windows: dict[str, subprocess.Popen] = {}
@@ -244,22 +244,53 @@ def maker_run(ctx: ToolContext, args: dict) -> ToolResult:
         return _plugin(ctx, args, root, folder, timeout)
     if tool == "codepdf":
         return _pdf(ctx, args, root, folder, timeout)
-    cmd = [action, str(folder)]
-    if tool == "codesound" and action == "render":
+    if action in ("xlsx", "voice"):
+        return _file_maker(ctx, args, root, folder, timeout)
+    cmd, extra = [action, str(folder)], args.get("args") or {}
+    if tool == "codelab":  # a log is read and a page about it written into `project`; training jobs stay the user's own
+        if not args.get("file"):
+            return _err("report needs file: a log inside the project")
+        folder.mkdir(parents=True, exist_ok=True)
+        cmd = ["report", str(_safe_path(ctx, args["file"])[0]), "-o", str(folder), *(["--title", str(extra["title"])] if extra.get("title") else [])]
+    elif tool == "codesound" and action == "new":
+        for k in ("style", "seconds", "seed", "level"):
+            if extra.get(k) not in (None, ""):
+                cmd += [f"--{k}", str(extra[k])]
+        if extra.get("loop"):
+            cmd.append("--loop")
+    elif tool == "codesound" and action == "export":
+        cmd += ["--format", str(extra.get("format") or "mp3")]
+    elif tool == "codepage" and action == "init" and extra.get("template"):
+        cmd += ["--template", str(extra["template"])]
+    elif tool == "codegame" and action == "init" and extra.get("kind"):
+        cmd += ["--kind", str(extra["kind"])]
+    elif tool == "codedata" and action == "auto":
+        for k in ("file", "value", "date"):
+            if k in extra:
+                cmd += [f"--{k}", str(extra[k] or "")]
+        for column in extra.get("by") or []:
+            cmd += ["--by", str(column)]
+        cmd += ["--timeout", str(timeout)]
+    elif tool == "codesound" and action == "render":
         cmd += ["--quality", args.get("quality", "check"), "--timeout", str(timeout)]
         if args.get("stems"):
             cmd.append("--stems")
+        if extra.get("rate"):
+            cmd += ["--rate", str(int(extra["rate"]))]
     elif tool == "codepage" and action == "build":
         cmd.append("--pictures")
+        if extra.get("site"):
+            cmd.append("--site")
     elif tool == "codegame" and action == "play":
         if args.get("steps"):
-            cmd += ["--steps", str(_safe_path(ctx, args["steps"])[0])]
+            cmd += ["--steps", args["steps"] if args["steps"].lstrip().startswith("[") else str(_safe_path(ctx, args["steps"])[0])]
+        if extra.get("phone"):
+            cmd.append("--phone")
     elif tool == "codedata" and action == "run":
         cmd += ["--pictures", "--timeout", str(timeout)]
     elif tool == "codedata" and action == "recheck":
         cmd += ["--timeout", str(timeout)]
     elif tool == "codefilm" and action == "plan":
-        extra = args.get("args") or {}
         if not extra.get("idea"):
             return _err("plan needs args.idea: the user's sentence")
         cmd += ["--idea", str(extra["idea"]), "--lines", str(extra.get("lines") or "")]
@@ -271,17 +302,53 @@ def maker_run(ctx: ToolContext, args: dict) -> ToolResult:
         cmd += ["--timeout", str(timeout)]
     elif tool == "codedeck" and action == "init" and args.get("doc"):
         cmd.append("--doc")
-    return _answer(ctx, f"{tool} {action} {args['project']}", root, run(tool, cmd, root if action == "init" else folder, timeout), folder)
+    return _answer(ctx, f"{tool} {action} {args['project']}", root, run(tool, cmd, root if action in ("init", "new") else folder, timeout), folder)
+
+
+def _file_maker(ctx: ToolContext, args: dict, root: Path, folder: Path, timeout: int) -> ToolResult:
+    """Files made from words, into `project` (a folder, made when missing): CodeData's xlsx (an Excel file from a table written as
+    text) and CodeFilm's voice (text read aloud by a voice of this computer). Both came from CodeTools' small plugins (2026-12-20)."""
+    tool, action = args["tool"], args["action"]
+    extra = dict(args.get("args") or {})
+    folder.mkdir(parents=True, exist_ok=True)
+    cmd = [action, str(folder)]
+    if tool == "codefilm" and extra.get("list"):
+        cmd.append("--list")
+    else:
+        if not str(extra.get("text") or "").strip():
+            what = "the table: one row a line, cells separated by |" if tool == "codedata" else "the words to read"
+            return _err(f"{action} needs args.text: {what}")
+        job = folder / f".{action}_text.txt"
+        job.write_text(str(extra["text"]), encoding="utf-8")
+        cmd += ["--text-file", str(job)]
+        if extra.get("name"):
+            cmd += ["--name", str(extra["name"])]
+        if tool == "codefilm":
+            if extra.get("voice"):
+                cmd += ["--voice", str(extra["voice"])]
+            for k in ("rate", "volume"):
+                if k in extra:
+                    cmd += [f"--{k}", str(int(extra[k]))]
+            if extra.get("sentences"):
+                cmd.append("--sentences")
+            if extra.get("mp3") is False:
+                cmd.append("--no-mp3")
+    try:
+        res = run(tool, cmd, folder, timeout)
+    finally:
+        for job in folder.glob(f".{action}_text.txt"):
+            job.unlink(missing_ok=True)
+    return _answer(ctx, f"{tool} {action} {args['project']}", root, res, folder)
 
 
 PDF_PATHS = ("file", "files")  # the fields of CodePDF that name files: inside the project, like every other tool's
 
 
 def _pdf(ctx: ToolContext, args: dict, root: Path, folder: Path, timeout: int) -> ToolResult:
-    """One operation of CodePDF (images, merge, split, compress, size, rotate, pick): `plugin` names it, `args` are its fields; the
+    """One operation of CodePDF (images, merge, split, compress, size, rotate, pick, text, pictures): `plugin` names it, `args` are its fields; the
     new files go into `project`. The originals are never changed (CodePDF writes new files)."""
     if not args.get("plugin"):
-        return _err("codepdf needs plugin (images, merge, split, compress, size, rotate or pick) and args: maker_read tool=codepdf action=schema lists the fields")
+        return _err("codepdf needs plugin (images, merge, split, compress, size, rotate, pick, text or pictures) and args: maker_read tool=codepdf action=schema lists the fields")
     values = dict(args.get("args") or {})
     for key in PDF_PATHS:
         if values.get(key):
@@ -389,20 +456,25 @@ PATH = {"type": "string", "minLength": 1, "maxLength": 500}
 TOOL_ID = {"enum": list(IDS)}
 MAKER_TOOLS = [
     Tool("maker_read", "Lumen's making tools, whether the user called one in with @ or the work needs it (CodeSound music and sound, CodePage web pages, CodeGame 3D games, CodeDeck slides and documents, CodeData data "
-                       "reports, CodeCAD parts to print, CodeLab training logs, CodePDF photos to PDF, merge, split, compress, resize). `tool` is which. action=schema gives its guide: read it before you write anything, and follow it. "
+                       "reports and Excel files, CodeCAD parts to print, CodeLab training logs, CodeFilm short films and voice-overs, CodePDF photos to PDF, merge, split, compress, resize, text, pages as pictures). `tool` is which. action=schema gives its guide: read it before you write anything, and follow it. "
                        "check tests a project without running it; score lists a song's notes and problems; profile shows what is in a data folder; look shows a .png (`file`). "
                        "CodeLab: watch, picture (`file` a log) and compare (`logs`). CodeTools: schema lists dozens of small plugins, and with `file` a plugin id gives its fields. `project` is the project's folder.",
          _obj({"tool": TOOL_ID, "action": {"enum": list(READ_ACTIONS)}, "project": PATH, "file": PATH, "logs": {"type": "array", "items": PATH, "maxItems": 6}}, ["tool", "action"]), maker_read),
-    Tool("maker_run", "Makes something with one of Lumen's tools, in the background. init: a new project folder (doc=true for a CodeDeck document). CodeSound: render (quality check, then final; "
-                      "stems), midi. CodePage, CodeDeck, CodeCAD: build. CodeGame: build, play (a machine player; steps: a JSON file of key presses). CodeData: run, recheck. "
+    Tool("maker_run", "Makes something with one of Lumen's tools, in the background. init: a new project folder (doc=true for a CodeDeck document; args.template for a whole CodePage page, "
+                      "args.kind for a CodeGame game to begin with: the schema lists them). CodeSound: new (args: style, seconds, seed, loop, level) composes a whole piece, render (quality check, then final; "
+                      "stems; args.rate 48000 for a film), midi, export (args.format mp3, m4a, ogg). CodePage, CodeDeck, CodeCAD: build (CodePage args.site: a ZIP ready for a web server). "
+                      "CodeGame: build, play (a machine player; steps: a JSON file or list of key presses; args.phone), pack (a ZIP for game sites and a cover). CodeData: auto (args: file, value, date, by) writes a whole report "
+                      "from the columns named or the likely ones; run, recheck; CodeLab: report (file: a log; the page, PDF and CSV go into project). "
+                      "xlsx (args: text, a table one row a line with | between cells and =formulas; name) makes a real Excel file in project. "
                       "CodeTools: action=plugin with plugin, plugin_action and args (its fields); project is where results go. "
                       "action=plugin_try with file (a plugin .py the user asked you to make, written as the schema's guide says): runs it on its samples; "
                       "when it all works it waits for the user to install it on the 插件 page. "
-                      "CodePDF: action=run with plugin (images, merge, split, compress, size, rotate, pick) and args (its fields, see schema); the new PDFs go into project. "
-                      "CodeFilm: plan (args: idea, lines, seconds), then write film.json yourself, then build (quality check means a draft, final the full film). "
+                      "CodePDF: action=run with plugin (images, merge, split, compress, size, rotate, pick, text, pictures) and args (its fields, see schema); the new files go into project. "
+                      "CodeFilm: plan (args: idea, lines, seconds), then write film.json yourself, then build (quality check means a draft, final the full film); "
+                      "voice (args: text, sentences for subtitles timed to the speech, voice, rate, volume, name; list=true lists the voices) reads text aloud offline into project. "
                       "Answers come with measurements and warnings, and pictures you then see: look at them, fix the biggest thing, and run again. "
                       "Errors give the line. Write the project's files with your file tools.",
-         _obj({"tool": TOOL_ID, "action": {"enum": list(RUN_ACTIONS)}, "project": PATH, "quality": {"enum": ["check", "final"]}, "stems": {"type": "boolean"}, "doc": {"type": "boolean"}, "steps": PATH,
+         _obj({"tool": TOOL_ID, "action": {"enum": list(RUN_ACTIONS)}, "project": PATH, "quality": {"enum": ["check", "final"]}, "stems": {"type": "boolean"}, "doc": {"type": "boolean"}, "steps": {"type": "string", "minLength": 1, "maxLength": 4000},
                "plugin": {"type": "string", "maxLength": 40}, "plugin_action": {"type": "string", "maxLength": 40}, "args": {"type": "object"}, "file": PATH,
                "timeout_s": {"type": "integer", "minimum": 30, "maximum": 86400}}, ["tool", "action", "project"]),
          maker_run, effect_class="external", retry_safe=False),

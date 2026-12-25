@@ -21,6 +21,9 @@ PARTS: list = []
 EPS = 1e-6
 
 
+GLYPHS: dict = {}   # {character: its outline}, filled by runner.py
+
+
 class CadError(Exception):
     """A mistake in part.py, in words."""
 
@@ -32,6 +35,15 @@ def _mesh_from(build) -> bpy.types.Mesh:
     bm.to_mesh(me)
     bm.free()
     return me
+
+
+def _open(mesh) -> bool:
+    """Whether some edge does not have exactly two faces: then it is no solid."""
+    count: dict = {}
+    for p in mesh.polygons:
+        for k in p.edge_keys:
+            count[k] = count.get(k, 0) + 1
+    return any(v != 2 for v in count.values())
 
 
 class Shape:
@@ -65,18 +77,24 @@ class Shape:
         return s
 
     def _boolean(self, other: 'Shape', op: str) -> 'Shape':
+        """MANIFOLD first: closed in, closed out, and quick. EXACT for shapes it refuses (one that is not closed)."""
         a = bpy.data.objects.new('a', self.mesh.copy())
         b = bpy.data.objects.new('b', other.mesh)
         scene = bpy.context.scene.collection
         scene.objects.link(a)
         scene.objects.link(b)
         m = a.modifiers.new('cut', 'BOOLEAN')
-        m.operation = op
-        m.solver = 'EXACT'
-        m.object = b
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        depsgraph.update()
-        me = bpy.data.meshes.new_from_object(a.evaluated_get(depsgraph))
+        m.operation, m.object = op, b
+        solvers = [x for x in ('MANIFOLD', 'EXACT') if x in m.bl_rna.properties['solver'].enum_items.keys()]
+        if _open(self.mesh) or _open(other.mesh):
+            solvers = ['EXACT']
+        for solver in solvers:
+            m.solver = solver
+            depsgraph = bpy.context.evaluated_depsgraph_get()
+            depsgraph.update()
+            me = bpy.data.meshes.new_from_object(a.evaluated_get(depsgraph))
+            if solver == solvers[-1] or len(me.polygons) and not _open(me):
+                break
         scene.objects.unlink(a)
         scene.objects.unlink(b)
         return Shape(me)
@@ -297,17 +315,32 @@ def _gather(a: Shape, b: Shape) -> Shape:
 
 def label(text: str, size=10.0, depth=1.0) -> Shape:
     """Raised letters, standing on z = 0: add them to a part, or subtract them to engrave."""
-    curve = bpy.data.curves.new('text', 'FONT')
-    curve.body = text
-    curve.size = size
-    curve.extrude = depth / 2
-    curve.align_x, curve.align_y = 'CENTER', 'CENTER'
-    for path in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc'):  # Windows, then macOS
-        try:
-            curve.font = bpy.data.fonts.load(path)
-            break
-        except RuntimeError:
-            continue
+    if text.strip() and all(c in GLYPHS for c in text):          # the outlines of 思源黑体 bold, made before Blender started (glyphs.py)
+        curve = bpy.data.curves.new('text', 'CURVE')
+        curve.dimensions, curve.fill_mode, curve.extrude = '2D', 'BOTH', depth / 2
+        x = -sum(GLYPHS[c]['wide'] for c in text) / 2
+        for c in text:
+            for ring in GLYPHS[c]['rings']:
+                line = curve.splines.new('POLY')
+                line.points.add(len(ring) - 1)
+                line.use_cyclic_u = True
+                for p, (px, py) in zip(line.points, ring):
+                    p.co = ((x + px) * size, (py - .36) * size, 0, 1)
+            x += GLYPHS[c]['wide']
+    else:
+        curve = bpy.data.curves.new('text', 'FONT')
+        curve.body = text
+        curve.size = size
+        curve.extrude = depth / 2
+        curve.align_x, curve.align_y = 'CENTER', 'CENTER'
+        for path in ('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc', '/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc',
+                     'C:/Windows/Fonts/msyhbd.ttc', 'C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc',  # Linux, Windows, macOS
+                     '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'):
+            try:
+                curve.font = bpy.data.fonts.load(path)
+                break
+            except RuntimeError:
+                continue
     o = bpy.data.objects.new('text', curve)
     scene = bpy.context.scene.collection
     scene.objects.link(o)

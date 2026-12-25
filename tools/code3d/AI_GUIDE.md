@@ -84,6 +84,16 @@ A night outdoors: `c3d.night(moon=.6)` for stars and moonlight, `c3d.campfire(..
 
 Use `c3d.lake` for water: its surface has no edge to catch a dark line, `ripple=0` is a mirror. Keep the sun itself out of the frame, or it is a hard white dot: light from it, do not show it.
 
+Words standing in the scene, in any language: `c3d.text('开业大吉', size=.4, depth=.05, at=(0, 0, .2), mat='gold', bold=1)`. The font is a free one that may be sold with the work; `font='brand.ttf'` takes a file in the project.
+
+## Exporting
+
+`export --format glb|usdz|fbx|obj|stl|usd|blend [--things] [--texture 256|512|1024|2048]`. The materials are painted into pictures for it, which takes from a few seconds to a minute.
+
+- `--things` leaves the room, the ground and the landscape at home. Use it whenever the user wants the object: for a web page, a shop, a game.
+- GLB for the web and games, USDZ for looking at it on an iPhone, FBX for Unity and Unreal, STL in millimetres for printing. For a part that has to fit or be made, CodeCAD is the right tool.
+- One object or a small group is a good export. A wood, a meadow or a street is a picture, not a model for a web page: it is told when a file is too heavy.
+
 ## Limits
 
 `scene.py` builds the scene and nothing else: no programs, no network, no native code, no files outside the project. `final` stops after `max_seconds` in project.json (300 by default): keep it at 1280 x 720 on this computer.

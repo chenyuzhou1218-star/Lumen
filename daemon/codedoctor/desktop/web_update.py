@@ -22,7 +22,8 @@ def state(win) -> dict:
     s = update.settings()
     app = update.app_dir()
     info = _job.get("info") or {}
-    return {"portable": update.portable(app), "current": __version__, "folder": str(app), "auto_check": s["auto_check"],
+    package = update.by_package(app)
+    return {"portable": update.portable(app) and not package, "package": package, "current": __version__, "folder": str(app), "auto_check": s["auto_check"],
             "last_check": time.strftime("%Y-%m-%d %H:%M", time.localtime(s["last_check"])) if s["last_check"] else "",
             "job": {k: v for k, v in _job.items() if k != "cancel"}, "info": info,
             "staged": update.staged(app), "previous": update.previous(app),
@@ -93,6 +94,8 @@ def act(win, action: str, data: dict) -> dict:
             update.save_settings(auto_check=bool(data.get("on")))
             return {"note": ""}
         if action == "update_download":  # the user said yes on the page
+            if update.by_package():
+                raise Refused(t("这个 Lumen 是用安装包装的：下载新的安装包装上就更新了。"))
             if not update.portable():
                 raise Refused(t("这个 Lumen 是从源码运行的，不是便携版：用 git pull 更新。"))
             info = _job.get("info") or {}

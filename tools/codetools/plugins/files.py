@@ -32,13 +32,16 @@ def walk(folder: Path):
 # --- pictures --------------------------------------------------------------------------------------------------------
 
 def images_of(folder: Path) -> list:
-    return [p for p in sorted(folder.iterdir()) if p.suffix.lower() in KINDS['图片'] and p.is_file()]
+    """Every picture under the folder, folders inside too, 2 before 10."""
+    order = lambda p: [int(x) if x.isdigit() else x.lower() for x in re.split(r'(\d+)', p.relative_to(folder).as_posix())]  # noqa: E731
+    found = [p for p in folder.rglob('*') if p.suffix.lower() in KINDS['图片'] and p.is_file() and not any(x.startswith(('.', '$')) for x in p.relative_to(folder).parts)]
+    return sorted(found, key=lambda p: [(isinstance(x, str), x) for x in order(p)])
 
 
 def image_batch(a, out):
     """Pictures shrunk, converted, sharpened, renamed and watermarked into a new folder; the originals are never touched.
     Location and camera data (EXIF) are dropped unless asked to keep them, after the picture has been turned upright."""
-    from PIL import ImageDraw, ImageFilter
+    from PIL import ImageFilter, ImageOps
 
     folder = path_of(a, 'folder')
     items = images_of(folder)
@@ -55,65 +58,132 @@ def image_batch(a, out):
     strength = within(a, 'opacity', 60, 5, 100, '水印浓度') / 100
     pattern = str(a.get('rename') or '{name}')
     keep_exif = bool(a.get('keep_exif'))
-    rows, made, before, after = [['原图', '新图', '尺寸', '大小']], [], 0, 0
-    for n, p in enumerate(items, 1):
+    stamp = None
+    if a.get('mark_image'):
         try:
-            src = Image.open(p)
-            exif = src.info.get('exif') if keep_exif else None
-            im = _open_upright(p)
-        except OSError:
-            rows.append([p.name, '打不开', '', ''])
-            continue
+            stamp = Image.open(path_of(a, 'mark_image')).convert('RGBA')
+        except OSError as e:
+            raise Stop(f'水印图片打不开：{a["mark_image"]}') from e
+    if out.resolve() == folder.resolve() or folder.resolve() in out.resolve().parents:
+        items = [p for p in items if out.resolve() not in p.resolve().parents]
+    try:  # said before the first picture is made, not at the hundredth
+        pattern.format(name='a', n=1)
+    except (KeyError, ValueError, IndexError) as e:
+        raise Stop(f'改名写法不对：{pattern}（可以用 {{name}} 原名、{{n}} 序号、{{n:03}} 三位序号）') from e
+    names, targets = set(), []
+    for n, p in enumerate(items, 1):
         ext = (p.suffix.lower().lstrip('.') if fmt == '保持' else fmt).replace('jpeg', 'jpg')
-        if ext == 'jpg' and im.mode in ('RGBA', 'LA', 'P'):
-            rgba = im.convert('RGBA')
+        ext = ext if ext in ('jpg', 'png', 'webp') else 'png'
+        name = re.sub(r'[\\/:*?"<>|]+', '_', pattern.format(name=p.stem, n=n))
+        base, k = p.relative_to(folder).parent / name, 2
+        while str(base).lower() + ext in names:   # a.jpg and a.png both become a.jpg: neither is lost
+            base, k = p.relative_to(folder).parent / f'{name} {k}', k + 1
+        names.add(str(base).lower() + ext)
+        targets.append(out / f'{base}.{ext}')
+
+    def one(job):
+        p, target = job
+        ext = target.suffix[1:]
+        try:
+            with Image.open(p) as im:
+                exif = im.info.get('exif') if keep_exif else None
+                im.draft('RGB', (max(width, height),) * 2)  # a large JPEG is read at a size near the one wanted
+                im = _true_colour(ImageOps.exif_transpose(im))
+                im.load()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+            return p, None, '文件是坏的或没传完' if 'truncated' in str(e) else '打不开', 0
+        clear = im.mode in ('RGBA', 'LA', 'PA') or 'transparency' in im.info
+        im = im.convert('RGBA' if clear else 'RGB')
+        if ext == 'jpg' and clear:
             bg = Image.new('RGB', im.size, 'white')
-            bg.paste(rgba, mask=rgba.getchannel('A'))
+            bg.paste(im, mask=im.getchannel('A'))
             im = bg
         k = min(1.0, width / im.width, (height / im.height) if height else 1.0)
         if k < 1:
             im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
         if a.get('sharpen'):
             im = im.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))
-        if mark:
-            layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
-            d = ImageDraw.Draw(layer)
-            f = font(max(14, min(im.size) // 22))
-            tw, th = d.textlength(mark, font=f), f.size
-            pad = max(12, min(im.size) // 40)
-            alpha = int(255 * strength)
-            if where == '平铺':
-                for yy in range(0, im.height + th, int(th * 5)):
-                    for xx in range(-int(tw), im.width, int(tw * 2.2)):
-                        d.text((xx + (yy // int(th * 5)) % 2 * tw * 1.1, yy), mark, font=f, fill=(255, 255, 255, alpha), stroke_width=1, stroke_fill=(0, 0, 0, alpha // 3))
-            else:
-                x, y = {'右下': (im.width - tw - pad, im.height - th - pad * 1.4), '左下': (pad, im.height - th - pad * 1.4),
-                        '右上': (im.width - tw - pad, pad), '中间': ((im.width - tw) / 2, (im.height - th) / 2)}.get(where, (im.width - tw - pad, im.height - th - pad * 1.4))
-                d.text((x, y), mark, font=f, fill=(255, 255, 255, alpha), stroke_width=2, stroke_fill=(0, 0, 0, alpha // 2))
-            im = Image.alpha_composite(im.convert('RGBA'), layer)
-            if ext == 'jpg':
-                im = im.convert('RGB')
-        try:
-            name = pattern.format(name=p.stem, n=n)
-        except (KeyError, ValueError, IndexError) as e:
-            raise Stop(f'改名写法不对：{pattern}（可以用 {{name}} 原名、{{n}} 序号、{{n:03}} 三位序号）') from e
-        target = out / f'{name}.{ext}'
-        options = {'quality': quality} if ext in ('jpg', 'webp') else {'optimize': True}
-        if ext == 'jpg':
-            options['progressive'] = True
+        if mark or stamp:
+            im = _marked(im, mark, stamp, where, strength)
+            im = im if ext != 'jpg' else im.convert('RGB')
+        options = {'quality': quality, 'progressive': True, 'optimize': True} if ext == 'jpg' else {'quality': quality, 'method': 3} if ext == 'webp' else {'optimize': True}
         if exif and ext in ('jpg', 'webp'):
-            options['exif'] = exif
+            options['exif'] = _upright_exif(exif)
+        target.parent.mkdir(parents=True, exist_ok=True)
         im.save(target, **options)
-        made.append(target)
-        before += p.stat().st_size
-        after += target.stat().st_size
-        rows.append([p.name, target.name, f'{im.width}×{im.height}', f'{human(p.stat().st_size)} → {human(target.stat().st_size)}'])
+        return p, target, f'{im.width}×{im.height}', target.stat().st_size
+
+    from concurrent.futures import ThreadPoolExecutor
+    rows, made, bad, before, after = [['原图', '新图', '尺寸', '大小']], [], [], 0, 0
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 2)) as ex:
+        for p, target, said, size in ex.map(one, zip(items, targets)):
+            shown = p.relative_to(folder).as_posix()
+            if target is None:
+                bad.append(f'{shown}：{said}')
+                continue
+            made.append(target)
+            before, after = before + p.stat().st_size, after + size
+            rows.append([shown, target.relative_to(out).as_posix(), said, f'{human(p.stat().st_size)} → {human(size)}'])
     if not made:
-        raise Stop('这些图片都打不开')
+        raise Stop(f'这 {len(items)} 张图片都打不开：{"；".join(bad[:4])}')
     lines = [f'{len(made)} 张，从 {human(before)} 变成 {human(after)}', f'原图没有动，新图在 {out}']
+    if bad:
+        lines.append(f'跳过了 {len(bad)} 张打不开的，其余都做好了')
     if not keep_exif:
-        lines.append('拍摄地点等 EXIF 信息去掉了（照片已按拍摄方向转正）')
-    return done(*lines, table=rows[:61], files=made[:40], pictures=made[:1])
+        lines.append('拍摄地点等 EXIF 信息去掉了（照片已按拍摄方向转正，颜色转成了网页通用的 sRGB）')
+    return done(*lines, table=rows[:61], files=made[:40], pictures=made[:1], warnings=bad[:20])
+
+
+def _marked(im, mark: str, stamp, where: str, strength: float):
+    """The words or the picture on top, in one corner, in the middle or all over."""
+    from PIL import ImageDraw
+
+    layer = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    pad = max(12, min(im.size) // 40)
+    if stamp is not None:
+        k = min(im.width * .22 / stamp.width, im.height * .22 / stamp.height)
+        piece = stamp.resize((max(1, round(stamp.width * k)), max(1, round(stamp.height * k))), Image.LANCZOS)
+        piece.putalpha(piece.getchannel('A').point(lambda v: int(v * strength)))
+    else:
+        f, alpha = font(max(14, min(im.size) // 22)), int(255 * strength)
+        l, t, r, b = f.getbbox(mark)
+        piece = Image.new('RGBA', (r - l + 8, b - t + 8), (0, 0, 0, 0))
+        ImageDraw.Draw(piece).text((4 - l, 4 - t), mark, font=f, fill=(255, 255, 255, alpha), stroke_width=2, stroke_fill=(0, 0, 0, alpha // 2))
+    w, h = piece.size
+    if where == '平铺':
+        for j, y in enumerate(range(0, im.height + h, h * 5)):
+            for x in range(-w, im.width, int(w * 2.2)):
+                layer.paste(piece, (x + (j % 2) * int(w * 1.1), y), piece)
+    else:
+        x = {'左': pad, '右': im.width - w - pad}.get(where[:1], (im.width - w) // 2)
+        y = {'上': pad, '下': im.height - h - pad}.get(where[-1:], (im.height - h) // 2)
+        layer.paste(piece, (x, y), piece)
+    return Image.alpha_composite(im.convert('RGBA'), layer)
+
+
+def _true_colour(im):
+    """In sRGB: an iPhone's Display P3 or a printer's CMYK picture would come out dull or wrong once its colour profile is gone."""
+    profile = im.info.get('icc_profile')
+    if profile and im.mode in ('RGB', 'CMYK', 'RGBA'):
+        import io
+        from PIL import ImageCms
+        try:
+            alpha = im.getchannel('A') if im.mode == 'RGBA' else None
+            flat = ImageCms.profileToProfile(im.convert('RGB') if alpha else im, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile('sRGB'), outputMode='RGB')
+            if alpha:
+                flat.putalpha(alpha)
+            return flat
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    return im
+
+
+def _upright_exif(raw: bytes) -> bytes:
+    """The camera's notes without 'turn me': the picture has been turned already."""
+    e = Image.Exif()
+    e.load(raw)
+    e[0x0112] = 1
+    return e.tobytes()
 
 
 def _open_upright(p: Path):
@@ -144,6 +214,26 @@ def image_sheet(a, out):
     W = 40 * 2 + cols * cell + (cols - 1) * gap
     pages, warnings = [], []
     total = sum(p.stat().st_size for p in items)
+
+    def look(p):
+        """A small copy and the full size; a JPEG is read small from the start, which is most of the time saved."""
+        from PIL import ImageOps
+        try:
+            with Image.open(p) as im:
+                turned = im.getexif().get(0x0112, 1) in (5, 6, 7, 8)
+                w, h = im.size[::-1] if turned else im.size
+                im.draft('RGB', (cell * 2, cell * 2))
+                im = ImageOps.exif_transpose(_true_colour(im)).convert('RGBA')
+                k = max(cell * 1.02 / min(im.size), .001) if cover else cell / max(im.size)
+                if k < 1:
+                    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+                return im, f'{w}×{h}'
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            return None, ''
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 2)) as ex:
+        small = dict(zip(items, ex.map(look, items)))
     for start in range(0, len(items), per_page):
         chunk = items[start:start + per_page]
         rows = (len(chunk) + cols - 1) // cols
@@ -158,20 +248,15 @@ def image_sheet(a, out):
         for i, p in enumerate(chunk):
             x, y = 40 + (i % cols) * (cell + gap), 104 + (i // cols) * (cell + label + gap)
             s.rect(x, y, cell, cell, '#f3f4f6', r=10)
-            try:
-                with _open_upright(p) as im:
-                    dims = f'{im.width}×{im.height}'
-            except OSError:
-                dims = tr('打不开')
+            dims = small[p][1] or tr('打不开')
             s.text(x + 2, y + cell + 20, fit(p.name, 12.5, cell - 4), 12.5, INK)
             s.text(x + 2, y + cell + 38, f'{dims}  ·  {human(p.stat().st_size)}', 11, INK3)
             spots.append((p, x, y))
         sheet = draw.image(s, 1)
         for p, x, y in spots:
-            try:
-                im = _open_upright(p).convert('RGBA')
-            except OSError:
-                warnings.append(f'打不开：{p.name}')
+            im = small[p][0]
+            if im is None:
+                warnings.append(f'打不开：{p.relative_to(folder).as_posix()}')
                 continue
             if cover:
                 side = min(im.size)
@@ -199,103 +284,24 @@ def _mul(a, b):
 # --- PDF -------------------------------------------------------------------------------------------------------------
 
 def _pdf(path: Path):
-    from PySide6.QtPdf import QPdfDocument
-
     import draw
     draw.qt()  # a QGuiApplication: a bare QCoreApplication here would leave the pictures drawn later in the same run without fonts
-    doc = QPdfDocument()
-    doc.load(str(path))
+    try:
+        from PySide6.QtPdf import QPdfDocument
+        doc = QPdfDocument()
+        doc.load(str(path))
+    except ImportError:  # Lumen's own Qt has no PDF module: CodePDF, which lies beside this tool, has another reader
+        import importlib.util
+        beside = Path(__file__).resolve().parents[2] / 'codepdf' / 'otherpdf.py'
+        if not beside.is_file():
+            raise Stop('这里读不了 PDF：没有找到 CodePDF') from None
+        spec = importlib.util.spec_from_file_location('otherpdf', beside)
+        other = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(other)
+        doc = other.Reader(path)
     if doc.pageCount() < 1:
         raise Stop('打不开这个 PDF（可能有密码）')
     return doc
-
-
-def _pages(spec: str, count: int) -> list:
-    """1-3,5,8- as page numbers 1..count."""
-    spec = str(spec or '').replace('，', ',').replace(' ', '')
-    if not spec:
-        return list(range(1, count + 1))
-    out = []
-    for part in spec.split(','):
-        m = re.fullmatch(r'(\d*)-(\d*)|(\d+)', part)
-        if not m:
-            raise Stop(f'页码写成 1-3,5,8- 这样：{part}')
-        if m.group(3):
-            lo = hi = int(m.group(3))
-        else:
-            lo, hi = int(m.group(1) or 1), int(m.group(2) or count)
-        out += [p for p in range(lo, hi + 1) if 1 <= p <= count]
-    if not out:
-        raise Stop(f'这些页码不在 1 到 {count} 之间：{spec}')
-    return list(dict.fromkeys(out))
-
-
-def pdf_text(a, out):
-    source = path_of(a, 'file')
-    doc = _pdf(source)
-    pages = _pages(a.get('pages'), doc.pageCount())
-    parts, empty = [], []
-    for i in pages:
-        text = doc.getAllText(i - 1).text()
-        if len(text.strip()) < 20:
-            empty.append(i)
-        parts.append(f'--- 第 {i} 页 ---\n{text}')
-    path = out / f'{source.stem}.txt'
-    path.write_text('\n\n'.join(parts), encoding='utf-8')
-    chars = sum(len(p) for p in parts)
-    warnings = []
-    if len(empty) == len(pages):
-        warnings.append('几乎没有文字层：这多半是扫描件，要先做文字识别（OCR）')
-    elif empty:
-        warnings.append(f'这些页几乎没有文字（可能是图片）：{"、".join(map(str, empty[:20]))}')
-    return done(f'{len(pages)} 页，{chars} 字', files=[path], warnings=warnings)
-
-
-def pdf_images(a, out):
-    from PySide6.QtCore import QSize
-
-    source = path_of(a, 'file')
-    doc = _pdf(source)
-    dpi = within(a, 'dpi', 150, 36, 600, '清晰度 dpi')
-    pages = _pages(a.get('pages'), doc.pageCount())[:500]
-    fmt = 'jpg' if str(a.get('format') or 'png') == 'jpg' else 'png'
-    files = []
-    for i in pages:
-        size = doc.pagePointSize(i - 1)
-        w, h = round(size.width() / 72 * dpi), round(size.height() / 72 * dpi)
-        image = doc.render(i - 1, QSize(w, h))
-        p = out / f'page_{i:03d}.{fmt}'
-        image.save(str(p), quality=90) if fmt == 'jpg' else image.save(str(p))
-        files.append(p)
-    return done(f'{len(files)} 页图片，{dpi:g} dpi', files=files[:40], pictures=files[:1])
-
-
-def pdf_join(a, out):
-    """Pictures of a folder as one PDF, in name order: each page the picture's own size, or A4 with the picture fitted inside margins."""
-    items = images_of(path_of(a, 'folder'))
-    if not items:
-        raise Stop('这个文件夹里没有图片')
-    page = str(a.get('page') or '跟图片一样')
-    margin = within(a, 'margin', 10, 0, 50, '边距 mm')
-    pages = []
-    for p in items:
-        im = _open_upright(p).convert('RGB')
-        if page == '跟图片一样':
-            pages.append(im)
-            continue
-        dpi = 150
-        w, h = (round(210 / 25.4 * dpi), round(297 / 25.4 * dpi))
-        if page == 'A4 横' or (page == 'A4 自动' and im.width > im.height):
-            w, h = h, w
-        m = round(margin / 25.4 * dpi)
-        canvas = Image.new('RGB', (w, h), 'white')
-        k = min((w - 2 * m) / im.width, (h - 2 * m) / im.height)
-        fitted = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-        canvas.paste(fitted, ((w - fitted.width) // 2, (h - fitted.height) // 2))
-        pages.append(canvas)
-    path = out / 'joined.pdf'
-    pages[0].save(path, save_all=True, append_images=pages[1:], resolution=150.0 if page != '跟图片一样' else 72.0)
-    return done(f'{len(pages)} 页，{human(path.stat().st_size)}', files=[path])
 
 
 # --- tidying ----------------------------------------------------------------------------------------------------------
@@ -925,24 +931,6 @@ def _images(o):
     return {'folder': str(d)}
 
 
-def _pdf_sample(o):
-    p = o / 'a.pdf'
-    from PySide6.QtCore import QCoreApplication, QRectF
-    from PySide6.QtGui import QFont, QPainter, QPageSize, QPdfWriter
-    from PySide6.QtWidgets import QApplication
-
-    if QCoreApplication.instance() is None:
-        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        QApplication._kept = QApplication([])
-    w = QPdfWriter(str(p))
-    w.setPageSize(QPageSize(QPageSize.A4))
-    painter = QPainter(w)
-    painter.setFont(QFont('Arial', 12))
-    painter.drawText(QRectF(200, 200, 8000, 1000), 'Hello from a PDF page')
-    painter.end()
-    return {'file': str(p)}
-
-
 def _mess(o):
     d = o / 'mess'
     d.mkdir()
@@ -997,7 +985,7 @@ PLUGINS = [
                                     Field('height', '最大高度（0 不限）', 'number', 0, unit='px', low=0, high=20000),
                                     Field('format', '格式', 'choice', 'jpg', ('jpg', 'png', 'webp', '保持'), hint='output format; 保持 keeps each file’s own'),
                                     Field('quality', '质量', 'number', 85, hint='jpg/webp quality 30 to 100; 80-90 is usually invisible loss', low=30, high=100),
-                                    Field('watermark', '水印文字', hint='optional text drawn on every picture'),
+                                    Field('watermark', '水印文字', hint='optional text drawn on every picture'), Field('mark_image', '水印图片', 'file', hint='a PNG logo to use instead of the words, scaled to about a fifth of the picture'),
                                     Field('position', '水印位置', 'choice', '右下', ('右下', '左下', '右上', '中间', '平铺'), hint='平铺 repeats it across the picture'),
                                     Field('opacity', '水印浓度 %', 'number', 60, low=5, high=100),
                                     Field('rename', '改名（可空）', value='{name}', hint='new names: {name} original name, {n} running number, {n:03} as 001'),
@@ -1010,19 +998,6 @@ PLUGINS = [
                                       Field('fill', '放法', 'choice', '完整放入', ('完整放入', '裁成方块'))], image_sheet, sample={'_setup': _images},
                help='A contact sheet: every picture of a folder in a grid with its name, pixel size and file size, several numbered sheets for big folders.',
                example={'folder': '照片/旅行', 'columns': 5}, output='sheet.jpg (or sheet_1.jpg, sheet_2.jpg …)')], use='Batch picture work: resize, convert, watermark, rename, strip location data; contact sheets'),
-    Plugin('pdf', 'PDF 工具', '文件', '提取文字，转成图片，图片合成 PDF', [
-        Action('text', '提取文字', [Field('file', 'PDF 文件', 'file'), Field('pages', '页码（可空）', hint='pages like 1-3,5,8- ; empty means all')], pdf_text, sample={'_setup': _pdf_sample},
-               help='The text layer of a PDF as a .txt, page by page. A scanned PDF has no text layer: it says so (it does not do OCR). To merge, split, compress or rotate PDFs use CodePDF, not this.',
-               example={'file': '合同.pdf', 'pages': '1-5'}, output='<name>.txt with --- 第 N 页 --- markers'),
-        Action('images', '每页转图片', [Field('file', 'PDF 文件', 'file'), Field('dpi', '清晰度 dpi', 'number', 150, hint='72 screen, 150 reading, 300 print; 36 to 600', low=36, high=600),
-                                       Field('pages', '页码（可空）'), Field('format', '格式', 'choice', 'png', ('png', 'jpg'))], pdf_images, sample={'_setup': _pdf_sample},
-               help='Renders PDF pages as pictures at a chosen resolution, for slides, chats or thumbnails.', example={'file': '方案.pdf', 'dpi': 200, 'pages': '1,3'},
-               output='page_001.png …'),
-        Action('join', '图片合成 PDF', [Field('folder', '图片文件夹', 'folder', hint='pictures in file-name order become pages'),
-                                        Field('page', '页面', 'choice', '跟图片一样', ('跟图片一样', 'A4 竖', 'A4 横', 'A4 自动'), hint='A4 自动 turns each page to fit its picture'),
-                                        Field('margin', '边距 mm', 'number', 10, low=0, high=50)], pdf_join, sample={'_setup': _images, 'page': 'A4 自动'},
-               help='Turns a folder of pictures (scans, phone photos of documents) into one PDF, each picture turned upright and fitted on A4 if asked.',
-               example={'folder': '扫描件', 'page': 'A4 竖', 'margin': 8}, output='joined.pdf')], use='PDF: extract text, render pages as images, combine pictures into a PDF (merging/splitting PDFs is CodePDF)'),
     Plugin('tidy', '整理文件夹', '文件', '先看计划再动手，随时能撤销，绝不删除', [
         Action('plan', '看整理计划', [Field('folder', '文件夹', 'folder', hint='only the files directly in it; subfolders stay as they are'),
                                      Field('by', '怎么分', 'choice', '按类型', ('按类型', '按年月'), hint='按类型 into 图片/视频/音频/文档/压缩包/程序, 按年月 into YYYY/MM by last change'),

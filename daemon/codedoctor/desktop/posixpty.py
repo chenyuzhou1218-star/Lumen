@@ -4,11 +4,13 @@ face as conpty.Pty on Windows (write, resize, running, close; on_output(text) fr
 from __future__ import annotations
 
 import codecs
+import contextlib
 import fcntl
 import os
 import pty
 import signal
 import struct
+import sys
 import termios
 import threading
 
@@ -22,11 +24,13 @@ class Pty:
         self.on_output, self.on_exit = on_output, on_exit
         self.alive = False
         self.pid, self.fd = pty.fork()
-        if self.pid == 0:  # the shell, as a login-less interactive one
+        if self.pid == 0:  # the shell, as a terminal of this system starts it: on a Mac as a login one (Homebrew's PATH is in ~/.zprofile)
             try:
                 os.chdir(cwd if os.path.isdir(cwd) else os.path.expanduser("~"))
                 os.environ["TERM"] = "xterm-256color"
-                os.execv(shell(), [shell(), "-i"])
+                with contextlib.suppress(OSError):
+                    self._size(0, cols, rows)  # known before the shell looks
+                os.execv(shell(), [shell(), *(["-l"] if sys.platform == "darwin" else []), "-i"])
             finally:
                 os._exit(127)
         self.alive = True
@@ -65,9 +69,13 @@ class Pty:
 
     def resize(self, cols: int, rows: int) -> None:
         try:
-            fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", max(5, rows), max(20, cols), 0, 0))
+            self._size(self.fd, cols, rows)
         except OSError:
             pass
+
+    @staticmethod
+    def _size(fd: int, cols: int, rows: int) -> None:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", max(5, rows), max(20, cols), 0, 0))
 
     def running(self) -> bool:
         return self.alive

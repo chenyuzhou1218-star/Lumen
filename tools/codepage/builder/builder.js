@@ -215,8 +215,8 @@ const CANVAS_CSS = `
 .cp-empty-ic{width:52px;height:52px;margin:0 auto 18px;border-radius:14px;border:1px dashed #cfcfd6;display:flex;align-items:center;justify-content:center;color:#9a9aa2}
 .cp-empty b{display:block;font-size:15px;color:#111113;font-weight:600;letter-spacing:-.01em}
 .cp-empty span{display:block;font-size:13px;color:#8a8a92;margin-top:6px}
-.cp-empty-btns{display:flex;gap:8px;justify-content:center;margin-top:20px}
-.cp-empty-btns button{font:500 12.5px "Segoe UI Variable Text","Microsoft YaHei UI","PingFang SC",sans-serif;height:32px;padding:0 14px;border-radius:8px;border:1px solid #e3e3e6;background:#fff;color:#111113;cursor:pointer;box-shadow:0 1px 2px rgba(17,17,19,.05)}
+.cp-empty-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
+.cp-empty-btns button{white-space:nowrap;font:500 12.5px "Segoe UI Variable Text","Microsoft YaHei UI","PingFang SC",sans-serif;height:32px;padding:0 14px;border-radius:8px;border:1px solid #e3e3e6;background:#fff;color:#111113;cursor:pointer;box-shadow:0 1px 2px rgba(17,17,19,.05)}
 .cp-empty-btns button:hover{border-color:#cfcfd4}
 .cp-empty-btns button.dark{background:#111113;border-color:#111113;color:#fff}
 #cp-line{position:absolute;height:2px;background:#2f6bff;border-radius:2px;z-index:9999;pointer-events:none;display:none;box-shadow:0 0 0 3px rgba(47,107,255,.12)}
@@ -608,10 +608,10 @@ function sampleNode(item) {
   return node;
 }
 
-function shadowShot(box, blocks, width, extra) {
+function shadowShot(box, blocks, width, extra, theme) {
   /* A real small rendering, kept away from the builder's own styles in a shadow root; scaled to the box it sits in. */
   const root = box.shadowRoot || box.attachShadow({ mode: 'open' });
-  const fake = { theme: page ? page.theme : { ...CP.lib.themes[0], radius: 10, font: CP.lib.fonts[0].css }, blocks };
+  const fake = { theme: theme || (page ? page.theme : { ...CP.lib.themes[0], radius: 10, font: CP.lib.fonts[0].css }), blocks };
   const { css } = cpCss(fake);
   root.innerHTML = `<style>${css.replace(':root', ':host')}
     :host{display:block}
@@ -920,37 +920,27 @@ function fillDesign() {
   tune.append(ff);
 }
 
-const STARTS = [
-  { name: '空白页', note: '从零开始', blocks: [] },
-  { name: '演示文稿', note: '一组能翻页、能全屏放映的幻灯片', blocks: ['deck'] },
-  { name: '产品发布', note: '徽标首屏、拼贴格、评价、价格', blocks: ['nav-pill', 'hero-badge-glow', 'logo-row', 'feat-bento', 'feat-zigzag', 'proof-three', 'price-three', 'faq-accordion', 'cta-box', 'footer-four'] },
-  { name: '手机应用', note: '手机样机、数字、下载按钮', blocks: ['nav-bar-two', 'hero-phone', 'stat-row-soft', 'feat-tabs', 'proof-chat', 'cta-app-brand', 'footer-social'] },
-  { name: '餐厅小店', note: '大图、菜单、订位、地址', blocks: ['nav-split', 'hero-cover', 'content-left', 'card-products-soft', 'form-booking', 'contact-map', 'footer-center'] },
-  { name: '工作室', note: '超大字、作品、团队', blocks: ['nav-crumbs', 'hero-giant', 'gal-masonry', 'text-intro', 'team-grid', 'footer-big'] },
-  { name: '活动报名', note: '倒数、日程、报名表', blocks: ['nav-announce', 'hero-collage', 'card-events', 'step-line', 'form-signup-soft', 'faq-side', 'footer-center'] },
-  { name: '博客文章', note: '正文、侧栏、推荐阅读', blocks: ['nav-search', 'content-article', 'content-pullquote', 'content-side-note', 'card-hlist', 'form-newsletter', 'footer-center'] },
-  { name: '导航站', note: '搜索加一排排链接', blocks: ['search-tags', 'heading-sub', 'features', 'social', 'footer-simple'] },
-  { name: '简历', note: '头像、经历、技能', blocks: ['hero-split', 'timeline', 'progress', 'social', 'footer-simple'] },
-  { name: '公司介绍', note: '团队、步骤、地址', blocks: ['nav-left', 'hero-photo', 'steps', 'team', 'logos', 'map-link', 'footer-cols', 'top-button'] },
-  { name: '作品集', note: '图片墙和联系方式', blocks: ['nav-center', 'carousel', 'gallery', 'form-contact', 'footer-simple'] },
-  { name: '个人主页', note: '自我介绍、作品、联系方式', blocks: ['nav-center', 'hero-split', 'heading-sub', 'gallery', 'form-contact', 'footer-simple'] },
-  { name: '产品介绍', note: '首屏、特点、价格、问答', blocks: ['nav-button', 'hero-center', 'features', 'stats', 'pricing', 'faq', 'cta', 'footer-cols'] },
-  { name: '搜索首页', note: '一个大搜索框', blocks: ['nav-left', 'search-big', 'features', 'footer-simple'] },
-  { name: '活动页', note: '大图、倒计时、时间线', blocks: ['hero-photo', 'countdown', 'timeline', 'form-news', 'footer-simple'] },
-  { name: '文章页', note: '标题、段落、图片、引用', blocks: ['nav-dark', 'heading', 'paragraph', 'image', 'quote', 'paragraph', 'footer-simple'] },
-];
+/* A whole page from library/starts.py: its blocks with their own words, and the names its menu jumps to */
+function startBlocks(start) {
+  return start.blocks.filter((b) => CP.byId[b.type]).map((b) => {
+    const n = makeNode(b.type);
+    Object.assign(n.values, b.values);
+    if (b.anchor) n.anchor = b.anchor;
+    return n;
+  });
+}
 
 function fillStarts() {
   const box = $('starts');
   box.innerHTML = '';
   const list = document.createElement('div');
   list.className = 'starts';
-  for (const s of STARTS) {
+  for (const s of CP.lib.starts) {
     const b = document.createElement('button');
     b.className = 'start';
     const shot = document.createElement('div');
     shot.className = 'shot' + (s.blocks.length ? '' : ' blank');
-    if (s.blocks.length) shadowShot(shot, s.blocks.filter((t) => CP.byId[t]).map((t) => sampleNode(CP.byId[t])), 1280, '.cp-top{display:none}.cp-slide+.cp-slide{display:none}.cp-anim{opacity:1}');
+    if (s.blocks.length) shadowShot(shot, startBlocks(s), 1280, '.cp-top{display:none}.cp-slide+.cp-slide{display:none}.cp-anim{opacity:1}', { ...blankPage().theme, ...s.theme });
     else shot.innerHTML = icon('plus');
     const name = document.createElement('b');
     name.textContent = s.name;
@@ -959,9 +949,10 @@ function fillStarts() {
     b.append(shot, name, note);
     const swap = () => {
       remember();
-      page.blocks = s.blocks.map(makeNode);
+      page = { ...page, start: s.name, title: s.title, description: s.description, theme: { ...blankPage().theme, ...s.theme }, blocks: startBlocks(s) };
       selected = null;
       changed();
+      if (tab === 'design') fillDesign();
     };
     b.onclick = () => {
       if (page.blocks.length) ask(`换成“${s.name}”？现在的内容可以用“撤销”找回来。`, swap);
@@ -970,7 +961,7 @@ function fillStarts() {
     list.append(b);
   }
   box.append(list);
-  if (tab === 'starts') $('paneNote').textContent = `${STARTS.length} 个`;
+  if (tab === 'starts') $('paneNote').textContent = `${CP.lib.starts.length} 个`;
   requestAnimationFrame(() => fitShots(box, false));
 }
 
@@ -1170,6 +1161,34 @@ function pagePanel(box) {
   const about = bind(document.createElement('textarea'), () => page.description || '', (v) => { page.description = v; });
   about.rows = 3;
   field(intro, '网页简介', about, '搜索引擎和分享链接时会显示这段话');
+  const lang = document.createElement('select');
+  for (const [code, name] of [['zh-CN', '中文'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano'], ['pt', 'Português']]) lang.append(new Option(name, code));
+  lang.value = page.lang || 'zh-CN';
+  lang.onchange = () => { remember(); page.lang = lang.value; changed(); };
+  field(intro, '网页的语言', lang, '告诉浏览器和读屏软件这是哪国话');
+  const address = bind(document.createElement('input'), () => page.url || '', (v) => { if (v.trim()) page.url = v.trim(); else delete page.url; });
+  address.placeholder = 'https://example.com';
+  field(intro, '网址', address, '上线以后的地址；填了，分享卡片和搜索引擎才认得');
+  const share = document.createElement('div');
+  share.className = 'picture';
+  share.innerHTML = '<span class="pv"></span>';
+  if (page.share) share.firstChild.style.backgroundImage = `url("${String(page.share).replace(/"/g, '%22')}")`;
+  const pick = document.createElement('button');
+  pick.className = 'line';
+  pick.innerHTML = `${icon('image')}<span>选图</span>`;
+  pick.onclick = () => { imageTarget = { node: { values: page }, key: 'share' }; $('pickImage').click(); };
+  share.append(pick);
+  if (page.share) {
+    const off = document.createElement('button');
+    off.className = 'line';
+    off.innerHTML = '<span>不用这张</span>';
+    off.onclick = () => { remember(); delete page.share; changed(); };
+    share.append(off);
+  }
+  field(intro, '分享图', share, '别人转发链接时看到的图；不选就用网页开头那一屏');
+  const icp = bind(document.createElement('input'), () => page.icp || '', (v) => { if (v.trim()) page.icp = v.trim(); else delete page.icp; });
+  icp.placeholder = '某ICP备00000000号';
+  field(intro, '备案号', icp, '在国内的服务器上线要写；会放在最下面，并链到备案网站');
   const keys = document.createElement('div');
   keys.className = 'keys';
   for (const [what, ...ks] of [['撤销 / 重做', 'Ctrl', 'Z', 'Y'], ['复制一份', 'Ctrl', 'D'], ['上移 / 下移', 'Alt', '↑', '↓'], ['删除', 'Delete'], ['取消选择', 'Esc'], ['找组件', '/']]) {
@@ -1273,6 +1292,9 @@ function panel() {
   field(look, '出现', segs(ANIM_CHOICES, () => s.anim || '', (v) => { if (v) s.anim = v; else delete s.anim; }), '滚动到这里时怎么出现；在“预览”里能看到');
   field(look, '背景色', colorControl(() => s.bg, (v) => { if (v) s.bg = v; else delete s.bg; }));
   field(look, '文字色', colorControl(() => s.color, (v) => { if (v) s.color = v; else delete s.color; }));
+  const spot = bind(document.createElement('input'), () => node.anchor || '', (v) => { const w = v.trim().replace(/^#/, '').replace(/[^\w-]/g, ''); if (w) node.anchor = w; else delete node.anchor; });
+  spot.placeholder = 'menu';
+  field(look, '跳转名', spot, '菜单里把链接写成 #menu，点了就滚到这里；只用英文字母和数字');
   look.append(toggle('阴影', () => !!s.shadow, (v) => { if (v) s.shadow = true; else delete s.shadow; }));
   if (keepId === selected) box.scrollTop = scroll;
 }
@@ -1351,6 +1373,7 @@ function saveProject(then) {
         dirty = false;
       }
       buttons();
+      fillPages();
       toast(where ? `存好了：${where}` : '没有保存', !!where);
       if (typeof then === 'function') then(where);
     });
@@ -1365,6 +1388,102 @@ function exportPage() {
   const html = cpDocument(page);
   if (bridge) bridge.exportHtml(html, (where) => toast(where ? `导出了：${where}` : '没有导出', !!where));
   else download('index.html', html, 'text/html');
+}
+
+/* Before a page goes out: what a visitor would stumble over, each a click away, and the two ways to take it along. */
+function showExport() {
+  if (!bridge) { exportPage(); return; }
+  bridge.launch(JSON.stringify(page), (text) => {
+    const list = JSON.parse(text || '[]');
+    const box = $('launchList');
+    box.innerHTML = '';
+    $('launchHead').textContent = list.length ? `上线前还有 ${list.length} 处要看` : '可以上线了';
+    for (const n of list) {
+      const row = document.createElement(n.id ? 'button' : 'div');
+      row.className = 'launchRow';
+      row.innerHTML = '<i></i><span></span>' + (n.id ? '<em>去改</em>' : '');
+      row.querySelector('span').textContent = n.text;
+      if (n.id) row.onclick = () => { $('exportBox').close(); select(n.id); const at = doc().querySelector(`[data-node="${n.id}"]`); if (at) at.scrollIntoView({ block: 'center' }); };
+      box.append(row);
+    }
+    if (!list.length) box.innerHTML = '<p class="note">没有查出示例文字、断掉的链接和没有去处的表单。发出去之前，再在手机上看一眼。</p>';
+    $('exportBox').showModal();
+  });
+}
+
+function exportSite() {
+  $('exportSite').disabled = true;
+  saveProject((where) => {
+    if (!where) { $('exportSite').disabled = false; return; }
+    $('launchHead').textContent = '正在打包…';
+    bridge.exportSite((text) => {
+      const r = JSON.parse(text || '{}');
+      $('exportSite').disabled = false;
+      $('exportBox').close();
+      toast(r.ok ? `导出了：${r.path}` : r.error || '没有导出', !!r.ok);
+    });
+  });
+}
+
+/* --- several pages: page.json is the first one, the others lie in pages/ and are opened from the list in the bar ------------ */
+
+function fillPages() {
+  const pick = $('pagePick');
+  if (!bridge) { pick.hidden = true; return; }
+  bridge.pages((text) => {
+    const r = JSON.parse(text || '{}');
+    pick.hidden = !r.folder;
+    pick.innerHTML = '';
+    for (const it of r.pages || []) pick.append(new Option(it.name === 'index' ? TR('首页') : `${it.title} · ${it.name}.html`, it.name));
+    pick.append(new Option(TR('＋ 加一页'), '+'));
+    pick.value = r.now || 'index';
+  });
+}
+
+function opened(text) {
+  /* another file is on the canvas: what was done to the one before is no history of this one */
+  lastSaved = text;
+  dirty = false;
+  history = [];
+  future = [];
+  loadPage(text, false);
+  fillPages();
+}
+
+function turnPage(name) {
+  const go = () => {
+    if (name === '+') {
+      $('newBox').showModal();
+      $('newName').value = '';
+      $('newTitle').value = '';
+      $('newTitle').focus();
+      return;
+    }
+    bridge.turnTo(name, (text) => { if (text) opened(text); });
+  };
+  if (dirty) saveProject((where) => { if (where) go(); else fillPages(); }); else go();
+}
+
+function addPage() {
+  const name = $('newName').value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || name === 'index') { toast('网址里的名字只能用英文字母、数字和横线，比如 about', false); return; }
+  /* the menu, the footer and the colours of this page go along: a site looks like one site */
+  const home = `${$('pagePick').value || 'index'}.html`;
+  const keep = (g) => page.blocks.filter((n) => kindOf[n.type] === g).map((n) => {
+    const c = freshIds(JSON.parse(JSON.stringify(n)));
+    for (const k of Object.keys(c.values || {})) c.values[k] = String(c.values[k]).replace(/(^|\|)#(?=[A-Za-z])/gm, `$1${home}#`);  // #menu is a place on the page they come from
+    return c;
+  });
+  const title = $('newTitle').value.trim() || name;
+  const head = makeNode('heading-sub' in CP.byId ? 'heading-sub' : 'heading');
+  if ('title' in head.values) head.values.title = title;
+  const fresh = { ...blankPage(), title, lang: page.lang, theme: page.theme, ...(page.icp ? { icp: page.icp } : {}), blocks: [...keep('nav'), head, ...keep('footer')] };
+  bridge.addPage(name, JSON.stringify(fresh, null, 1), (text) => {
+    if (!text) { toast('已经有这个名字的页面了', false); return; }
+    $('newBox').close();
+    opened(text);
+    toast(`加好了，网址是 ${name}.html`);
+  });
 }
 
 function preview() {
@@ -1532,7 +1651,7 @@ function sendBackend() {
     log.textContent = '交给 Lumen…\n';
     bridge.backend(briefNow(), (started) => {
       if (!started) {
-        log.textContent += '没有开始：没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。\n';
+        log.textContent += '没有开始：没有找到 Lumen。\n';
         $('sendBackend').disabled = false;
       }
     });
@@ -1626,7 +1745,14 @@ function wire() {
   $('undo').onclick = undo;
   $('redo').onclick = redo;
   $('save').onclick = () => saveProject();
-  $('export').onclick = exportPage;
+  $('export').onclick = showExport;
+  $('closeExport').onclick = () => $('exportBox').close();
+  $('exportOne').onclick = () => { $('exportBox').close(); exportPage(); };
+  $('exportSite').onclick = exportSite;
+  $('pagePick').onchange = (e) => turnPage(e.target.value);
+  $('newNo').onclick = () => { $('newBox').close(); fillPages(); };
+  $('newYes').onclick = addPage;
+  $('newBox').addEventListener('cancel', fillPages);
   $('preview').onclick = preview;
   $('backend').onclick = showBackend;
   $('closeBackend').onclick = () => $('backendBox').close();
@@ -1642,7 +1768,7 @@ function wire() {
   $('find').addEventListener('input', (e) => fillParts(e.target.value));
   $('find').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; fillParts(''); e.target.blur(); } });
   $('open').onclick = () => {
-    if (bridge) bridge.open((text) => { if (text) loadPage(text, true); });
+    if (bridge) bridge.open((text) => { if (text) opened(text); });
     else $('pickJson').click();
   };
   $('pickJson').addEventListener('change', async (e) => {
@@ -1684,6 +1810,8 @@ function wire() {
     };
   });
   const thin = () => window.matchMedia('(max-width: 1000px)').matches;
+  const rail = document.querySelector('.rail');  // its words can be put into another language after it was drawn
+  new ResizeObserver(() => rail.parentNode.style.setProperty('--rail', `${rail.offsetWidth}px`)).observe(rail);
   document.querySelectorAll('[data-tab]').forEach((b) => {
     b.onclick = () => {
       const again = b.classList.contains('on') && document.body.classList.contains('open-left');
@@ -1752,6 +1880,7 @@ function begin() {
           loadPage(t, false);
         }
         buttons();
+        fillPages();
       });
       follow();
     });

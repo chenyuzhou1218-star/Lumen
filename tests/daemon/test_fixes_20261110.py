@@ -273,11 +273,13 @@ def test_11_delete_removes_a_stored_key_and_is_quiet_when_none(monkeypatch):
 def test_13_npm_is_found_by_its_full_path(monkeypatch):
     import shutil
 
+    from codedoctor import programs
     from codedoctor.agents import testrun
 
     monkeypatch.setattr(shutil, "which", lambda name: "C:/Program Files/nodejs/npm.CMD" if name == "npm" else None)
     assert testrun._argv("npm test") == ["C:/Program Files/nodejs/npm.CMD", "test"]
-    assert testrun._argv("python -m pytest") [0] == "python"  # not on PATH here: left as it was
+    # not on PATH here: left as it was; Linux and a Mac have one of their own to give (programs.python)
+    assert testrun._argv("python -m pytest")[0] == ("python" if os.name == "nt" else programs.python() or "python")
 
 
 def test_13_npm_test_really_runs_when_npm_is_installed(make_config, project):

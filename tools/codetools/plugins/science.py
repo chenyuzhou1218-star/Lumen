@@ -1,4 +1,5 @@
-"""Numbers and thinking: exact maths, circuits, logic, physics, plans, spreadsheets, notes."""
+"""Numbers and thinking: exact maths, circuits, logic, physics; project plans (listed under 开发) and notes (under 写作).
+Spreadsheets went to CodeData (kit/xlsx.py, 2026-12-20)."""
 from __future__ import annotations
 
 import ast
@@ -10,8 +11,6 @@ import math
 from pathlib import Path
 import re
 import statistics
-import zipfile
-from xml.sax.saxutils import escape
 
 from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
 
@@ -51,35 +50,53 @@ def _value(node, names):
             if node.func.id == 'factorial' and int(args[0]) > 5000:
                 raise Stop('阶乘太大了，最多 5000!')
             return FUNCS[node.func.id](*[int(v) for v in args])
-        return FUNCS[node.func.id](*[float(v) for v in args])
+        if node.func.id == 'round':
+            return round(args[0], int(args[1])) if len(args) > 1 else round(args[0])
+        try:
+            return FUNCS[node.func.id](*[float(v) for v in args])
+        except TypeError as e:
+            raise Stop(f'{node.func.id} 的个数不对') from e
     raise Stop(f'不认识：{ast.unparse(node) if isinstance(node, ast.AST) else node}')
 
 
 def evaluate(text: str, names: dict | None = None):
     try:
-        tree = ast.parse(text.strip().replace('^', '**').replace('×', '*').replace('÷', '/'), mode='eval')
+        plain = text.strip().replace('^', '**').replace('×', '*').replace('÷', '/').replace('（', '(').replace('）', ')').replace('，', ',').replace('−', '-')
+        plain = re.sub(r'(\d+)!(?!=)', r'factorial(\1)', re.sub(r'(\d+(?:\.\d+)?)\s*%(?!\s*[\w(.])', r'(\1/100)', plain))  # 10! and 15%
+        plain = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', plain) if '(' not in plain else plain  # 1,200
+        tree = ast.parse(plain, mode='eval')
     except SyntaxError as e:
         raise Stop(f'算式写错了：{text}') from e
     try:
         return _value(tree, {**NAMES, **(names or {})})
     except ZeroDivisionError as e:
         raise Stop('除以零了') from e
+    except OverflowError as e:
+        raise Stop('数字太大，算不出来') from e
+    except ValueError as e:
+        raise Stop('这里没有实数结果（比如负数开平方、负数取对数）') from e
 
 
 def calc(a, out):
-    """Fractions stay exact: 1/3 + 1/6 is 1/2, not 0.5000000001."""
-    lines = []
-    names = {}
-    for line in str(need(a, 'text', '算式')).splitlines():
-        if not line.strip():
+    """Fractions stay exact: 1/3 + 1/6 is 1/2, not 0.5000000001. A line that is wrong says so and the others are still worked out."""
+    lines, wrong, names = [], [], {}
+    for n, line in enumerate(str(need(a, 'text', '算式')).splitlines(), 1):
+        if not line.strip() or line.strip().startswith('#'):
             continue
         m = re.match(r'^\s*([A-Za-z_一-鿿]\w*)\s*=(?!=)(.+)$', line)
-        v = evaluate(m.group(2) if m else line, names)
+        try:
+            v = evaluate(m.group(2) if m else line, names)
+        except Stop as e:
+            wrong.append(f'第 {n} 行 {line.strip()}：{e}')
+            lines.append(f'{line.strip()}  =  ？')
+            continue
         if m:
             names[m.group(1)] = v
         shown = f'{v}' + (f'  ≈ {float(v):.10g}' if isinstance(v, Fraction) and v.denominator != 1 else '')
         lines.append(f'{line.strip()}  =  {shown}')
-    return done(*lines)
+    if wrong and len(wrong) == len(lines):
+        raise Stop('；'.join(wrong[:4]))
+    return done(*lines, warnings=wrong)
 
 
 def solve_eq(a, out):
@@ -239,11 +256,38 @@ def _unit(name: str) -> str:
     return ALIASES.get(n, ALIASES.get(n.lower(), n))
 
 
+def _measure(name: str) -> tuple:
+    """(how many of the base, {base: power}) of 千米/小时, kg/m3, 米每秒 or 平方米: units put together from the ones in UNITS."""
+    size, dims = 1.0, {}
+    for i, part in enumerate(re.split(r'\s*[/／每]\s*', name)):
+        for bit in re.split(r'\s*[*·×]\s*', part):
+            m = re.match(r'^(.+?)(?:\^?([23])|([²³]))?$', bit.strip())
+            power = (int(m.group(2)) if m.group(2) else {'²': 2, '³': 3}.get(m.group(3), 1)) if m else 1
+            u, unit = _unit(bit), None
+            if not any(u in t for t in UNITS.values()) and m:
+                u = _unit(m.group(1))
+            else:
+                power = 1
+            for kind, table in UNITS.items():
+                if u in table:
+                    unit = (kind, table[u])
+            if unit is None:
+                raise KeyError(bit)
+            kind, k = unit
+            base = {'面积': (1.0, {'长度': 2}), '体积': (.001, {'长度': 3}), '速度': (1.0, {'长度': 1, '时间': -1})}.get(kind, (1.0, {kind: 1}))
+            sign = -power if i else power
+            size *= (k * base[0]) ** sign
+            for d, p in base[1].items():
+                dims[d] = dims.get(d, 0) + p * sign
+    return size, {d: p for d, p in dims.items() if p}
+
+
 def units(a, out):
     """A value from one unit to another (lengths, weights, areas, volumes, time, speed, energy, power, pressure, angles, data,
-    temperatures), Chinese or English names, with the value in every unit of its kind."""
+    temperatures), Chinese or English names, put together too (千米/小时, kg/m3), with the value in every unit of its kind."""
     v = number(a, 'value', 1)
-    src, dst = _unit(need(a, 'from', '原单位')), _unit(need(a, 'to', '目标单位'))
+    said = str(need(a, 'from', '原单位')).strip(), str(need(a, 'to', '目标单位')).strip()
+    src, dst = map(_unit, said)
     if src in TEMPS and dst in TEMPS:
         c = {'摄氏': v, '华氏': (v - 32) / 1.8, '开尔文': v - 273.15}[src]
         conv = {'摄氏': c, '华氏': c * 1.8 + 32, '开尔文': c + 273.15}
@@ -254,11 +298,14 @@ def units(a, out):
         if src in table and dst in table:
             base = v * table[src]
             return done(f'{v:g} {src} = {base / table[dst]:.10g} {dst}', table=[['单位', f'{v:g} {src} 是']] + [[k, f'{base / f:.6g}'] for k, f in table.items()])
-    known = [k for k in (src, dst) if not any(k in t for t in UNITS.values()) and k not in TEMPS]
-    if known:
+    try:
+        (one, dims), (two, other) = map(_measure, said)
+    except KeyError as e:
         listing = '；'.join(f'{k}：{"、".join(t)}' for k, t in UNITS.items())
-        raise Stop(f'不认识的单位：{"、".join(known)}。有：{listing}')
-    raise Stop(f'{src} 和 {dst} 不是同一种量，换算不了')
+        raise Stop(f'不认识的单位：{e.args[0]}。可以用 / 拼起来，比如 千米/小时。有：{listing}') from e
+    if dims != other:
+        raise Stop(f'{said[0]} 和 {said[1]} 不是同一种量，换算不了')
+    return done(f'{v:g} {said[0]} = {v * one / two:.10g} {said[1]}')
 
 
 # --- circuits ----------------------------------------------------------------------------------------------------------
@@ -837,174 +884,6 @@ def plan(a, out):
                 table=rows, files=[path, ics, table_csv], pictures=[path])
 
 
-# --- a spreadsheet -----------------------------------------------------------------------------------------------------
-
-def _col(n: int) -> str:
-    out = ''
-    n += 1
-    while n:
-        n, r = divmod(n - 1, 26)
-        out = chr(65 + r) + out
-    return out
-
-
-def _xl_eval(formula: str, cells: dict):
-    """A formula's value, for the simple ones a table needs: + - * / ^, cell references, and SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS
-    over cells and ranges. Anything else returns None, and Excel works it out when it opens the file."""
-    def ref(col: str, row: str):
-        v = cells.get(f'{col}{row}')
-        if isinstance(v, str) and v.startswith('='):
-            v = _xl_eval(v[1:], cells)
-        return v
-
-    def rng(a, b):
-        ca, ra = re.match(r'([A-Z]+)(\d+)', a).groups()
-        cb, rb = re.match(r'([A-Z]+)(\d+)', b).groups()
-        cols = [_col(i) for i in range(_colnum(ca), _colnum(cb) + 1)]
-        vals = [ref(c, str(r)) for c in cols for r in range(int(ra), int(rb) + 1)]
-        return [v for v in vals if isinstance(v, (int, float))]
-
-    fns = {'SUM': lambda *x: sum(_flat(x)), 'AVERAGE': lambda *x: sum(_flat(x)) / len(_flat(x)), 'MIN': lambda *x: min(_flat(x)),
-           'MAX': lambda *x: max(_flat(x)), 'COUNT': lambda *x: len(_flat(x)), 'ROUND': lambda v, d=0: round(v, int(d)), 'ABS': abs}
-    expr = re.sub(r'\b([A-Z]+\d+):([A-Z]+\d+)\b', lambda m: f'R("{m.group(1)}","{m.group(2)}")', formula.replace('^', '**'))
-    expr = re.sub(r'(?<!["\w])([A-Z]{1,3})(\d+)\b(?!["(])', lambda m: f'C("{m.group(1)}","{m.group(2)}")', expr)
-    try:
-        tree = ast.parse(expr, mode='eval')
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id not in fns and node.id not in ('R', 'C'):
-                return None
-            if isinstance(node, (ast.Attribute, ast.Subscript, ast.Lambda)):
-                return None
-        v = eval(compile(tree, '<formula>', 'eval'), {'__builtins__': {}}, {**fns, 'R': rng, 'C': ref})  # names checked above: only these functions
-        return v if isinstance(v, (int, float)) and math.isfinite(v) else None
-    except (SyntaxError, TypeError, ValueError, ZeroDivisionError, KeyError, AttributeError):
-        return None
-
-
-def _flat(x):
-    out = []
-    for v in x:
-        out.extend(_flat(v) if isinstance(v, (list, tuple)) else [v] if isinstance(v, (int, float)) else [])
-    return out
-
-
-def _colnum(s: str) -> int:
-    n = 0
-    for ch in s:
-        n = n * 26 + ord(ch) - 64
-    return n - 1
-
-
-NUMBER_FORMATS = {'¥': (164, '"¥"#,##0.00'), '$': (165, '"$"#,##0.00'), '%': (10, None), ',': (4, None), 'date': (14, None)}
-
-
-def sheet(a, out):
-    """A real .xlsx from a table written as text: numbers are numbers (¥12.5, 30%, 1,200 and dates too), =SUM(...) stays a formula
-    with its value already worked out, the header is bold on a tint and frozen, columns are as wide as what is in them."""
-    rows = [[c.strip() for c in line.split('|')] for line in str(need(a, 'text', '表格')).splitlines() if line.strip()]
-    if not rows:
-        raise Stop('一行一行写，列之间用 | 隔开')
-    cells, kinds = {}, {}
-    for r, row in enumerate(rows, 1):
-        for c, v in enumerate(row):
-            ref = f'{_col(c)}{r}'
-            if v.startswith('='):
-                cells[ref] = v
-            elif m := re.fullmatch(r'([¥$])\s?(-?[\d,]+(?:\.\d+)?)', v):
-                cells[ref], kinds[ref] = float(m.group(2).replace(',', '')), m.group(1)
-            elif m := re.fullmatch(r'(-?\d+(?:\.\d+)?)%', v):
-                cells[ref], kinds[ref] = float(m.group(1)) / 100, '%'
-            elif re.fullmatch(r'-?\d{1,3}(,\d{3})+(\.\d+)?', v):
-                cells[ref], kinds[ref] = float(v.replace(',', '')), ','
-            elif re.fullmatch(r'-?\d+(\.\d+)?', v):
-                cells[ref] = float(v) if '.' in v else int(v)
-            elif m := re.fullmatch(r'(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?', v):
-                from datetime import date as _d
-                try:
-                    cells[ref] = (_d(int(m.group(1)), int(m.group(2)), int(m.group(3))) - _d(1899, 12, 30)).days
-                    kinds[ref] = 'date'
-                except ValueError:
-                    cells[ref] = v
-            elif v:
-                cells[ref] = v
-    xml, strings, computed, unknown = [], [], 0, 0
-    styles = {None: 0}
-    style_list = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>', '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>']
-
-    def style_of(kind, bold=False):
-        key = (kind, bold)
-        if key not in styles:
-            fmt = NUMBER_FORMATS[kind][0] if kind else 0
-            style_list.append(f'<xf numFmtId="{fmt}" fontId="{1 if bold else 0}" fillId="0" borderId="{1 if bold else 0}" xfId="0" applyNumberFormat="1"' + (' applyFont="1" applyBorder="1"' if bold else '') + '/>')
-            styles[key] = len(style_list) - 1
-        return styles[key]
-
-    last_row = len(rows)
-    total_row = bool(rows[-1]) and str(rows[-1][0]).strip() in ('合计', '总计', '小计', 'Total', 'Sum')
-    widths = {}
-    for r, row in enumerate(rows, 1):
-        out_cells = []
-        for c, _ in enumerate(row):
-            ref = f'{_col(c)}{r}'
-            v = cells.get(ref)
-            if v is None or v == '':
-                continue
-            bold = r == 1 or (total_row and r == last_row)
-            kind = kinds.get(ref)
-            if isinstance(v, str) and v.startswith('='):
-                val = _xl_eval(v[1:], cells)
-                # the format of what it refers to: a product of money is money, a sum of money is money
-                near = next((kinds[x] for x in re.findall(r'[A-Z]{1,3}\d+', v) if kinds.get(x) in ('¥', '$', ',')), None)
-                if near:
-                    kinds[ref] = near
-                s = 1 if r == 1 else style_of(near, bold) if near or bold else 0
-                cached = f'<v>{val:g}</v>' if isinstance(val, (int, float)) else ''
-                computed += cached != ''
-                unknown += cached == ''
-                out_cells.append(f'<c r="{ref}"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><f>{escape(v[1:])}</f>{cached}</c>')
-                shown = f'{val:,.2f}' if isinstance(val, float) else str(val)
-            elif isinstance(v, (int, float)):
-                s = 1 if r == 1 else style_of(kind, bold) if kind or bold else 0
-                out_cells.append(f'<c r="{ref}"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><v>{v}</v></c>')
-                shown = f'{v:,.2f}'
-            else:
-                if v not in strings:
-                    strings.append(v)
-                s = 1 if r == 1 else style_of(None, True) if bold else 0
-                out_cells.append(f'<c r="{ref}" t="s"{f" s={chr(34)}{s}{chr(34)}" if s else ""}><v>{strings.index(v)}</v></c>')
-                shown = v
-            w = sum(2 if '一' <= ch <= '鿿' else 1 for ch in str(shown)) + 3
-            widths[c] = max(widths.get(c, 8), min(60, w))
-        xml.append(f'<row r="{r}">{"".join(out_cells)}</row>')
-    cols = ''.join(f'<col min="{i + 1}" max="{i + 1}" width="{widths.get(i, 10)}" customWidth="1"/>' for i in range(max(map(len, rows))))
-    NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
-    path = out / 'table.xlsx'
-    fmts = ''.join(f'<numFmt numFmtId="{fid}" formatCode="{escape(code, {chr(34): "&quot;"})}"/>' for fid, code in NUMBER_FORMATS.values() if code)
-    name = escape(str(a.get('name') or '表格'))[:31]
-    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
-                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                   '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')
-        z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        z.writestr('xl/workbook.xml', f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{name}" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>')
-        z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-        z.writestr('xl/worksheets/sheet1.xml', f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>{cols}</cols><sheetData>{"".join(xml)}</sheetData>'
-                   f'<autoFilter ref="A1:{_col(max(map(len, rows)) - 1)}{last_row}"/></worksheet>' if a.get('filter', True) and last_row > 1 else
-                   f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>{cols}</cols><sheetData>{"".join(xml)}</sheetData></worksheet>')
-        z.writestr('xl/sharedStrings.xml', f'<?xml version="1.0" encoding="UTF-8"?><sst xmlns="{NS}" count="{len(strings)}" uniqueCount="{len(strings)}">' + ''.join(f'<si><t xml:space="preserve">{escape(s)}</t></si>' for s in strings) + '</sst>')
-        z.writestr('xl/styles.xml', f'<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{NS}"><numFmts count="{fmts.count("<numFmt ")}">{fmts}</numFmts>'
-                   '<fonts count="2"><font><sz val="11"/><name val="Microsoft YaHei"/></font><font><b/><sz val="11"/><name val="Microsoft YaHei"/></font></fonts>'
-                   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2FA"/></patternFill></fill></fills>'
-                   '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFC8CED8"/></bottom><diagonal/></border></borders>'
-                   f'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="{len(style_list)}">{"".join(style_list)}</cellXfs></styleSheet>')
-    lines = [f'{len(rows)} 行 {max(map(len, rows))} 列的表格']
-    if computed or unknown:
-        lines.append(f'{computed} 个公式已经算好值，打开就能看到')
-        if unknown:
-            lines.append(f'{unknown} 个公式要 Excel 打开时再算')
-    return done(*lines, files=[path])
-
-
 # --- notes ------------------------------------------------------------------------------------------------------------
 
 def _force_layout(names: list, pairs: list, seed: str, w: float, h: float) -> dict:
@@ -1229,7 +1108,7 @@ PLUGINS = [
                help='Simulates a pendulum with the full equation (not the small-angle shortcut): the real period against the textbook formula, the swing decaying with damping, an animation beside the angle-over-time curve.',
                example={'length': 2, 'angle': 60, 'damp': 0.05}, output='pendulum.gif, pendulum.png, lines with the period')],
            use='Physics simulations: projectile with air drag, pendulum with large angles, as animations with numbers'),
-    Plugin('plan', '项目排期', '科学', '任务和依赖算出日期、关键路径和甘特图', [
+    Plugin('plan', '项目排期', '开发', '任务和依赖算出日期、关键路径和甘特图', [
         Action('make', '排期', [Field('text', '名字|天数|前置任务', 'area', '设计|3|\n开发|7|设计\n测试|3|开发\n文档|2|设计\n上线|1|测试,文档',
                                     hint='one task a line: name|days|tasks it waits for (comma separated, may be empty); days may be fractions'),
                               Field('start', '开始日期', value='', hint='YYYY-MM-DD; empty means today'),
@@ -1239,15 +1118,7 @@ PLUGINS = [
                example={'text': '需求|2|\n设计|3|需求\n后端|8|设计\n前端|6|设计\n联调|3|后端,前端\n上线|1|联调', 'start': '2027-01-04', 'workdays': True},
                output='plan.png (Gantt), plan.ics (import into Outlook/Google/Apple calendar), plan.csv, a table with dates and slack')],
            use='Project scheduling: dates, critical path, slack, Gantt chart and a calendar file from tasks and dependencies'),
-    Plugin('sheet', '做 Excel', '科学', '用文字写表格，生成真的 .xlsx，公式也能算', [
-        Action('make', '生成', [Field('name', '表名', value='表格', hint='the sheet name, up to 31 characters'),
-                               Field('text', '用 | 分列，公式写 =', 'area', '产品|数量|单价|金额\n茶|3|¥20|=B2*C2\n咖啡|2|¥30|=B3*C3\n合计|||=SUM(D2:D3)',
-                                     hint='one row a line, cells separated by |; the first row is the header; numbers, ¥12.5 / $3 money, 15% percentages, 1,200 and 2026-12-20 dates become real values; =formulas are kept (SUM AVERAGE MIN MAX COUNT ROUND ABS and arithmetic are also pre-computed); a last row starting 合计/总计 is bold')], sheet,
-               sample={'text': '产品|数量|单价|金额\n茶|3|¥20|=B2*C2\n合计|||=SUM(D2:D2)'},
-               help='Makes a real Excel file from a table written as text: typed numbers, money and percent formats, dates, formulas with their values already worked out, a bold frozen header with a filter, columns as wide as their contents.',
-               example={'name': '报价单', 'text': '项目|数量|单价|小计\n设计|1|¥8000|=B2*C2\n开发|20|¥1200|=B3*C3\n合计|||=SUM(D2:D3)'},
-               output='table.xlsx')], use='Excel files from text tables: formats, dates, formulas with values, frozen header'),
-    Plugin('notes', '笔记关系图', '科学', '分析 Markdown 笔记的 [[链接]]，找孤岛和断链', [
+    Plugin('notes', '笔记关系图', '写作', '分析 Markdown 笔记的 [[链接]]，找孤岛和断链', [
         Action('map', '分析', [Field('folder', '笔记文件夹', 'folder', hint='a folder of .md notes linked with [[note name]] (Obsidian, Logseq style), subfolders included')], notes,
                sample={'_setup': _notes},
                help='Maps a Markdown notes vault: which notes link to which, groups of connected notes, the most linked ones, links to notes that do not exist, and notes nothing links to.',

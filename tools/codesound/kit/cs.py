@@ -10,6 +10,8 @@ import random
 import re
 import sys
 
+import listen
+import master as mastering
 import synth
 from synth import DRUMS, INSTRUMENTS, ROLE_LOUDNESS
 
@@ -85,6 +87,9 @@ class Song:
         self.loop = False
         self.fade_in = self.fade_out = 0.0
         self.level = -16.0
+        self.even = False
+        self.length = 0.0
+        self.mastered: dict = {}
         self.shift = 0
         self.tempo_changes: list = []
 
@@ -108,11 +113,17 @@ def _fresh() -> None:
     S = Song()
 
 
-def compose(style='古风', seconds=90, seed=1) -> dict:
-    """A whole piece by rule, in a style: 古风 战斗 史诗 悬疑 轻音乐 田园 电子 合成器 摇滚 爵士 芯片 儿歌 冥想 菜单. Another seed is another piece."""
+def compose(style='古风', seconds=90, seed=1, loop=None) -> dict:
+    """A whole piece by rule, in a style: 古风 战斗 史诗 悬疑 轻音乐 田园 电子 合成器 摇滚 爵士 芯片 儿歌 冥想 菜单. Another seed is another piece.
+    loop=True: no opening and no end, for a game."""
     import compose as writer
 
-    return writer.compose(sys.modules[__name__], style, seconds, seed)
+    return writer.compose(sys.modules[__name__], style, seconds, seed, loop)
+
+
+def length(seconds: float) -> None:
+    """The finished file is exactly this long: what still sounds then is faded out over the last second and a half. For a film of 30 seconds."""
+    S.length = float(seconds)
 
 
 def fade(fade_in=0.0, out=0.0) -> None:
@@ -120,11 +131,14 @@ def fade(fade_in=0.0, out=0.0) -> None:
     S.fade_in, S.fade_out = fade_in, out
 
 
-def master(level='标准') -> None:
-    """How loud the finished song is: 轻柔 (-20 dB, for reading), 标准 (-16), 响亮 (-13, for a video or a game)."""
-    if level not in LEVELS:
-        raise SongError(f'响度有：{"、".join(LEVELS)}')
-    S.level = LEVELS[level]
+def master(level='标准', even=None) -> None:
+    """How loud the finished song is, in LUFS: 轻柔 (-20, under a voice), 标准 (-16), 平台 (-14, what video sites and music services play at), 响亮 (-12).
+    even=True also evens the tone out: a bass too heavy or a middle too dull is corrected by a few dB."""
+    if level not in mastering.LEVELS:
+        raise SongError(f'响度有：{"、".join(mastering.LEVELS)}')
+    S.level = mastering.LEVELS[level]
+    if even is not None:
+        S.even = bool(even)
 
 
 def transpose(semitones: int) -> None:
@@ -577,7 +591,9 @@ def render(sr: int, progress=None) -> dict:
     kicks = [S.beat_to_s(e['b']) for t in S.tracks if t.instrument == 'drums' for e in t.notes if e['m'] in ('kick', 'war_drum', 'taiko')]
     for index, t in enumerate(S.tracks):
         if progress:
-            progress(f'{t.name} ({index + 1}/{len(S.tracks)})')
+            progress(f'{t.name} ({index + 1}/{len(S.tracks)})', .75 * index / len(S.tracks))
+        if not t.vol:
+            continue
         bus = [0.0] * n
         louder = ROLE_LOUDNESS.get(t.instrument, 1.0)
         for e in t.notes:
@@ -644,25 +660,29 @@ def render(sr: int, progress=None) -> dict:
             send_l = [a + b * t.reverb for a, b in zip(send_l, l_part)]
             send_r = [a + b * t.reverb for a, b in zip(send_r, r_part)]
     if progress:
-        progress('混响')
+        progress('混响', .75)
     if any(send_l):
         wet_l, wet_r = synth.reverb(send_l, send_r, sr, S.reverb_size)
         for i in range(min(n, len(wet_l))):
             left[i] += wet_l[i]
             right[i] += wet_r[i]
     if progress:
-        progress('母带')
-    mastered = _master(left, right)
-    end = _end_of(mastered['left'], mastered['right'], sr)
-    l_out, r_out = mastered['left'], mastered['right']
+        progress('母带', .85)
+    usual = listen.usual(any(t.instrument == 'drums' for t in S.tracks))
     if S.loop:  # what rings on past the end falls over the start, so that a game's music has no seam
         end = int(S.beat_to_s(S.end_beat) * sr)
-        tail_l, tail_r = l_out[end:], r_out[end:]
-        l_out, r_out = l_out[:end], r_out[:end]
-        for i in range(min(len(tail_l), end)):
-            l_out[i] += tail_l[i]
-            r_out[i] += tail_r[i]
-    else:
+        for buf in (left, right):
+            tail = buf[end:]
+            del buf[end:]
+            for i in range(min(len(tail), end)):
+                buf[i] += tail[i]
+    l_out, r_out, S.mastered = mastering.finish(left, right, sr, S.level, S.even, usual, S.loop)
+    if S.length and not S.loop:
+        end = int(S.length * sr)
+        l_out, r_out = (l_out + [0.0] * max(0, end - len(l_out)))[:end], (r_out + [0.0] * max(0, end - len(r_out)))[:end]
+        S.fade_out = S.fade_out or min(1.5, S.length / 6)
+    elif not S.loop:
+        end = _end_of(l_out, r_out, sr)
         l_out, r_out = l_out[:end], r_out[:end]
     total = len(l_out)
     for start, seconds, up in ((0, S.fade_in, True), (total, S.fade_out, False)):
@@ -681,27 +701,6 @@ def _end_of(left: list, right: list, sr: int) -> int:
     while n > 0 and abs(left[n - 1]) < .0006 and abs(right[n - 1]) < .0006:
         n -= 1
     return min(len(left), n + sr // 4)
-
-
-LEVELS = {'轻柔': -20.0, '标准': -16.0, '响亮': -13.0}
-CEILING = .93
-
-
-def _master(left: list, right: list) -> dict:
-    """A clean level: quiet songs up, loud ones down, and the few highest peaks rounded rather than clipped."""
-    energy = sum(a * a + b * b for a, b in zip(left, right)) / max(1, 2 * len(left))
-    rms = math.sqrt(energy)
-    gain = 10 ** (S.level / 20) / rms if rms > 1e-9 else 1.0
-    knee = .7
-    room = CEILING - knee
-
-    def soft(x: float) -> float:
-        a = abs(x)
-        if a <= knee:
-            return x
-        return math.copysign(knee + room * math.tanh((a - knee) / room), x)
-
-    return {'left': [soft(x * gain) for x in left], 'right': [soft(x * gain) for x in right]}
 
 
 def score() -> dict:

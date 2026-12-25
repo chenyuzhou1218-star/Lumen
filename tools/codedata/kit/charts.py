@@ -8,11 +8,11 @@ from __future__ import annotations
 from html import escape
 import math
 
-SERIES = ('#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948')
+SERIES = ('#2458e6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948')
 INK = '#0b0b0b'
-INK2 = '#52514e'
-GRID = '#e5e4df'
-SURFACE = '#fcfcfb'
+INK2 = '#5b6270'
+GRID = '#e7e9ee'
+SURFACE = '#ffffff'
 FONT = "system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif"
 MOST_SERIES = len(SERIES)
 
@@ -41,18 +41,36 @@ def ticks(lo: float, hi: float, count: int = 5) -> list:
     return out
 
 
+def chinese() -> bool:
+    import os
+    return (os.environ.get('LUMEN_LANG') or 'zh').lower().startswith('zh')
+
+
+def _cut(v: float, places: int = 2) -> str:
+    """1,234.5 with no more figures than a reader needs, and none that are zero."""
+    t = f'{v:,.{places}f}'
+    return t.rstrip('0').rstrip('.') if '.' in t else t
+
+
 def short(v: float) -> str:
-    """Whole under 10,000; 10K, 2.5M above."""
+    """375.4万, 1.28亿 for a Chinese reader, 3.75M for others; whole numbers under 10,000 as they are."""
     a = abs(v)
-    if a >= 1e9:
-        return f'{v / 1e9:g}B'
-    if a >= 1e6:
-        return f'{v / 1e6:g}M'
-    if a >= 1e4:
-        return f'{v / 1e3:g}K'
-    if float(v).is_integer():
-        return f'{int(v):,}'
-    return f'{v:,.2f}'.rstrip('0').rstrip('.')
+    if chinese():
+        for size, word in ((1e8, '亿'), (1e4, '万')):
+            if a >= size:
+                n = v / size
+                return _cut(n, 0 if abs(n) >= 1000 else 1 if abs(n) >= 100 else 2) + word
+    else:
+        for size, word in ((1e9, 'B'), (1e6, 'M'), (1e4, 'K')):
+            if a >= size:
+                n = v / (1e3 if word == 'K' else size)
+                return _cut(n, 1 if abs(n) >= 100 else 2) + word
+    return _cut(v, 0 if float(v).is_integer() else 1 if a >= 100 else 2 if a >= 1 else 4)
+
+
+def named(v) -> str:
+    """A label; an empty cell says so instead of None."""
+    return str(v) if v not in (None, '') else '（空）' if chinese() else '(empty)'
 
 
 def _width_of(text: str, size: float) -> float:
@@ -114,11 +132,12 @@ def _fold(series: dict) -> dict:
     rest = [k for k in series if k not in keep]
     length = len(next(iter(series.values())))
     other = [sum((series[k][i] or 0) for k in rest) for i in range(length)]
-    return {**{k: series[k] for k in series if k in keep}, '其他': other}
+    return {**{k: series[k] for k in series if k in keep}, ('其他' if chinese() else 'Other'): other}
 
 
 def bar(labels: list, series, title='', subtitle='', width=720, height=380, unit='') -> str:
     """Upright bars from one baseline. series: a list of numbers, or {name: list} for bars side by side."""
+    labels = [named(x) for x in labels]
     data = _fold(series if isinstance(series, dict) else {'': series})
     names = [k for k in data]
     values = [v for s in data.values() for v in s if v is not None]
@@ -165,7 +184,7 @@ def bar(labels: list, series, title='', subtitle='', width=720, height=380, unit
 
 def hbar(labels: list, values: list, title='', subtitle='', width=720, unit='', sort=True) -> str:
     """Bars lying down, for long names. One series, largest first; the value is at the tip."""
-    pairs = list(zip(labels, values))
+    pairs = [(named(k), v) for k, v in zip(labels, values)]
     if not pairs:
         return empty(title, width, 200)
     if sort:
@@ -174,7 +193,8 @@ def hbar(labels: list, values: list, title='', subtitle='', width=720, unit='', 
     height = 62 + row * len(pairs)
     svg = Svg(width, height, title, subtitle)
     label_room = min(200, max(_width_of(p[0], 12) for p in pairs) + 12)
-    left, right, top = 16 + label_room, width - 70, svg.top + 8
+    tip = max(_width_of(short(p[1] or 0) + unit, 12.5) for p in pairs) + 14
+    left, right, top = 16 + label_room, width - tip, svg.top + 8
     most = max(abs(p[1] or 0) for p in pairs) or 1
     for i, (label, v) in enumerate(pairs):
         y = top + i * row
@@ -189,6 +209,7 @@ def hbar(labels: list, values: list, title='', subtitle='', width=720, unit='', 
 
 def line(labels: list, series, title='', subtitle='', width=720, height=380, unit='') -> str:
     """Lines over a shared x; one y axis. The ends are named when there are few."""
+    labels = [named(x) for x in labels]
     data = _fold(series if isinstance(series, dict) else {'': series})
     names = list(data)
     values = [v for s in data.values() for v in s if v is not None]
@@ -232,9 +253,9 @@ def line(labels: list, series, title='', subtitle='', width=720, height=380, uni
 
 def donut(labels: list, values: list, title='', subtitle='', width=520, height=320) -> str:
     """Parts of one whole; at most six parts, the rest fold into 其他."""
-    pairs = sorted(zip(labels, values), key=lambda p: -(p[1] or 0))
+    pairs = sorted(((named(k), v) for k, v in zip(labels, values)), key=lambda p: -(p[1] or 0))
     if len(pairs) > 6:
-        pairs = pairs[:5] + [('其他', sum(p[1] or 0 for p in pairs[5:]))]
+        pairs = pairs[:5] + [('其他' if chinese() else 'Other', sum(p[1] or 0 for p in pairs[5:]))]
     total = sum(p[1] or 0 for p in pairs)
     if total <= 0:
         return empty(title, width, height)
@@ -296,5 +317,5 @@ def histogram(values: list, title='', subtitle='', bins=12, width=720, height=34
 
 def empty(title: str, width: int, height: int) -> str:
     svg = Svg(width, height, title)
-    svg.text(width / 2, height / 2, '没有数据', 14, INK2, 'middle')
+    svg.text(width / 2, height / 2, '没有数据' if chinese() else 'No data', 14, INK2, 'middle')
     return svg.done()

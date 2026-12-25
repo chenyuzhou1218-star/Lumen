@@ -245,7 +245,7 @@ function FormAsk({ q, done }) {
             : f.multiline
             ? <textarea className="area" value={vals[f.key]} placeholder={f.placeholder} autoFocus={i === 0}
                 onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}
-                onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) submit(); }} />
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit(); }} />
             : <input className="input" value={vals[f.key]} placeholder={f.placeholder} autoFocus={i === 0}
                 onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })}
                 onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />}

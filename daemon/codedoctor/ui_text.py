@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 
 STATE_CN = {"queued": "排队中", "running": "运行中", "finished": "已结束"}
@@ -32,7 +31,9 @@ TOOL_CN = {"list_dir": "查看目录", "read_file": "读取文件", "search_text
            "mouse_move": "移动鼠标", "mouse_click": "点击鼠标", "type_text": "键盘输入", "press_keys": "按键",
            "look_around": "转动视角", "aim_at": "对准目标", "hold_keys": "按住按键", "hold_mouse": "按住鼠标",
            "launch_app": "启动程序", "close_app": "关闭程序", "video_project": "查看视频", "video_edit": "剪辑视频",
-           "video_render": "导出视频", "code3d_project": "查看 3D 项目", "code3d_run": "运行 3D 场景", "maker_read": "查看作品", "maker_run": "制作"}
+           "video_render": "导出视频", "code3d_project": "查看 3D 项目", "code3d_run": "运行 3D 场景", "maker_read": "查看作品", "maker_run": "制作",
+           "generate_video": "生成视频", "generate_image": "生成图片", "generate_audio": "生成声音", "decide_action": "审批操作",
+           "terminal": "在终端里执行"}
 CLAIM_CN = {"proposed": "待验证", "supported": "成立", "refuted": "被推翻", "needs_revalidation": "需要重新验证",
             "superseded": "已被取代", "withdrawn": "已撤回"}
 LEVEL_CN = {"observed": "观测到", "reproduced": "已复现", "inferred": "推断", "speculated": "猜测"}
@@ -104,6 +105,14 @@ def short_entity(entity: str) -> str:
     return entity.split(":", 3)[-1] if entity.startswith("ent:") else entity
 
 
+def _plain(args: dict) -> str:
+    """The arguments as words, in the order given: a step line is read by the user, not by a program (it used to be JSON)."""
+    out = []
+    for v in args.values():
+        out += [str(x) for x in (v if isinstance(v, (list, tuple)) else [v]) if isinstance(x, (str, int, float)) and not isinstance(x, bool)]
+    return " · ".join(x.strip().splitlines()[0] for x in out if x.strip())[:80]
+
+
 def describe_tool_call(tool: str, args: dict) -> str:
     """One-line, human description of a tool call."""
     a = args or {}
@@ -155,6 +164,10 @@ def describe_tool_call(tool: str, args: dict) -> str:
                          for j in jobs)
         first = str(jobs[0].get("task", "")).splitlines()[0][:60] if jobs else ""
         return f"交给 {names}：{first}" + ("……" if len(jobs) > 1 else "")
+    if tool == "ask_user":  # agents/ask_user.py
+        items = [q for q in a.get("questions") or [] if isinstance(q, dict)]
+        first = str(items[0].get("question", "")).strip().splitlines()[:1] if items else []
+        return f"问你：{(first or [''])[0][:80]}" + ("……" if len(items) > 1 else "")
     if tool == "spawn_helpers":
         jobs = [str(j) for j in a.get("jobs") or []]
         return f"派 {len(jobs)} 个一次性助手：{jobs[0].splitlines()[0][:60] if jobs else ''}"
@@ -208,7 +221,7 @@ def describe_tool_call(tool: str, args: dict) -> str:
         if a.get("add"):
             return f"细节审查清单：新增“{a['add'][:50]}”"
         return f"细节审查清单：更新 {a['item']}" if a.get("item") else "查看细节审查清单"
-    return f"{TOOL_CN.get(tool, tool)}  {json.dumps(a, ensure_ascii=False)[:80]}"
+    return f"{TOOL_CN.get(tool, tool)}  {_plain(a)}".rstrip()
 
 
 TOOL_ICON = {"edit_file": "✏", "create_file": "🆕", "read_file": "📄", "list_dir": "📁", "search_text": "🔍", "run_command": "⌨", "read_evidence": "🧾",

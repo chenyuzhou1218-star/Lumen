@@ -1,6 +1,6 @@
 # Manual de funciones de Lumen
 
-Lumen es un equipo de IA que se instala en tu PC con Windows. Tú solo hablas con Lumen, en lenguaje natural; él reparte el trabajo entre el miembro del equipo más adecuado, elige por sí mismo las herramientas que hacen falta y te entrega el resultado cuando termina. Puede escribir código, buscar problemas, editar vídeos, crear modelos 3D, hacer páginas web y PDF, buscar información en internet y manejar el equipo.
+Lumen es un equipo de IA que se instala en tu equipo. Tú solo hablas con Lumen, en lenguaje natural; él reparte el trabajo entre el miembro del equipo más adecuado, elige por sí mismo las herramientas que hacen falta y te entrega el resultado cuando termina. Puede escribir código, buscar problemas, editar vídeos, crear modelos 3D, hacer páginas web y PDF, buscar información en internet y manejar el equipo.
 
 ## 1. Primeros pasos
 

@@ -130,6 +130,8 @@ class EvidenceStore:
         digest = self.blobs.put(data)
         version = snapshot_version(project_root)
         encoded = quote(rel_path.replace("\\", "/"), safe="/._-~")
+        if encoded.startswith("/"):  # a file outside the project on Linux and macOS: an id's path has no empty first part
+            encoded = "%2F" + encoded[1:]
         ev_id = f"ev:code:{version}:{encoded}@{digest}:L{start_line}-L{end_line}"
         self.register({
             "cd_schema": "cd.evidence.record/0",

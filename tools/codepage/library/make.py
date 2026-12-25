@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import kit  # noqa: E402
+import starts  # noqa: E402
+import words  # noqa: E402
 from parts import S  # noqa: E402
 
 # The order of the groups on the left; a group the core already has gets the family's items after its own.
@@ -24,6 +26,13 @@ ORDER = [('layout', '布局'), ('nav', '导航栏'), ('hero', '首屏'), ('featu
          ('step', '步骤和时间线'), ('cta', '号召'), ('contact', '联系'), ('form', '表单'), ('search', '搜索栏'), ('play', '互动'),
          ('logo', '标志墙'), ('notice', '提示条'), ('text', '文字'), ('button', '按钮'), ('slides', '幻灯片'), ('more', '其他'),
          ('footer', '页脚')]
+
+
+PAGE_CSS = ('.cp-ph{display:inline-block}'
+            '@media(min-width:1000px){.g-g3:has(>:nth-child(4):last-child){grid-template-columns:repeat(4,1fr)}}@media(min-width:620px) and (max-width:999px){.g-g3:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,1fr)}}'
+            '.cp-skip{position:absolute;left:12px;top:-60px;z-index:99;padding:10px 16px;border-radius:10px;background:#111;color:#fff;text-decoration:none;transition:top .15s}.cp-skip:focus{top:12px}'
+            'html{scroll-behavior:smooth;scroll-padding-top:84px}.cp-icp{margin:0;padding:14px 20px 22px;text-align:center;font-size:12.5px}.cp-icp a{color:inherit;opacity:.6;text-decoration:none}'
+            '@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}:focus-visible{outline:3px solid color-mix(in srgb,var(--cp-primary) 55%,transparent);outline-offset:2px}')
 
 
 def items_of(s: S) -> list:
@@ -62,7 +71,7 @@ def families() -> tuple:
 def build() -> dict:
     lib = json.loads((HERE / 'core.json').read_text(encoding='utf-8'))
     lib['placeholders'].update(kit.PICTURES)
-    lib['base'] = lib['base'] + kit.ANIM_CSS
+    lib['base'] = lib['base'] + kit.ANIM_CSS + PAGE_CSS
     lib['anim_js'] = kit.ANIM_JS
     cats = {c['id']: c for c in lib['categories']}
     for cid, name in ORDER:
@@ -82,6 +91,9 @@ def build() -> dict:
         {'id': 'g-icons', 'name': '', 'html': '', 'css': kit.ICON_CSS, 'fields': [], 'needs': 'g-core'}]
         + [{'name': '', 'html': '', 'fields': [], **k} for k in kits]}
     order = [cid for cid, _ in ORDER] + [c for c in cats if c not in dict(ORDER)]
+    themes = {t['name']: t for t in lib['themes']}
+    lib['words'] = {lang: {zh: t[i] for zh, t in words.WORDS.items()} for i, lang in enumerate(words.LANGS)}
+    lib['starts'] = [{**s, 'theme': themes[s['theme']]} for s in starts.STARTS]
     lib['categories'] = [cats[c] for c in order if cats[c]['items']] + [hidden]
     return lib
 

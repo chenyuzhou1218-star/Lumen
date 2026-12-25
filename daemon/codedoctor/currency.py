@@ -20,6 +20,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
+from codedoctor import programs
+
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".codedoctor", ".mypy_cache", ".pytest_cache"}
 _CODE_ID = re.compile(r"^ev:code:(?P<ver>[^:]+):(?P<path>[^:#@]+)(#[^@]+)?@(?P<sha>[0-9a-f]{64})(:L\d+(-L\d+)?)?$")
 
@@ -31,7 +33,7 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=30, creationflags=_NO_WINDOW)
+    return subprocess.run([programs.git(), *args], cwd=root, capture_output=True, timeout=30, creationflags=_NO_WINDOW)
 
 
 def snapshot_version(root: Path) -> str:

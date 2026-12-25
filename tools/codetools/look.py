@@ -10,7 +10,10 @@
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import shutil
+import sys
 import tempfile
 
 from PySide6.QtCore import QByteArray, QRect, QSize, Qt
@@ -101,6 +104,26 @@ CHECK = _asset('check.svg', _svg('check', '#ffffff', 2.0))
 
 UI_FONT = '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Helvetica Neue"'
 MONO_FONT = '"Cascadia Mono", Consolas, Menlo, "Microsoft YaHei UI", "PingFang SC"'
+if sys.platform.startswith('linux'):  # one family with Latin and Chinese letters of the same make; the others stand for it where a tool names them
+    UI_FONT, MONO_FONT = '"Noto Sans CJK SC", "Noto Sans"', '"Noto Sans Mono", "DejaVu Sans Mono", "Noto Sans Mono CJK SC"'
+    for _name in ('Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei'):
+        QFont.insertSubstitution(_name, 'Noto Sans CJK SC')
+    for _name in ('Cascadia Mono', 'Cascadia Code', 'Consolas'):
+        QFont.insertSubstitutions(_name, ['Noto Sans Mono', 'DejaVu Sans Mono', 'Noto Sans Mono CJK SC'])
+elif sys.platform == 'darwin':
+    UI_FONT, MONO_FONT = '"PingFang SC", "Helvetica Neue"', 'Menlo, "PingFang SC"'
+    for _name in ('Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei'):
+        QFont.insertSubstitution(_name, 'PingFang SC')
+    for _name in ('Cascadia Mono', 'Cascadia Code', 'Consolas'):
+        QFont.insertSubstitutions(_name, ['Menlo', 'PingFang SC'])
+POINT = 4 / 3 if sys.platform == 'darwin' else 1  # a point is 1.33 pixels on the other systems and one on a Mac: the sizes in the tools are the others'
+
+
+def font(name: str, points: float) -> QFont:
+    """A font at the size it has on Windows, wherever this runs."""
+    f = QFont(name)
+    f.setPointSizeF(points * POINT)
+    return f
 
 THEME = f"""
 QWidget {{ background: #ffffff; color: {INK}; font-family: {UI_FONT}; font-size: 13px; }}
@@ -179,7 +202,7 @@ QCheckBox::indicator:checked {{ background: {INK}; border-color: {INK}; image: u
 QSlider {{ background: transparent; }}
 QSlider::groove:horizontal {{ height: 3px; background: #e6e6e9; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {INK}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: #ffffff; border: 1px solid #c9c9ce; width: 14px; height: 14px; margin: -6px 0; border-radius: 7px; }}
+QSlider::handle:horizontal {{ background: #ffffff; border: 1px solid #c9c9ce; width: 13px; height: 13px; margin: -6px 0; border-radius: 7px; }}
 QSlider::handle:horizontal:hover {{ border-color: {INK2}; }}
 QProgressBar {{ background: {TINT2}; border: none; border-radius: 3px; max-height: 6px; text-align: center; color: transparent; }}
 QProgressBar::chunk {{ background: {INK}; border-radius: 3px; }}
@@ -216,9 +239,9 @@ def apply(app: QApplication) -> None:
     except (AttributeError, RuntimeError):
         pass
     families = set(QFontDatabase.families())
-    for name in ('Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Helvetica Neue'):
+    for name in ('Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Helvetica Neue', 'Noto Sans CJK SC', 'Noto Sans'):
         if name in families:
-            f = QFont(name, 10)
+            f = font(name, 10)
             f.setHintingPreference(QFont.PreferNoHinting)
             app.setFont(f)
             break
@@ -226,13 +249,34 @@ def apply(app: QApplication) -> None:
 
 def mono(size: float = 9.6) -> QFont:
     families = set(QFontDatabase.families())
-    for name in ('Cascadia Mono', 'Consolas'):
+    for name in ('Cascadia Mono', 'Consolas', 'Menlo', 'Noto Sans Mono', 'DejaVu Sans Mono'):
         if name in families:
-            f = QFont(name)
-            f.setPointSizeF(size)
+            f = font(name, size)
             f.setStyleHint(QFont.Monospace)
             return f
-    return QFont('Courier New', int(size))
+    return font('Courier New', int(size))
+
+
+def projects(tool: str) -> Path:
+    """Where a person's work goes as long as they have not said: Documents/Lumen/<tool>. LUMEN_PROJECTS puts it elsewhere (the tests do)."""
+    from PySide6.QtCore import QStandardPaths
+
+    base = os.environ.get('LUMEN_PROJECTS') or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
+    return Path(base) / 'Lumen' / tool
+
+
+def own_copy(folder: Path, home: Path, tool: str) -> Path:
+    """An example that came with the program (it lies under `home`) is opened as the person's own copy: the original stays as it is, and on Linux nobody may write there."""
+    folder = Path(folder).resolve()
+    if Path(home).resolve() not in folder.parents:
+        return folder
+    target = projects(tool) / folder.name
+    try:
+        if not target.is_dir() or not any(target.iterdir()):
+            shutil.copytree(folder, target, ignore=shutil.ignore_patterns('__pycache__'), dirs_exist_ok=True)
+    except OSError:
+        return folder
+    return target
 
 
 def button(text: str, fn=None, kind: str = '', glyph: str = '', tip: str = '') -> QPushButton:

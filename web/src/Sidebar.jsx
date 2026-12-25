@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { t } from './i18n.js';
+import { keys, t } from './i18n.js';
 import { Menu } from './Menu.jsx';
 
 /* The left side: 新聊天, 搜索聊天, 插件; the pinned chats; the projects as a tree, each with its chats; 设置 at the
@@ -131,14 +131,14 @@ export function Sidebar({ api, side, view, collapsed, setCollapsed, overlay, mar
   if (collapsed) {
     return (
       <nav className="rail">
-        <button className="rail-btn" onClick={() => setCollapsed(false)} title={t('显示聊天列表') + ' · Ctrl+B'}><Icon name="panel" size={18} /></button>
+        <button className="rail-btn" onClick={() => setCollapsed(false)} title={t('显示聊天列表') + keys(' · Ctrl+B')}><Icon name="panel" size={18} /></button>
         <span className="rail-gap" />
-        <button className={`rail-btn${page === 'home' ? ' on' : ''}`} onClick={() => go('home')} title={t('新聊天') + ' · Ctrl+N'}><Icon name="compose" size={18} /></button>
+        <button className={`rail-btn${page === 'home' ? ' on' : ''}`} onClick={() => go('home')} title={t('新聊天') + keys(' · Ctrl+N')}><Icon name="compose" size={18} /></button>
         <button className="rail-btn" onClick={() => { setCollapsed(false); setSearching(true); }} title={t('搜索聊天')}><Icon name="search" size={18} /></button>
         <button className={`rail-btn${page === 'plugins' ? ' on' : ''}`} onClick={() => go('plugins')} title={t('插件')}><Icon name="grid" size={18} /></button>
         <span className="rail-gap" />
-        <button className={`rail-btn${side.docks.includes('browser') ? ' on' : ''}`} onClick={() => api.go('browser')} title={t('浏览器') + ' · Ctrl+Shift+B'}><Icon name="globe" size={18} /></button>
-        <button className={`rail-btn${side.docks.includes('terminal') ? ' on' : ''}`} onClick={() => api.go('terminal')} title={t('终端') + ' · Ctrl+J'}><Icon name="terminal" size={18} /></button>
+        <button className={`rail-btn${side.docks.includes('browser') ? ' on' : ''}`} onClick={() => api.go('browser')} title={t('浏览器') + keys(' · Ctrl+Shift+B')}><Icon name="globe" size={18} /></button>
+        <button className={`rail-btn${side.docks.includes('terminal') ? ' on' : ''}`} onClick={() => api.go('terminal')} title={t('终端') + keys(' · Ctrl+J')}><Icon name="terminal" size={18} /></button>
         <span className="grow" />
         <button className={`rail-btn${page === 'settings' ? ' on' : ''}`} onClick={() => go('settings')} title={keyTip}>
           <Icon name="gear" size={18} />{side.keys_missing.length > 0 && <i className="alert-dot" />}
@@ -152,19 +152,19 @@ export function Sidebar({ api, side, view, collapsed, setCollapsed, overlay, mar
       <div className="side-top">
         <div className="brand">{mark ? <img src={mark} alt="" /> : <span className="brand-mark" aria-hidden="true" />}<b>Lumen</b></div>
         <span className="grow" />
-        <button className={`mini${side.docks.includes('browser') ? ' on' : ''}`} onClick={() => api.go('browser')} title={t('浏览器') + ' · Ctrl+Shift+B'}
+        <button className={`mini${side.docks.includes('browser') ? ' on' : ''}`} onClick={() => api.go('browser')} title={t('浏览器') + keys(' · Ctrl+Shift+B')}
           aria-label={t('浏览器')}><Icon name="globe" size={16} /></button>
-        <button className={`mini${side.docks.includes('terminal') ? ' on' : ''}`} onClick={() => api.go('terminal')} title={t('终端') + ' · Ctrl+J'}
+        <button className={`mini${side.docks.includes('terminal') ? ' on' : ''}`} onClick={() => api.go('terminal')} title={t('终端') + keys(' · Ctrl+J')}
           aria-label={t('终端')}><Icon name="terminal" size={16} /></button>
-        <button className="mini" onClick={() => setCollapsed(true)} title={t('收起聊天列表') + ' · Ctrl+B'} aria-label={t('收起聊天列表')}><Icon name="panel" size={16} /></button>
+        <button className="mini" onClick={() => setCollapsed(true)} title={t('收起聊天列表') + keys(' · Ctrl+B')} aria-label={t('收起聊天列表')}><Icon name="panel" size={16} /></button>
       </div>
 
       <div className="side-nav">
         <button className={`nav${page === 'home' ? ' on' : ''}`} onClick={() => go('home')}>
-          <Icon name="compose" /><span>{t('新聊天')}</span><kbd>Ctrl N</kbd>
+          <Icon name="compose" /><span>{t('新聊天')}</span><kbd>{keys('Ctrl N')}</kbd>
         </button>
         {searching ? <Search api={api} needle={needle} setNeedle={setNeedle} close={closeSearch} /> : (
-          <button className="nav" onClick={() => setSearching(true)}><Icon name="search" /><span>{t('搜索聊天')}</span><kbd>Ctrl K</kbd></button>
+          <button className="nav" onClick={() => setSearching(true)}><Icon name="search" /><span>{t('搜索聊天')}</span><kbd>{keys('Ctrl K')}</kbd></button>
         )}
         <button className={`nav${page === 'plugins' ? ' on' : ''}`} onClick={() => go('plugins')}><Icon name="grid" /><span>{t('插件')}</span></button>
       </div>
@@ -206,7 +206,7 @@ export function Sidebar({ api, side, view, collapsed, setCollapsed, overlay, mar
           <span className="gear"><Icon name="gear" />{side.keys_missing.length > 0 && <i className="alert-dot" />}</span>
           <span>{t('设置')}</span>
           {side.keys_missing.length > 0 && <em className="warn-note">{t('缺少密钥')}</em>}
-          <kbd>Ctrl ,</kbd>
+          <kbd>{keys('Ctrl ,')}</kbd>
         </button>
       </div>
     </nav>

@@ -4,6 +4,7 @@ project folder only. The CodeCut tests run the real program and are skipped wher
 from __future__ import annotations
 
 import json
+import os
 import shutil
 
 import pytest
@@ -26,7 +27,7 @@ def daemon(make_config, write=True):
 
 def media(project):
     """A 2-second test clip from CodeCut's own FFmpeg."""
-    ff = video.home() / "tools" / "ffmpeg.exe"
+    ff = video.home() / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
     if not ff.is_file():
         ff = shutil.which("ffmpeg")
         if not ff:
@@ -124,3 +125,29 @@ def test_the_hands_report_names_each_edit():
                                             "fields": {"speed": 2}}, ok) == 'cut.json：修改片段 w：{"speed": 2}'
     bad = ToolResult(ok=False, content='ERROR: evidence: ev:test:y\n{"ok": false, "error": "Clip not found: z"}')
     assert "失败" in video.change_line("video_edit", {"action": "remove", "project": "cut.json", "clip": "z"}, bad)
+
+
+@needs_codecut
+def test_subtitle_files_are_shifted_checked_fixed_and_made_beside_the_original(make_config, project):
+    """CodeTools' 字幕工具 moved into CodeCut (2026-12-20): video_edit srt_*, video_project srt_check, video_edit subtitles."""
+    d = daemon(make_config)
+    run = lambda tool, **a: execute(TOOLS[tool], ctx(d), a)  # noqa: E731
+    srt = project / "film.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:02,000\n你好\n\n2\n00:00:01,500 --> 00:00:03,000\n这一条和上一条重叠了\n", encoding="utf-8")
+    before = srt.read_bytes()
+    checked = json.loads(run("video_project", action="srt_check", file="film.srt").content.partition("\n")[2])
+    assert checked["cues"] == 2 and any(p["problem"] == "overlaps the next" for p in checked["problems"])
+    fixed = run("video_edit", action="srt_fix", file="film.srt")
+    assert fixed.ok and (project / "film_fixed.srt").is_file() and (project / "film_fixed.vtt").is_file(), fixed.content
+    assert "overlaps the next" not in (project / "film_fixed.srt").read_text(encoding="utf-8")
+    assert run("video_edit", action="srt_shift", file="film.srt", seconds=-0.5, output="early.srt").ok
+    assert (project / "early.srt").read_text(encoding="utf-8").startswith("1\n00:00:00,500 --> 00:00:01,500")
+    made = run("video_edit", action="srt_make", text="欢迎来到 Lumen\n今天做一个小游戏", pace=4, output="intro.srt")
+    assert made.ok and (project / "intro.srt").read_text(encoding="utf-8").count("-->") == 2
+    assert srt.read_bytes() == before  # the original is never changed
+    assert not run("video_edit", action="srt_fix").ok  # no file: said, not guessed
+    assert run("video_edit", action="init", project="cut.json", width=320, height=180, fps=24).ok
+    assert run("video_edit", action="subtitles", project="cut.json", file="film_fixed.srt").ok
+    listed = json.loads(run("video_project", action="list", project="cut.json").content.partition("\n")[2])
+    assert [t["text"] for t in listed["project"]["texts"]] == ["你好", "这一条和上一条重叠了"]
+    assert video.change_line("video_edit", {"action": "srt_fix", "file": "film.srt"}, fixed) == "修好字幕 film.srt"

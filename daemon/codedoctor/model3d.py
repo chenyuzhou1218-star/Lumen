@@ -1,6 +1,6 @@
 """3D for agents through Code3D (2026-11-05).
 
-Code3D (D:/CodeDoctor/code-doctor/tools/code3d) is the user's tool for making 3D with code: a window and a JSON-first command line that
+Code3D (tools/code3d) is the user's tool for making 3D with code: a window and a JSON-first command line that
 share one project folder (project.json, scene.py, out/), with the user's own Blender doing the modelling and rendering in
 the background. Two tools:
 
@@ -27,7 +27,7 @@ from codedoctor.agents.tools import TOOLS, Tool, ToolContext, ToolResult, _code_
 
 _HERE = Path(__file__).resolve()
 TEXT_LIMIT = 12000
-FORMATS = ("glb", "fbx", "obj", "stl", "usd", "blend")
+FORMATS = ("glb", "fbx", "obj", "stl", "usd", "usdz", "blend")
 VIEWS = ("camera", "front", "back", "left", "right", "top", "iso")
 RUN_ACTIONS = ("init", "objects", "render", "views", "export")
 PICTURES_AT_ONCE = 4
@@ -240,6 +240,8 @@ def code3d_run(ctx: ToolContext, args: dict) -> ToolResult:
     if not _seen(folder):
         return _err(NOT_SEEN)
     cmd = ["export", str(folder), "--format", fmt, "--force", *limit]
+    if args.get("things") and fmt != "blend":
+        cmd.append("--things")
     return _answer(ctx, cmd, root, run(cmd, folder, timeout))
 
 
@@ -272,10 +274,10 @@ MODEL3D_TOOLS = [
                        "fps, samples). objects: what is in the scene, sizes in metres, polygons. render: one picture you then see, with "
                        "measured notes on it (view; quality=check takes seconds and is what you work with, draft is a better look, "
                        "final is the full size and samples, once, at the end; frame for animation). views: up to 4 sides at once. "
-                       "export: a model file (format). final and export are refused until this version of the scene has been "
+                       "export: a model file (format; things=true leaves the room and the ground at home: use it when the user wants the object). final and export are refused until this version of the scene has been "
                        "rendered and looked at. Errors give the line of scene.py. Write scene.py with your file tools.",
          _obj({"action": {"enum": list(RUN_ACTIONS)}, "project": PATH, "view": {"enum": list(VIEWS)}, "quality": {"enum": ["check", "draft", "final"]},
-               "views": {"type": "array", "items": {"enum": list(VIEWS)}, "maxItems": PICTURES_AT_ONCE}, "format": {"enum": list(FORMATS)},
+               "views": {"type": "array", "items": {"enum": list(VIEWS)}, "maxItems": PICTURES_AT_ONCE}, "format": {"enum": list(FORMATS)}, "things": {"type": "boolean"},
                "frame": {"type": "integer", "minimum": 0}, "width": {"type": "integer", "minimum": 16, "maximum": 7680},
                "height": {"type": "integer", "minimum": 16, "maximum": 4320}, "fps": {"type": "integer", "minimum": 1, "maximum": 120},
                "samples": {"type": "integer", "minimum": 1, "maximum": 4096},

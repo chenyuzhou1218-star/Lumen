@@ -8,7 +8,9 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
+import threading
 import time
 import traceback
 
@@ -20,7 +22,22 @@ KIT = Path(job['kit'])
 PROJECT = Path(job['project'])
 OUT = PROJECT / 'out'
 warnings: list[str] = []
+sys.dont_write_bytecode = True  # this is Blender's own Python, and the kit can lie inside a signed app: a file more in there and macOS calls it damaged
 sys.path.insert(0, str(KIT))
+
+
+def end_with_the_command() -> None:
+    """The command that started this Blender was stopped or killed: Blender goes with it, in the middle of its work if need be. (On Windows
+    a job object does that.)"""
+    first = os.getppid()
+
+    def wait() -> None:
+        while os.getppid() == first:
+            time.sleep(.5)
+        os._exit(1)
+
+    if os.name != 'nt':
+        threading.Thread(target=wait, daemon=True).start()
 
 
 def say(**event) -> None:
@@ -48,7 +65,10 @@ def build() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     import guard
 
-    guard.install(PROJECT, [KIT, Path(bpy.app.binary_path).parent, *job.get('read', [])], str(PROJECT / job['script']))
+    own = Path(bpy.app.binary_path).parent
+    if own.name == 'MacOS':  # macOS: Blender.app/Contents/MacOS/Blender, and all it brings beside it in Contents/Resources
+        own = own.parent
+    guard.install(PROJECT, [KIT, own, *job.get('read', [])], str(PROJECT / job['script']))
     import c3d
 
     scene = bpy.context.scene
@@ -261,6 +281,41 @@ def things(dg) -> dict:
     return boxes
 
 
+def real_gap(name: str, low, dg) -> float:
+    """How far a thing's lowest points are above whatever is under them, looking straight down from each. Several points: an apple stands on its shoulders."""
+    scene = bpy.context.scene
+    mine = [o for o in meshes() if root_of(o).name == name]
+    points = []
+    for o in mine:
+        e = o.evaluated_get(dg)
+        mesh = e.data if o.type == 'MESH' else e.to_mesh()
+        if mesh:
+            points += [o.matrix_world @ v.co for v in mesh.vertices]
+        if o.type != 'MESH':
+            e.to_mesh_clear()
+    height = max((p.z for p in points), default=low.z) - low.z
+    near = [p for p in points if p.z < low.z + height * .2]
+    names = {o.name for o in mine}
+    best = 1e9
+    for p in near[::max(1, len(near) // 60)]:
+        at = p + Vector((0, 0, .06))  # from a little above: a leaf that dips into the floor touches it
+        for _ in range(12):  # through itself, down to something else
+            hit, spot, _n, _i, o, _m = scene.ray_cast(dg, at - Vector((0, 0, 1e-4)), Vector((0, 0, -1)), distance=2)
+            if not hit:
+                break
+            if o.name not in names:
+                best = min(best, p.z - spot.z)
+                break
+            at = spot
+    return best
+
+
+def root_of(o):
+    while o.parent is not None:
+        o = o.parent
+    return o
+
+
 def geometry_notes(view: str) -> list[str]:
     from bpy_extras.object_utils import world_to_camera_view
 
@@ -271,7 +326,7 @@ def geometry_notes(view: str) -> list[str]:
     floor = max((o.matrix_world.translation.z for o in grounds), default=None)
     for name, (low, high) in boxes.items():
         size = high - low
-        if size.length > 8 or name.startswith(('pendant', 'street', 'room', 'lamp')):
+        if size.length > 8 or name.startswith(('pendant', 'street', 'room', 'lamp', 'curtains', 'picture')):
             continue
         gap = None
         for other, (a, b) in boxes.items():
@@ -282,11 +337,14 @@ def geometry_notes(view: str) -> list[str]:
         if level is not None and low.z >= level - .02:
             gap = min(gap, low.z - level) if gap is not None else low.z - level
         if gap is not None and gap > .012:
+            gap = min(gap, real_gap(name, low, dg))  # a box around it knows nothing of a bowl: ask the surfaces
+        if gap is not None and gap > .012:
             notes.append(f'{name} 悬空 {gap * 100:.1f} 厘米：东西要落在东西上。')
     camera = scene.camera
     if view == 'camera' and camera is not None:
         for name, (low, high) in boxes.items():
-            marks = [Vector((x, y, z)) for x in (low.x, high.x) for y in (low.y, high.y) for z in (low.z, high.z)] + [(low + high) / 2]
+            size = high - low
+            marks = [low + Vector((size.x * i / 4, size.y * j / 4, size.z * k / 2)) for i in range(5) for j in range(5) for k in range(3)]  # a table whose corners are outside is still seen
             seen = [world_to_camera_view(scene, camera, c) for c in marks]
             if not any(0 <= v.x <= 1 and 0 <= v.y <= 1 and v.z > 0 for v in seen) and (high - low).length < 3:
                 notes.append(f'{name} 不在画面里。')
@@ -361,27 +419,64 @@ def do_animate() -> dict:
 
 
 def do_export() -> dict:
+    """A file for other programs. Everything but STL and Blender's own gets its materials painted into pictures first (baking.py)."""
+    import baking
+
     fmt, path = job['format'], Path(job['output'])
     path.parent.mkdir(parents=True, exist_ok=True)
     scene = bpy.context.scene
-    if fmt == 'glb':
-        bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_apply=True)
-    elif fmt == 'fbx':
-        bpy.ops.export_scene.fbx(filepath=str(path), use_mesh_modifiers=True, bake_anim=scene.frame_end > scene.frame_start)
-    elif fmt == 'obj':
-        bpy.ops.wm.obj_export(filepath=str(path), export_materials=True)
-    elif fmt == 'stl':
-        bpy.ops.wm.stl_export(filepath=str(path))
-    elif fmt == 'usd':
-        bpy.ops.wm.usd_export(filepath=str(path))
-    elif fmt == 'blend':
+    began, said = time.time(), {}
+    if fmt == 'blend':
         bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True)
-    return {'ok': True, 'output': str(path), 'format': fmt, 'bytes': path.stat().st_size if path.is_file() else 0}
+        return {'ok': True, 'output': str(path), 'format': fmt, 'bytes': path.stat().st_size}
+    if job.get('only') == 'things':
+        said['things'] = baking.only_things(things(bpy.context.evaluated_depsgraph_get()))
+        if not said['things']:
+            return {'ok': False, 'error': '场景里只有房间和地面，没有单独的东西可以导出。', 'line': None}
+    moving = scene.frame_end > scene.frame_start and any(o.animation_data and o.animation_data.action for o in scene.objects)
+    solid = baking.plain_meshes()
+    if not solid:
+        return {'ok': False, 'error': '场景是空的，没有东西可以导出。', 'line': None}
+    faces = sum(len(o.data.polygons) for o in solid)
+    if fmt != 'stl':
+        said.update(baking.paint(solid, int(job.get('texture') or 1024), say))
+    say(event='stage', what='write')
+    if fmt == 'glb':
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_apply=True, export_image_format='JPEG', export_image_quality=88, export_animations=moving)
+    elif fmt == 'fbx':
+        bpy.ops.export_scene.fbx(filepath=str(path), use_mesh_modifiers=True, bake_anim=moving, path_mode='COPY', embed_textures=True, object_types={'MESH', 'EMPTY'})
+    elif fmt == 'obj':
+        folder = path.parent / f'{path.stem}_pictures'
+        for image in bpy.data.images:
+            if image.packed_file and image.users:
+                folder.mkdir(exist_ok=True)
+                image.filepath_raw = str(folder / f'{image.name}.png')
+                image.file_format = 'PNG'
+                image.save()
+        bpy.ops.wm.obj_export(filepath=str(path), export_materials=True, export_pbr_extensions=True, path_mode='STRIP')
+        mtl = path.with_suffix('.mtl')
+        if mtl.is_file():  # the exporter does not know where its pictures lie: the folder beside the model
+            lines = [re.sub(r'^((?:map_\w+|norm|bump|refl)\b.*?)(?:[A-Za-z]:)?[/\\]*([\w.-]+\.png)\s*$', lambda m: f'{m[1]}{folder.name}/{m[2]}', x) for x in mtl.read_text(encoding='utf-8').splitlines()]
+            mtl.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    elif fmt == 'stl':
+        bpy.ops.wm.stl_export(filepath=str(path), global_scale=1000)  # STL has no unit and every slicer reads millimetres
+    elif fmt in ('usd', 'usdz'):
+        upright = dict(convert_orientation=True, export_global_forward_selection='NEGATIVE_Z', export_global_up_selection='Y') if fmt == 'usdz' else {}  # an iPhone stands things up along Y
+        bpy.ops.wm.usd_export(filepath=str(path), export_materials=True, generate_preview_surface=True, export_textures_mode='NEW', export_animation=moving, **upright)
+    if not path.is_file():
+        return {'ok': False, 'error': f'{path.name} 没有写出来', 'line': None}
+    size = path.stat().st_size
+    if faces > 600_000 or size > 60_000_000:
+        warnings.append(f'这个文件很重：{faces / 10000:.0f} 万个面，{size / 1e6:.0f} MB。网页和手机打开会卡，只导出要用的东西。')
+    if said.get('plain'):
+        warnings.append(f"{said['plain']} 个东西面太多，没有画贴图，只有一个颜色。")
+    return {'ok': True, 'output': str(path), 'format': fmt, 'bytes': size, 'faces': faces, 'seconds': round(time.time() - began, 1), **said}
 
 
 ACTIONS = {'render': do_render, 'views': do_views, 'turntable': do_turntable, 'objects': do_objects, 'animate': do_animate,
            'export': do_export}
 
+end_with_the_command()
 try:
     say(event='stage', what='build')
     build()

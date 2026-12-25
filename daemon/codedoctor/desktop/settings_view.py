@@ -15,6 +15,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QSize, QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QApplication, QLayout, QSpinBox, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QHBoxLayout,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
                                QVBoxLayout, QWidget)
@@ -25,7 +26,7 @@ from codedoctor.config import Endpoint
 from codedoctor.desktop.cluster_settings import ClusterSettings, ContextInfo
 from codedoctor.desktop.dialogs import notice
 from codedoctor.desktop.theme import C, ROLE_COLOR
-from codedoctor.desktop.widgets import CardGrid, Avatar, Card, Chip, hbox, label, vbox
+from codedoctor.desktop.widgets import CardGrid, Avatar, Card, Chip, Wrap, hbox, label, vbox
 from codedoctor.ui_text import ROLE_CN
 
 DATA_CLASS_CN = [("public", "公开代码"), ("internal", "内部代码"), ("confidential", "机密"), ("secret", "绝密"),
@@ -1005,9 +1006,7 @@ class ModelsPage(QWidget):
         self.page_title = label("设置", "PageTitle")
         outer.addWidget(self.page_title)
         self.tab_row = QWidget()
-        tabs = QHBoxLayout(self.tab_row)
-        tabs.setContentsMargins(0, 0, 0, 0)
-        tabs.setSpacing(0)
+        tabs = Wrap(self.tab_row)  # a narrow window: they go on in a second row, whole
         self.tab_group = QButtonGroup(self)
         self.tab_btns: dict[str, QPushButton] = {}
         for key, text in SECTIONS:
@@ -1019,7 +1018,11 @@ class ModelsPage(QWidget):
             self.tab_btns[key] = b
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             tabs.addWidget(b)
-        tabs.addStretch(1)
+            b.ensurePolished()  # room for its bold letters: a chosen tab is bold, and Qt measures it as if it were not
+            bold = QFont(b.font())
+            bold.setPixelSize(14)
+            bold.setBold(True)
+            b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(b.text()) + 8 + 18 + 2)  # its padding and margin (theme.py #Tab)
         self.tab_btns[self.section].setChecked(True)
         outer.addWidget(self.tab_row)
         self.sub = label("", "PageSub", wrap=True)

@@ -1,0 +1,29 @@
+.deck { flex: 1; min-height: 0; display: grid; grid-template-columns: 206px minmax(0, 1fr) 372px; gap: 12px; }
+.deck.slim { display: flex; flex-direction: column; overflow-y: auto; } .deck.slim > * { flex: none; } .deck.slim .deck-view { flex: none; margin: 4px 10px 10px; aspect-ratio: 16 / 9; } .deck.slim .deck-fields { overflow: visible; }
+.deck-strip { overflow-y: auto; min-height: 0; padding: 2px 4px 2px 0; display: flex; flex-direction: column; gap: 10px; }
+.thumb { display: flex; gap: 8px; cursor: pointer; flex: none; }
+.thumb .no { width: 18px; text-align: right; font-size: 11.5px; color: var(--ink3); padding-top: 3px; font-variant-numeric: tabular-nums; }
+.thumb .frame { position: relative; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--edge); transition: box-shadow .12s; }
+.thumb:hover .frame { box-shadow: 0 0 0 1px var(--edge2); }
+.thumb.now .frame { box-shadow: 0 0 0 2px var(--ink); } .thumb.now .no { color: var(--ink); font-weight: 650; }
+.thumb.drag { opacity: .35; }
+.thumb .acts { position: absolute; right: 5px; top: 5px; display: none; gap: 3px; } .thumb:hover .acts { display: flex; }
+.thumb .acts button { width: 24px; height: 24px; border-radius: 7px; background: rgba(13,13,15,.78); color: #fff; display: flex; align-items: center; justify-content: center; } .thumb .acts button:hover { background: #0d0d0f; }
+.thumb-add { display: flex; align-items: center; justify-content: center; gap: 6px; margin-left: 26px; width: 148px; height: 38px; border: 1px dashed var(--edge2); border-radius: 9px; font-size: 13px; color: var(--ink2); flex: none; }
+.thumb-add:hover { background: var(--tint); color: var(--ink); }
+.slide-view { position: relative; overflow: hidden; background: #fff; }
+.slide-host { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; }
+.deck-stage { display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--rule); border-radius: var(--r-l); background: var(--well); overflow: hidden; }
+.deck-top { height: 40px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 6px; font-size: 12.5px; } .deck-top .faint { margin-left: 6px; }
+.deck-top .chip { margin-left: auto; font-size: 11.5px; color: var(--ink2); background: var(--tint2); border-radius: 99px; padding: 0 9px; line-height: 21px; }
+.deck-view { flex: 1; min-height: 0; margin: 4px 18px 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.deck-view .sheet { border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--rule), 0 10px 34px rgba(13,13,15,.09); }
+.deck-warn { flex: none; display: flex; gap: 8px; align-items: flex-start; margin: 0 14px 12px; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 12.5px; border: 1px solid var(--warn-edge); } .deck-warn .ic { margin-top: 2px; }
+.deck-notes { flex: none; max-height: 118px; display: flex; border-top: 1px solid var(--rule); background: var(--paper); }
+.deck-panel { min-height: 0; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--rule); border-radius: var(--r-l); padding: 12px 0 0; }
+.deck-panel > .seg { margin: 0 14px; } .deck-fields { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 18px; }
+.deck.slim .deck-strip { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; } .deck.slim .thumb .no { display: none; } .deck.slim .thumb-add { margin-left: 0; height: 83px; width: 90px; }
+.deck.low { grid-template-columns: 190px minmax(0, 1fr) 380px; } .deck.low .deck-view { margin: 0 10px 10px; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 16px 14px; padding-bottom: 16px; }
+.kinds button { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; } .kinds .slide-view { border-radius: 8px; box-shadow: 0 0 0 1px var(--edge); } .kinds button:hover .slide-view { box-shadow: 0 0 0 2px var(--ink); } .kinds b { font-size: 12.5px; font-weight: 550; }
+.deck-bad { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--ink2); text-align: center; } .deck-bad p { margin: 0 0 8px; max-width: 420px; font-size: 13px; color: var(--ink3); }

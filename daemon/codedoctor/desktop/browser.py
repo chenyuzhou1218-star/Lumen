@@ -553,6 +553,7 @@ class BrowserPage(QWidget):
         close.icon_size = 10.0
         close.clicked.connect(lambda _=False, v=view: self.close_tab(self.views.index(v)))
         self.tabs.setTabButton(at, QTabBar.RightSide, close)
+        view._close_button = close  # kept: an older Qt for Python (6.8, the ARM Linux one) lets it go, and the next tab crashed
         self.tabs.setCurrentIndex(at)
         self.stack.setCurrentWidget(view)
         if url:

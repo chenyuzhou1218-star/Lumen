@@ -1,7 +1,32 @@
-# FFmpeg
+# FFmpeg in this folder
 
-Bundled executable: FFmpeg 7.1 essentials build, gyan.dev, distributed in the `imageio-ffmpeg` 0.7.0 Windows wheel. The executable reports `--enable-gpl --enable-version3`.
+`ffmpeg.exe` (Windows) and `ffmpeg` (in Lumen's Linux packages and in the Mac app) are **FFmpeg**, a program of its own that CodeCut, CodeFilm and CodeTools start from the command line. It is not part of Lumen's code and is not linked into it.
 
-FFmpeg is a separate program invoked by CodeCut. It includes components licensed under GPL version 3. See [FFmpeg licensing](https://ffmpeg.org/legal.html), [GPL v3](https://www.gnu.org/licenses/gpl-3.0.html), and [Gyan builds/source information](https://www.gyan.dev/ffmpeg/builds/). The imageio wrapper's license is included separately as `IMAGEIO_FFMPEG_LICENSE.txt`; that license does not replace the FFmpeg executable's licenses.
+- Copyright (c) 2000-2026 the FFmpeg developers. Website: https://ffmpeg.org
+- **Licence: GNU General Public License, version 3 or later** (the Windows and Linux builds are made with `--enable-gpl --enable-version3`; the Mac build, made with `--enable-gpl`, is under version 2 or later, and version 3 is the one it is passed on under here). The full text is in [COPYING.GPLv3.txt](COPYING.GPLv3.txt), next to the program. There is no warranty.
+- It was not changed by us. In the Mac app it only carries the app's own signature.
 
-This folder is prepared for local use. Review the FFmpeg source/license redistribution requirements before distributing the bundled executable to other users. You can remove the bundled executable and point `CODECUT_FFMPEG` at your own FFmpeg installation.
+| | Windows | Linux | Mac |
+|---|---|---|---|
+| Version | 7.1 essentials build by Gyan Doshi (www.gyan.dev) | 7.0.2 static build by John Van Sickle (johnvansickle.com/ffmpeg) | 9.0 build for Apple's chips by OSXExperts.NET (www.osxexperts.net) |
+| Came in | the `imageio-ffmpeg` wheel (its own wrapper is BSD 2-Clause: `IMAGEIO_FFMPEG_LICENSE.txt`) | the same | the same (0.8.2) |
+| Parts inside | x264, x265, xvid, vid.stab (GPL), libaom, libvpx, libmp3lame, libass, FreeType, HarfBuzz, zimg and others, each under a licence that may be combined with GPL v3. `ffmpeg -version` lists them | the same kind | the same kind; also SVT-AV1, VVenC, Kvazaar, VMAF |
+
+## The source code
+
+GPL v3, section 6, asks whoever passes the program on to say where its complete source can be had:
+
+- FFmpeg 7.1: https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz — and 7.0.2: https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz — and 9.0: https://ffmpeg.org/releases/ffmpeg-9.0.tar.xz
+- The Windows build, its settings and the versions of every library in it: https://www.gyan.dev/ffmpeg/builds/ and https://github.com/GyanD/codexffmpeg/releases/tag/7.1
+- The Linux build and its settings: https://johnvansickle.com/ffmpeg/
+- The Mac build: https://www.osxexperts.net/ (`ffmpeg -version` shows its settings)
+
+**When you publish a package that contains this program**, keep this file and `COPYING.GPLv3.txt` in it, and keep the source reachable for as long as the package can be downloaded. The simplest sure way is to attach the three `ffmpeg-*.tar.xz` files to the same release page.
+
+## Without it
+
+Delete the program and set `CODECUT_FFMPEG` to another FFmpeg (for example an LGPL build), or have one on PATH.
+
+## Films made with it
+
+The GPL covers the program, not what it makes: your films are yours. H.264 and AAC are covered by patents in some countries. Making and showing your own films needs nothing; a business that charges viewers for H.264 video on a large scale should look at Via LA's terms.

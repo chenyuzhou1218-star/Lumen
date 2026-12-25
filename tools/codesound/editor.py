@@ -15,22 +15,35 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QPointF, QProcess, QProcessEnvironment, QRectF, QSettings, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox, QPushButton, QSlider, QSplitter,
-                               QStackedLayout, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton, QSlider, QSplitter,
+                               QStackedLayout, QStackedWidget, QVBoxLayout, QWidget)
 
 import codesound as core
+from i18n import localize
 import look
+import panels
 from look import AMBER, GREEN, INK, INK2, INK3, RED, RULE, Card, CodeEdit, Empty, Mark, Notes, vrule
 
 THEME = look.THEME
+MAC = sys.platform == 'darwin'  # ⌘Space is Spotlight's there and ⌃Space changes the keyboard: the music plays with ⌘P
 # One colour per track: distinct, a little quiet, readable on white.
 COLOURS = ('#3d7bfd', '#ef8a3c', '#2fa66a', '#e05a5a', '#8e5ee0', '#d29f1c', '#25adc4', '#7a8bf0', '#c862b8', '#8a8a90')
 
 
 def button(text: str, fn=None, kind: str = '', glyph: str = '', tip: str = '') -> QPushButton:
     return look.button(text, fn, kind, glyph, tip)
+
+
+MODES = {'major': '大调', 'minor': '小调', 'harmonic_minor': '和声小调', 'gong': '宫调', 'shang': '商调', 'jue': '角调', 'zhi': '徵调', 'yu': '羽调', 'pentatonic': '五声大调',
+         'pentatonic_minor': '五声小调', 'blues': '蓝调', 'dorian': '多利亚调式', 'phrygian': '弗里几亚调式', 'lydian': '利底亚调式', 'mixolydian': '混合利底亚调式'}
+
+
+def key_name(key: str) -> str:
+    """'E minor' as a musician says it: E 小调."""
+    note, _, mode = key.partition(' ')
+    return f'{note} {MODES.get(mode, mode)}'.strip()
 
 
 def clock(seconds: float) -> str:
@@ -192,6 +205,7 @@ class Window(QMainWindow):
         self.ai = None
         self.buffer = b''
         self.dragging = False
+        self.after = ''  # what to export once the finished version is there
         self.player = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio)
@@ -251,7 +265,7 @@ class Window(QMainWindow):
         pass
         for g in self.ghosts:
             g.setText('' if width < 1180 else g.property('words'))
-            g.setStyleSheet(squeeze if width < 1180 else '')
+            g.setStyleSheet((squeeze if width < 1180 else '') + ('QPushButton::menu-indicator{width:0;image:none;}' if g is self.export_btn else ''))
         for b in (self.check_btn, self.final_btn):
             b.setStyleSheet(squeeze if narrow else '')
         self.top_layout.setSpacing(2 if narrow else 6)
@@ -309,18 +323,25 @@ class Window(QMainWindow):
         self.sample_button = sample
         top.addStretch(1)
         self.ghosts = [button('新建', self.new_project, 'ghost', 'plus', '新建一个音乐项目'), button('打开', self.choose, 'ghost', 'folder', '打开一个项目文件夹'),
-                       button('一键作曲', self.compose, 'ghost', 'wave', '选一个风格和长度，直接写好一首'), button('让 AI 做', self.open_ai, 'ghost', 'spark', '让 Lumen 的团队来写这首曲子')]
+                       button('让 AI 做', self.open_ai, 'ghost', 'spark', '让 Lumen 的团队来写这首曲子')]
         for g in self.ghosts:
             g.setProperty('words', g.text())
             top.addWidget(g)
-        self.code_toggle = button('', self.toggle_code, 'ghost', 'code', '代码')  # narrow: the code and the player take turns
+        self.code_toggle = button('', self.toggle_code, 'ghost', 'code', '作曲和代码')  # narrow: the panel and the player take turns
         self.code_toggle.hide()
         top.addWidget(self.code_toggle)
         self.top_rule = vrule()
         top.addWidget(self.top_rule)
         self.check_btn = button('试听', lambda: self.render('check'), 'primary', '', '快速合成一遍，听个大概')
         self.final_btn = button('出成品', lambda: self.render('final'), '', '', '用最好的音质合成')
-        self.export_btn = button('存 MP3', self.export, 'ghost', 'export', '把成品存成 MP3')
+        self.export_btn = button('导出', None, 'ghost', 'export', '把成品存成文件')
+        self.export_btn.setStyleSheet('QPushButton::menu-indicator{width:0;image:none;}')
+        out = QMenu(self)
+        for words, kind in (('MP3', 'mp3'), ('M4A', 'm4a'), ('OGG（游戏用）', 'ogg'), ('WAV（不压缩）', 'wav'), ('MIDI（音符，能进编曲软件）', 'midi'), ('每个声部各一个 WAV', 'stems')):
+            out.addAction(words, lambda k=kind: self.export(k))
+        out.addSeparator()
+        out.addAction('打开所在文件夹', self.show_folder)
+        self.export_btn.setMenu(out)
         self.ghosts.append(self.export_btn)
         for b in (self.check_btn, self.final_btn, self.export_btn):
             b.setProperty('words', b.text())
@@ -334,10 +355,25 @@ class Window(QMainWindow):
         split = QSplitter(Qt.Horizontal)
         split.setChildrenCollapsible(False)
         self.split = split
-        self.code_card = Card('song.py', 'code')
+        self.code_card = Card('')
+        self.code_card.title.hide()
+        self.tabs = panels.Choice([('compose', '作曲'), ('mix', '混音'), ('code', '代码')])
+        self.tabs.setFixedWidth(210)
+        self.code_card.tools.insertWidget(0, self.tabs)
+        self.tabs.picked.connect(self.turn)
+        self.pages = QStackedWidget()
+        sys.path.insert(0, str(core.KIT))
+        import compose as writer
+
+        self.composer = panels.Composer(list(writer.STYLES))
+        self.composer.wanted.connect(self.compose)
+        self.mixer = panels.Mixer()
+        self.mixer.changed.connect(self.mixed)
         self.code = CodeEdit()
         self.code.textChanged.connect(self.changed)
-        self.code_card.body.addWidget(self.code)
+        for w in (self.composer, self.mixer, self.code):
+            self.pages.addWidget(w)
+        self.code_card.body.addWidget(self.pages)
         self.code_card.add_tool(button('', self.save_now, 'icon', 'save', '保存 · Ctrl+S'))
         split.addWidget(self.code_card)
 
@@ -413,14 +449,21 @@ class Window(QMainWindow):
         f.addWidget(self.light)
         self.status = QLabel('')
         self.status.setObjectName('faint')
-        f.addWidget(self.status, 1)
+        f.addWidget(self.status)
+        self.progress = QProgressBar()
+        self.progress.setFixedWidth(140)
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        f.addWidget(self.progress)
+        f.addStretch(1)
         self.where = QLabel('')
         self.where.setObjectName('faint')
         f.addWidget(self.where)
         outer.addWidget(foot)
         QShortcut(QKeySequence.Save, self, activated=self.save_now)
-        QShortcut(QKeySequence('Ctrl+Space'), self, activated=self.toggle)
+        QShortcut(QKeySequence('Ctrl+P' if MAC else 'Ctrl+Space'), self, activated=self.toggle)
         self.play_state()
+        self.turn('compose')
         self.say('就绪')
 
     def say(self, text: str, kind: str = '') -> None:
@@ -451,41 +494,112 @@ class Window(QMainWindow):
     def leave(self) -> bool:
         return not self.dirty or self.save()
 
-    def compose(self) -> None:
-        """A whole piece from a style, with no code written: the song file just says which."""
-        sys.path.insert(0, str(core.KIT))
-        import compose as writer
+    def turn(self, page: str) -> None:
+        self.tabs.set(page)
+        self.pages.setCurrentIndex(('compose', 'mix', 'code').index(page))
 
-        style, ok = QInputDialog.getItem(self, '一键作曲', '什么风格？', list(writer.STYLES), 0, False)
-        if not ok:
+    def own(self) -> bool:
+        """Is the open project the user's, and not one of the examples that came with the program?"""
+        return self.folder is not None and core.ROOT not in self.folder.parents
+
+    def compose(self, wish: dict) -> None:
+        """A whole piece from a style, with no code written: the song file just says which."""
+        if self.proc is not None:
             return
-        seconds, ok = QInputDialog.getInt(self, '一键作曲', '大约多少秒？', 60, 15, 600, 15)
-        if not ok:
-            return
-        if self.folder is None:
-            base = Path.home() / 'CodeSound' / style
+        if not self.own():
+            base = look.projects('CodeSound')
             n = 1
-            while (base.parent / f'{style}{n}').exists():
+            while (base / f"{wish['style']}{n}").exists():
                 n += 1
-            core.cmd_init(type('A', (), {'folder': str(base.parent / f'{style}{n}')}))
-            self.open_project(base.parent / f'{style}{n}')
-        seed = int(self.prefs.value('seed', 0) or 0) + 1
-        self.prefs.setValue('seed', seed)
-        self.code.setPlainText(f"import cs\n\ncs.compose({style!r}, seconds={seconds}, seed={seed})\n")
+            try:
+                core.cmd_init(type('A', (), {'folder': str(base / f"{wish['style']}{n}")}))
+            except (core.Stop, OSError) as e:
+                self.say(str(e), 'error')
+                return
+            self.open_project(base / f"{wish['style']}{n}")
+        elif panels.recipe(self.code.toPlainText()) is None and self.code.toPlainText().strip() and self.code.toPlainText() != core.STARTER:  # somebody wrote this by hand: it is kept
+            n = 1
+            while (self.folder / f'song-{n}.py').exists():
+                n += 1
+            (self.folder / f'song-{n}.py').write_text(self.code.toPlainText(), encoding='utf-8')
+        self.code.setPlainText(panels.code(wish))
+        (self.folder / 'mix.json').unlink(missing_ok=True)
+        self.composer.show_for(panels.code(wish))
         self.render('check')
 
-    def export(self) -> None:
-        if self.folder is None:
-            return
+    def mixed(self, mix: dict) -> None:
+        path = self.folder / 'mix.json'
         try:
-            res = core.cmd_export(type('A', (), {'folder': str(self.folder), 'format': 'mp3'}))
-        except core.Stop as e:
-            self.say(str(e), 'error')
+            if mix:
+                path.write_text(json.dumps(mix, ensure_ascii=False, indent=1), encoding='utf-8')
+            else:
+                path.unlink(missing_ok=True)
+                self.show_mix()
+        except OSError as e:
+            self.say(f'没有保存：{e}', 'error')
             return
-        self.say(f"存好了：{res['output']}，{res['size_kb']} KB", 'ok')
+        self.say('音量改了，点“试听”听新的。')
+
+    def show_mix(self) -> None:
+        self.mixer.show_tracks((self.roll.score or {}).get('tracks', []), panels.read_mix(self.folder / 'mix.json') if self.folder else {}, COLOURS)
+
+    # --- finished files -------------------------------------------------------------------------------------------------
+    def finished(self) -> bool:
+        """Is there a finished version, newer than everything it is made from?"""
+        done = self.folder / 'out' / 'final.wav'
+        made_from = [p for p in (self.script, self.folder / 'mix.json') if p.is_file()]
+        return done.is_file() and all(done.stat().st_mtime >= p.stat().st_mtime for p in made_from) and not self.dirty
+
+    def export(self, kind: str) -> None:
+        if self.folder is None or self.proc is not None:
+            return
+        if kind != 'midi' and (not self.finished() or (kind == 'stems' and not any((self.folder / 'out' / 'stems').glob('*.wav')))):
+            self.after = kind
+            self.render('final', kind == 'stems')
+            return
+        name = str((self.roll.score or {}).get('title') or self.folder.name)
+        for c in '\\/:*?"<>|':
+            name = name.replace(c, ' ')
+        start = Path(str(self.prefs.value('saved', '') or Path.home() / 'Music'))
+        start = start if start.is_dir() else Path.home()
+        if kind == 'stems':
+            place = QFileDialog.getExistingDirectory(self, '把各个声部存到哪个文件夹', str(start))
+        else:
+            end = {'midi': 'mid'}.get(kind, kind)
+            place, _ = QFileDialog.getSaveFileName(self, '导出', str(start / f'{name}.{end}'), f'*.{end}')
+        if place:
+            self.export_to(kind, Path(place), name)
+
+    def export_to(self, kind: str, place: Path, name: str) -> None:
+        import shutil
+
+        try:
+            if kind == 'stems':
+                target = place / f'{name} 分轨'
+                target.mkdir(exist_ok=True)
+                for wav in sorted((self.folder / 'out' / 'stems').glob('*.wav')):
+                    shutil.copy2(wav, target / wav.name)
+            else:
+                target = place
+                if kind == 'wav':
+                    source = self.folder / 'out' / 'final.wav'
+                else:
+                    call = core.cmd_midi if kind == 'midi' else core.cmd_export
+                    source = self.folder / call(type('A', (), {'folder': str(self.folder), 'format': kind}))['output']
+                shutil.copyfile(source, target)
+        except (core.Stop, OSError) as e:
+            self.say(f'没有导出：{e}', 'error')
+            return
+        self.prefs.setValue('saved', str(target.parent))
+        self.say(f'存好了：{target}', 'ok')
+
+    def show_folder(self) -> None:
+        if self.folder is not None:
+            (self.folder / 'out').mkdir(exist_ok=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder / 'out')))
 
     def open_project(self, folder: Path) -> None:
-        self.folder = folder.resolve()
+        self.folder = look.own_copy(folder, core.ROOT, 'CodeSound')
         self.prefs.setValue('last', str(self.folder))
         self.name.setText(self.folder.name)
         self.where.setText(self.folder.name)
@@ -509,7 +623,6 @@ class Window(QMainWindow):
         try:
             text = self.script.read_text(encoding='utf-8-sig')
             self.script_time = self.script.stat().st_mtime
-            self.code_card.title.setText(self.script.name)
         except (OSError, core.Stop) as e:
             self.say(f'读不了：{e}', 'error')
             return
@@ -517,6 +630,7 @@ class Window(QMainWindow):
         self.code.setPlainText(text)
         self.quiet_load = False
         self.mark_dirty(False)
+        self.composer.show_for(text)
 
     def mark_dirty(self, dirty: bool) -> None:
         self.dirty = dirty
@@ -553,11 +667,12 @@ class Window(QMainWindow):
         self.roll.set_score(score)
         self.legend.set_score(score)
         if score:
-            bits = [str(score.get('key') or ''), f"{round(score.get('tempo') or 0)} 拍/分", f"{len(score.get('tracks', []))} 个声部"]
+            bits = [key_name(str(score.get('key') or '')), f"{round(score.get('tempo') or 0)} 拍/分", f"{len(score.get('tracks', []))} 个声部"]
             self.roll_card.set_chip(' · '.join(b for b in bits if b))
             self.length.setText(clock(score.get('seconds') or 0))
         else:
             self.roll_card.set_chip('')
+        self.show_mix()
 
     def newest_project(self) -> Path | None:
         best, when = None, 0.0
@@ -592,7 +707,7 @@ class Window(QMainWindow):
             pass
 
     # --- rendering ----------------------------------------------------------------------------------------------------
-    def render(self, quality: str) -> None:
+    def render(self, quality: str, stems: bool = False) -> None:
         if self.folder is None or self.proc is not None or not self.leave():
             return
         self.player.stop()
@@ -606,18 +721,34 @@ class Window(QMainWindow):
         self.proc.finished.connect(self.done)
         self.check_btn.setEnabled(False)
         self.final_btn.setEnabled(False)
+        self.composer.busy(True)
         self.say('正在合成成品…' if quality == 'final' else '正在合成试听…', 'busy')
-        self.proc.start(sys.executable, [str(core.ROOT / 'codesound.py'), 'render', str(self.folder), '--quality', quality])
+        self.proc.start(sys.executable, [str(core.ROOT / 'codesound.py'), 'render', str(self.folder), '--quality', quality, '--progress', *(['--stems'] if stems else [])])
+        self.progress.setValue(0)
+        self.progress.show()
 
     def read(self) -> None:
-        if self.proc is not None:
-            self.buffer += bytes(self.proc.readAllStandardOutput())
+        if self.proc is None:
+            return
+        self.buffer += bytes(self.proc.readAllStandardOutput())
+        for line in self.buffer.decode('utf-8', 'replace').splitlines()[::-1]:
+            if '"progress"' in line:
+                try:
+                    at = json.loads(line)
+                except ValueError:
+                    continue
+                self.progress.setValue(int(100 * float(at.get('part') or 0)))
+                self.status.setText(f"正在合成：{at.get('at', '')}")
+                break
 
     def done(self, *_args) -> None:
         self.read()
         self.proc = None
+        self.progress.hide()
+        after, self.after = self.after, ''
         self.check_btn.setEnabled(True)
         self.final_btn.setEnabled(True)
+        self.composer.busy(False)
         answer = {}
         for line in reversed(self.buffer.decode('utf-8', 'replace').splitlines()):
             try:
@@ -634,7 +765,7 @@ class Window(QMainWindow):
             return
         m = answer.get('measured') or {}
         self.say(f"做好了：{answer.get('output')}", 'ok')
-        facts = [f"{m.get('seconds', 0)} 秒", f"平均 {m.get('rms_db', '-')} dB"] + ([f"峰值 {m['peak_db']} dB"] if 'peak_db' in m else [])
+        facts = [f"{m.get('seconds', 0)} 秒", f"响度 {m.get('loudness_lufs', '-')} LUFS"] + ([f"峰值 {m['true_peak_db']} dB"] if 'true_peak_db' in m else [])
         self.notes_card.set_chip(' · '.join(facts))
         warnings = answer.get('warnings') or []
         self.notes.addItems(warnings, 'warn')
@@ -643,6 +774,8 @@ class Window(QMainWindow):
         self.load_score()
         if answer.get('output', '').endswith('.wav') and '/sfx/' not in answer['output']:
             self.set_audio(self.folder / answer['output'])
+        if after:
+            self.export(after)
 
     # --- listening ----------------------------------------------------------------------------------------------------
     def set_audio(self, path: Path) -> None:
@@ -652,7 +785,8 @@ class Window(QMainWindow):
     def play_state(self, *_a) -> None:
         playing = self.player.playbackState() == QMediaPlayer.PlayingState
         self.play_btn.setIcon(look.icon('stop' if playing else 'play', '#ffffff', '#ffffff'))
-        self.play_btn.setToolTip('暂停 · Ctrl+空格' if playing else '播放 · Ctrl+空格')
+        tip = localize('暂停 · Ctrl+空格' if playing else '播放 · Ctrl+空格')
+        self.play_btn.setToolTip(tip.rsplit(' · ', 1)[0] + ' · ⌘P' if MAC else tip)
         self.play_btn.setEnabled(not self.player.source().isEmpty())
 
     def toggle(self) -> None:

@@ -1,6 +1,6 @@
 # Lumen Feature Book
 
-Lumen is a team of AIs that lives on your Windows PC. You talk only to Lumen, in plain language. It hands the work to the most suitable member of the team, picks the right tools on its own, and gives you the result when it's done. It can write code, track down problems, edit videos, make 3D models, build web pages and PDFs, look things up on the web, and operate your computer.
+Lumen is a team of AIs that lives on your computer. You talk only to Lumen, in plain language. It hands the work to the most suitable member of the team, picks the right tools on its own, and gives you the result when it's done. It can write code, track down problems, edit videos, make 3D models, build web pages and PDFs, look things up on the web, and operate your computer.
 
 ## 1. Getting started
 

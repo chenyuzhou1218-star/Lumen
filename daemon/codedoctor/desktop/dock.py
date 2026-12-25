@@ -89,11 +89,18 @@ class Terminal(QWidget):
         self.proc.setProcessChannelMode(QProcess.MergedChannels)
         self.proc.readyReadStandardOutput.connect(self.read)
         self.proc.finished.connect(self.ended)
-        self.proc.start("powershell.exe", ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"])
         self.busy = True
+        if os.name != "nt":  # Linux and macOS: the user's shell, reading its commands from here one after another
+            self.proc.start(os.environ.get("SHELL") or "/bin/bash", [])
+            self.send(":")
+            return
+        self.proc.start("powershell.exe", ["-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"])
         self.send("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue'")
 
     def send(self, command: str) -> None:
+        if os.name != "nt":
+            self.proc.write(f"{command}\nprintf '\\n\\037%s%s\\n' '{MARK[1:]}' \"$PWD\"\n".encode("utf-8"))
+            return
         self.proc.write((command + f"; [Console]::Out.Write(\"`n{MARK[0]}{MARK[1:]}\" + $PWD.Path + \"`n\")\n").encode("utf-8"))
 
     def run(self) -> None:

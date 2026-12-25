@@ -65,6 +65,7 @@ def runs() -> dict:
 
 def keep_runs(data: dict) -> None:
     HOME.mkdir(parents=True, exist_ok=True)
+    RUNS.parent.mkdir(parents=True, exist_ok=True)
     RUNS.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')
 
 
@@ -371,66 +372,86 @@ def cmd_compare(a) -> dict:
     return {'ok': True, 'best_values': rows}
 
 
-COLOURS = ('#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#6250d6', '#e34948')
 
 
-def cmd_picture(a) -> dict:
-    """One small chart per kind of number: scales differ too much to share an axis."""
-    from PIL import Image, ImageDraw, ImageFont
+def panels_of(data: dict) -> list:
+    """One panel for each kind of number: scales differ too much to share an axis. Loss first, then what is better high, then the rest."""
+    import curves
 
-    known = runs()
-    path = Path(known[a.log]['log'] if a.log in known else a.log)
-    data = read_log(path)
     groups: dict = {}
     for name, points in data['series'].items():
-        key = 'loss' if 'loss' in name or name == 'error' else 'accuracy etc' if any(h in name for h in HIGHER_BETTER) else name
+        low = name.lower()
+        key = ('0', 'loss', 'low') if 'loss' in low or low in ('error', 'perplexity', 'ppl') else ('1', 'accuracy', 'high') if any(h in low for h in HIGHER_BETTER) else ('2', name, '')
         groups.setdefault(key, {})[name] = points
     if not groups:
         raise Stop('日志里没有可以画的数字')
-    cols = 2
-    rows = math.ceil(len(groups) / cols)
-    w, h = 620, 320
-    img = Image.new('RGB', (w * cols, h * rows), '#fcfcfb')
-    d = ImageDraw.Draw(img)
-    font = ImageFont.load_default()
-    for font_file in ('C:/Windows/Fonts/msyh.ttc', '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/Library/Fonts/Arial Unicode.ttf'):  # Windows, then macOS
-        try:
-            font = ImageFont.truetype(font_file, 13)  # font_file, not path: path is the log above
-            break
-        except OSError:
-            continue
-    for index, (group, members) in enumerate(sorted(groups.items())):
-        ox, oy = (index % cols) * w, (index // cols) * h
-        left, right, top, bottom = ox + 58, ox + w - 16, oy + 44, oy + h - 28
-        every = [(s, v) for pts in members.values() for s, v in pts if not bad_number(v)]
-        if not every:
-            continue
-        lo_s, hi_s = min(s for s, _ in every), max(s for s, _ in every)
-        lo_v, hi_v = min(v for _, v in every), max(v for _, v in every)
-        d.text((ox + 12, oy + 8), group, fill='#0b0b0b', font=font)
-        for k in range(5):
-            y = top + (bottom - top) * k / 4
-            d.line((left, y, right, y), fill='#e5e4df')
-            d.text((ox + 6, y - 8), f'{hi_v - (hi_v - lo_v) * k / 4:.3g}', fill='#52514e', font=font)
-        x_at = 90
-        for c, (name, points) in enumerate(sorted(members.items())):
-            colour = COLOURS[c % len(COLOURS)]
-            step = max(1, len(points) // 600)
-            line = [(left + (s - lo_s) / ((hi_s - lo_s) or 1) * (right - left), bottom - (v - lo_v) / ((hi_v - lo_v) or 1) * (bottom - top)) for s, v in points[::step] if not bad_number(v)]
-            if len(line) > 1:
-                d.line(line, fill=colour, width=2)
-            d.rectangle((ox + x_at, oy + 12, ox + x_at + 10, oy + 22), fill=colour)
-            d.text((ox + x_at + 14, oy + 8), name, fill='#52514e', font=font)
-            x_at += 26 + int(d.textlength(name, font=font))
+    return [curves.panel(title if len(members) > 1 else next(iter(members)), members, better, 'step') for (_o, title, better), members in sorted(groups.items())][:12]
+
+
+def cmd_picture(a) -> dict:
+    import curves
+
+    known = runs()
+    path = Path(known[a.log]['log'] if a.log in known else a.log)
     target = Path(a.output) if a.output else HOME / 'latest.png'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    img.save(target)
+    curves.png(panels_of(read_log(path)), target)
     return {'ok': True, 'output': str(target), 'pictures': [str(target)]}
+
+
+def print_pdf(page: Path, pdf: Path) -> bool:
+    """The page as an A4 PDF, by the Edge or Chrome that is there; without one there is still the page."""
+    import shutil
+    import tempfile
+
+    fixed = [Path(os.environ.get(v, 'C:/')) / rest for v in ('ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA') for rest in ('Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe')]
+    exe = next((str(p) for p in fixed if p.is_file()), None) or next((w for n in ('microsoft-edge', 'google-chrome', 'chromium', 'chromium-browser') if (w := shutil.which(n))), None)
+    if exe is None:
+        return False
+    before = pdf.stat().st_mtime_ns if pdf.is_file() else 0
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as own:       # a profile of its own: the person's browser is not touched
+        try:
+            subprocess.run([exe, '--headless=new', '--disable-gpu', '--no-first-run', f'--user-data-dir={own}', '--no-pdf-header-footer', f'--print-to-pdf={pdf.resolve()}', page.resolve().as_uri()], capture_output=True, timeout=60,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return pdf.is_file() and pdf.stat().st_mtime_ns != before
+
+
+def cmd_report(a) -> dict:
+    """One page about a run, to keep or to send: what is going on, the curves, the figures; and every number of the log as a table for Excel."""
+    import csv
+    import curves
+
+    answer = cmd_watch(argparse.Namespace(log=a.log, name=None))
+    path = Path(answer['log'])
+    data = read_log(path)
+    folder = Path(a.output) if a.output else path.parent / f'{path.stem}-报告'
+    folder.mkdir(parents=True, exist_ok=True)
+    panels = panels_of(data)
+    title = a.title or (f'{path.stem} 训练情况' if curves.zh() else f'Training run {path.stem}')
+    page = folder / 'report.html'
+    page.write_text(curves.report(title, answer, panels), encoding='utf-8')
+    curves.png(panels, folder / 'curves.png')
+    names = sorted(data['series'])
+    steps: dict = {}
+    for n in names:
+        for s, v in data['series'][n]:
+            steps.setdefault(s, {})[n] = v
+    with open(folder / 'metrics.csv', 'w', newline='', encoding='utf-8-sig') as f:
+        w = csv.writer(f)
+        w.writerow(['step', *names])
+        w.writerows([s, *[steps[s].get(n, '') for n in names]] for s in sorted(steps))
+    files, warnings = [str(page), str(folder / 'metrics.csv')], list(answer['warnings'])
+    pdf = folder / 'report.pdf'
+    if print_pdf(page, pdf):
+        files.insert(1, str(pdf))
+    return {**answer, 'output': str(page), 'files': files, 'pictures': [str(folder / 'curves.png')], 'warnings': warnings}
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog='codelab')
     sub = p.add_subparsers(dest='cmd', required=True)
+    sub.add_parser('schema', help='how to read a training log with this').set_defaults(fn=lambda _a: {'ok': True, 'guide': (Path(__file__).resolve().parent / 'AI_GUIDE.md').read_text(encoding='utf-8')})
     q = sub.add_parser('watch')
     q.add_argument('log')
     q.add_argument('--name')
@@ -454,6 +475,11 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('log')
     q.add_argument('-o', '--output')
     q.set_defaults(fn=cmd_picture)
+    q = sub.add_parser('report', help='a page about a run (HTML, PDF), its curves, and every number as CSV')
+    q.add_argument('log')
+    q.add_argument('-o', '--output', help='a folder; beside the log when left out')
+    q.add_argument('--title', default='')
+    q.set_defaults(fn=cmd_report)
     return p
 
 

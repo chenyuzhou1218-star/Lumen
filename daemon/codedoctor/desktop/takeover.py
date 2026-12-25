@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import sys
 import time
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer, Signal
@@ -36,6 +37,7 @@ def _overlay(widget: QWidget, click_through: bool) -> None:
     widget.setWindowFlags(flags)
     widget.setAttribute(Qt.WA_TranslucentBackground)
     widget.setAttribute(Qt.WA_ShowWithoutActivating)
+    widget.setAttribute(Qt.WA_MacAlwaysShowToolWindow)  # the AI works in another program: a Mac would hide these with Lumen behind
 
 
 def _hide_from_capture(widget: QWidget) -> None:
@@ -47,8 +49,8 @@ def _hide_from_capture(widget: QWidget) -> None:
 
 
 def _logical(rect: tuple[int, int, int, int], widget: QWidget) -> QRect:
-    """Physical screen pixels (the gate's) to Qt's logical coordinates."""
-    dpr = widget.devicePixelRatioF() or 1.0
+    """Physical screen pixels (the gate's) to Qt's logical coordinates. A Mac's gate has points, which are Qt's own."""
+    dpr = 1.0 if sys.platform == "darwin" else widget.devicePixelRatioF() or 1.0
     left, top, right, bottom = rect
     return QRect(int(left / dpr), int(top / dpr), int((right - left) / dpr), int((bottom - top) / dpr))
 

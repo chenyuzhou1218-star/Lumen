@@ -1,6 +1,7 @@
 """The desktop an agent can see and act on (ADR 0012).
 
-`WindowsDesktop` talks to Windows through ctypes (no extra dependency besides Pillow for images).
+`WindowsDesktop` talks to Windows through ctypes (no extra dependency besides Pillow for images); on Linux
+`X11Desktop` (computer/x11.py) talks to the X server, on a Mac `MacDesktop` (computer/macos.py) to macOS.
 `FakeDesktop` is an in-memory desktop for tests: nothing in the test suite ever moves the real
 mouse or presses a real key.
 
@@ -610,4 +611,13 @@ class WindowsDesktop:
 
 
 def default_desktop() -> Desktop | None:
+    if sys.platform.startswith("linux"):
+        from codedoctor.computer import x11
+
+        return x11.X11Desktop() if x11.reachable() else None
+    if sys.platform == "darwin":
+        from codedoctor.computer import macos
+        from codedoctor.mac import native
+
+        return macos.MacDesktop() if native.lib() else None
     return WindowsDesktop() if sys.platform == "win32" else None

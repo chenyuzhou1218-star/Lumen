@@ -1,29 +1,51 @@
-"""QR codes, from the standard: byte mode, error correction L, M, Q or H, versions 1 to 15. No library."""
+"""QR codes, from the standard: byte mode, error correction L, M, Q or H, versions 1 to 40. No library."""
 from __future__ import annotations
 
 import re
 
-from kit import Action, Field, Plugin, Stop, done, need, number
+from kit import Action, Field, Plugin, Stop, colour, done, need, number
 
-# ISO 18004 table 9, versions 1 to 15: level -> version -> (ec codewords per block, [(blocks, data codewords per block)])
-LEVELS = {
-    'L': {1: (7, [(1, 19)]), 2: (10, [(1, 34)]), 3: (15, [(1, 55)]), 4: (20, [(1, 80)]), 5: (26, [(1, 108)]), 6: (18, [(2, 68)]), 7: (20, [(2, 78)]),
-          8: (24, [(2, 97)]), 9: (30, [(2, 116)]), 10: (18, [(2, 68), (2, 69)]), 11: (20, [(4, 81)]), 12: (24, [(2, 92), (2, 93)]), 13: (26, [(4, 107)]),
-          14: (30, [(3, 115), (1, 116)]), 15: (22, [(5, 87), (1, 88)])},
-    'M': {1: (10, [(1, 16)]), 2: (16, [(1, 28)]), 3: (26, [(1, 44)]), 4: (18, [(2, 32)]), 5: (24, [(2, 43)]), 6: (16, [(4, 27)]), 7: (18, [(4, 31)]),
-          8: (22, [(2, 38), (2, 39)]), 9: (22, [(3, 36), (2, 37)]), 10: (26, [(4, 43), (1, 44)]), 11: (30, [(1, 50), (4, 51)]), 12: (22, [(6, 36), (2, 37)]),
-          13: (22, [(8, 37), (1, 38)]), 14: (24, [(4, 40), (5, 41)]), 15: (24, [(5, 41), (5, 42)])},
-    'Q': {1: (13, [(1, 13)]), 2: (22, [(1, 22)]), 3: (18, [(2, 17)]), 4: (26, [(2, 24)]), 5: (18, [(2, 15), (2, 16)]), 6: (24, [(4, 19)]),
-          7: (18, [(2, 14), (4, 15)]), 8: (22, [(4, 18), (2, 19)]), 9: (20, [(4, 16), (4, 17)]), 10: (24, [(6, 19), (2, 20)]), 11: (28, [(4, 22), (4, 23)]),
-          12: (26, [(4, 20), (6, 21)]), 13: (24, [(8, 20), (4, 21)]), 14: (20, [(11, 16), (5, 17)]), 15: (30, [(5, 24), (7, 25)])},
-    'H': {1: (17, [(1, 9)]), 2: (28, [(1, 16)]), 3: (22, [(2, 13)]), 4: (16, [(4, 9)]), 5: (22, [(2, 11), (2, 12)]), 6: (28, [(4, 15)]),
-          7: (26, [(4, 13), (1, 14)]), 8: (26, [(4, 14), (2, 15)]), 9: (24, [(4, 12), (4, 13)]), 10: (28, [(6, 15), (2, 16)]), 11: (24, [(3, 12), (8, 13)]),
-          12: (28, [(7, 14), (4, 15)]), 13: (22, [(12, 11), (4, 12)]), 14: (24, [(11, 12), (5, 13)]), 15: (24, [(11, 12), (7, 13)])},
-}
-TOTAL = {1: 26, 2: 44, 3: 70, 4: 100, 5: 134, 6: 172, 7: 196, 8: 242, 9: 292, 10: 346, 11: 404, 12: 466, 13: 532, 14: 581, 15: 655}
+# ISO 18004 tables 7 and 9 for versions 1 to 40: error correction codewords in each block, and how many blocks
+_EC = {'L': '7 10 15 20 26 18 20 24 30 18 20 24 26 30 22 24 28 30 28 28 28 28 30 30 26 28 30 30 30 30 30 30 30 30 30 30 30 30 30 30',
+       'M': '10 16 26 18 24 16 18 22 22 26 30 22 22 24 24 28 28 26 26 26 26 28 28 28 28 28 28 28 28 28 28 28 28 28 28 28 28 28 28 28',
+       'Q': '13 22 18 26 18 24 18 22 20 24 28 26 24 20 30 24 28 28 26 30 28 30 30 30 30 28 30 30 30 30 30 30 30 30 30 30 30 30 30 30',
+       'H': '17 28 22 16 22 28 26 26 24 28 24 28 22 24 24 30 28 28 26 28 30 24 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30'}
+_BLOCKS = {'L': '1 1 1 1 1 2 2 2 2 4 4 4 4 4 6 6 6 6 7 8 8 9 9 10 12 12 12 13 14 15 16 17 18 19 19 20 21 22 24 25',
+           'M': '1 1 1 2 2 4 4 4 5 5 5 8 9 9 10 10 11 13 14 16 17 17 18 20 21 23 25 26 28 29 31 33 35 37 38 40 43 45 47 49',
+           'Q': '1 1 2 2 4 4 6 6 8 8 8 10 12 16 12 17 16 18 21 20 23 23 25 27 29 34 34 35 38 40 43 45 48 51 53 56 59 62 65 68',
+           'H': '1 1 2 4 4 4 5 6 8 8 11 11 16 16 18 16 19 21 25 25 25 34 30 32 35 37 40 42 45 48 51 54 57 60 63 66 70 74 77 81'}
+
+
+def _total(v: int) -> int:
+    """Codewords a version holds: every module that is not a finder, a line, an alignment mark or a format bit."""
+    n = (16 * v + 128) * v + 64
+    if v >= 2:
+        k = v // 7 + 2
+        n -= (25 * k - 10) * k - 55
+        if v >= 7:
+            n -= 36
+    return n // 8
+
+
+def _groups(level: str, v: int) -> tuple:
+    ec, blocks, total = int(_EC[level].split()[v - 1]), int(_BLOCKS[level].split()[v - 1]), _total(v)
+    short, more = total // blocks - ec, total % blocks
+    return ec, [(blocks - more, short)] + ([(more, short + 1)] if more else [])
+
+
+def _align(v: int) -> list:
+    if v == 1:
+        return []
+    k = v // 7 + 2
+    step = 26 if v == 32 else (v * 4 + k * 2 + 1) // (k * 2 - 2) * 2
+    return sorted([6] + [v * 4 + 10 - i * step for i in range(k - 1)])
+
+
+LEVELS = {lv: {v: _groups(lv, v) for v in range(1, 41)} for lv in 'LMQH'}
+TOTAL = {v: _total(v) for v in range(1, 41)}
+ALIGN = {v: _align(v) for v in range(1, 41)}
 LEVEL_BITS = {'L': 0b01, 'M': 0b00, 'Q': 0b11, 'H': 0b10}
 RECOVERS = {'L': '7%', 'M': '15%', 'Q': '25%', 'H': '30%'}
-ALIGN = {2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50], 11: [6, 30, 54], 12: [6, 32, 58], 13: [6, 34, 62], 14: [6, 26, 46, 66], 15: [6, 26, 48, 70]}
 EXP = [0] * 512
 LOG = [0] * 256
 _x = 1
@@ -191,8 +213,9 @@ def encode(text: str, level: str = 'M') -> list:
         if len(raw) + (2 if v < 10 else 3) <= capacity:
             words = _codewords(raw, v, level)
             return min((_matrix(v, words, k, level) for k in range(8)), key=_penalty)
-    most = sum(b * d for b, d in LEVELS[level][15][1]) - 3
+    most = sum(b * d for b, d in LEVELS[level][40][1]) - 3
     raise Stop(f'内容太长了：{len(raw)} 字节，纠错 {level} 最多 {most} 字节（一个汉字占 3 字节）。换低一级的纠错，或者放一个短网址')
+
 
 
 def _lum(c: str) -> float:
@@ -205,10 +228,7 @@ def _lum(c: str) -> float:
 
 
 def _colour(a: dict, key: str, default: str) -> str:
-    c = str(a.get(key) or default).strip()
-    if not re.fullmatch(r'#?[0-9a-fA-F]{6}', c):
-        raise Stop(f'颜色写成 #1f2329 这样：{c}')
-    return '#' + c.lstrip('#').lower()
+    return colour(a.get(key) or default)
 
 
 def _finder(x: float, y: float, k: float, style: str, fg: str, bg: str) -> str:
@@ -307,7 +327,10 @@ def render(a: dict, text: str, out, name: str, caption: str = ''):
     svg_path, png = out / f'{name}.svg', out / f'{name}.png'
     draw.render(s, png, 1, svg_path=svg_path)
     v = (n - 17) // 4
-    return {'n': n, 'version': v, 'level': level, 'files': [png, svg_path], 'warnings': warnings, 'notes': notes}
+    if n > 77:
+        warnings.append(f'{n}×{n} 格很密：印小了手机扫不出来，至少印 {round((n + 8) * .5 / 10, 1)} 厘米宽。能换成短网址最好')
+    pdf = draw.pdf(svg_path.read_text(encoding='utf-8'), out / f'{name}.pdf', max(30, (n + 8) * .5))
+    return {'n': n, 'version': v, 'level': level, 'files': [png, svg_path, pdf], 'warnings': warnings, 'notes': notes}
 
 
 def make(a, out):
@@ -315,7 +338,36 @@ def make(a, out):
     text = str(need(a, 'text', '内容'))
     r = render(a, text, out, 'qr', a.get('caption') or '')
     return done(f'{r["n"]}×{r["n"]} 格（版本 {r["version"]}），纠错 {r["level"]}（能补回 {RECOVERS[r["level"]]}），内容 {len(text.encode())} 字节', *r['notes'],
-                'PNG 用于屏幕，SVG 是矢量，送印用它', files=r['files'], pictures=r['files'][:1], warnings=r['warnings'])
+                'PNG 用在屏幕上；SVG 和 PDF 是矢量，送印刷厂用这两个', files=r['files'], pictures=r['files'][:1], warnings=r['warnings'])
+
+
+def batch(a, out):
+    """A code for every line: 名字|内容, or 名字|内容|下面一行字. For table numbers, coupons, products."""
+    rows, wrong, seen = [], [], set()
+    for i, line in enumerate(str(need(a, 'text', '清单')).splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.split('\t' if '\t' in line else '|')]
+        if len(parts) < 2 or not parts[1]:
+            wrong.append(f'第 {i} 行少了内容：{line[:30]}')
+            continue
+        name = re.sub(r'[\\/:*?"<>|\s]+', '_', parts[0]) or f'{i:03d}'
+        while name.lower() in seen:
+            name += '_2'
+        seen.add(name.lower())
+        rows.append((name, parts[1], parts[2] if len(parts) > 2 else parts[0]))
+    if not rows:
+        raise Stop('；'.join(wrong) or '清单是空的：一行一个，写成 名字|内容')
+    if len(rows) > 500:
+        raise Stop(f'一次最多 500 个，这里有 {len(rows)} 个')
+    files, table, warnings = [], [['名字', '内容', '格数']], wrong[:10]
+    for name, text, caption in rows:
+        r = render(a, text, out, name, caption)
+        files += r['files'][:2]
+        r['files'][2].unlink(missing_ok=True)
+        table.append([name, text[:60], f'{r["n"]}×{r["n"]}'])
+        warnings += [f'{name}：{w}' for w in r['warnings']][:1]
+    return done(f'做好了 {len(rows)} 个二维码，每个有 PNG 和 SVG', files=files[:80], pictures=files[:1], table=table[:80], warnings=warnings[:12])
 
 
 def _wifi_escape(s: str) -> str:
@@ -357,11 +409,15 @@ COMMON = [Field('level', '纠错', 'choice', 'M', ('L', 'M', 'Q', 'H'), hint='er
           Field('logo', '中间的图标（可空）', 'file', hint='optional picture put on a plate in the middle, about 22% of the width; forces level H'),
           Field('caption', '下面一行字（可空）', hint='optional words printed under the code, e.g. 扫码关注')]
 PLUGIN = Plugin('qr', '二维码', '创作', '把文字或网址做成二维码，手机能扫', [
-    Action('make', '生成', [Field('text', '内容', 'area', 'https://example.com', hint='a link or any text; up to about 400 bytes at level M (a Chinese character is 3 bytes)'), *COMMON], make,
+    Action('make', '生成', [Field('text', '内容', 'area', 'https://example.com', hint='a link or any text; up to 2331 bytes at level M (a Chinese character is 3 bytes); short is easier to scan'), *COMMON], make,
            sample={'text': '你好 Lumen https://example.com'},
            help='A QR code for a link or text that a phone camera opens. Use wifi instead for a Wi-Fi password.',
            example={'text': 'https://lumen.example/menu', 'style': '圆角', 'caption': '扫码看菜单'},
-           output='qr.png (for screens) and qr.svg (vector, for print); the line says the grid size, version and error correction'),
+           output='qr.png (for screens), qr.svg and qr.pdf (vector, for print); the line says the grid size, version and error correction'),
+    Action('batch', '一次做很多', [Field('text', '清单，一行一个：名字|内容', 'area', '1号桌|https://example.com/t/1\n2号桌|https://example.com/t/2', hint='one code a line: name|content, or name|content|caption; pasted from Excel (tabs) works; at most 500'), *[f for f in COMMON if f.key != 'caption']], batch,
+           sample={'text': '1号桌|https://example.com/t/1\n2号桌|https://example.com/t/2|扫码点单'},
+           help='Many codes at once (tables, coupons, products), each named by its line.', example={'text': 'A001|https://shop.example/a001\nA002|https://shop.example/a002', 'style': '圆角'},
+           output='<name>.png and <name>.svg for every line, and a table of what each holds'),
     Action('wifi', 'Wi-Fi 二维码', [Field('ssid', '网络名'), Field('password', '密码'), Field('security', '加密', 'choice', 'WPA/WPA2/WPA3', ('WPA/WPA2/WPA3', 'WEP', '没有密码')),
                                    Field('hidden', '隐藏的网络', 'check', False), *COMMON], wifi,
            sample={'ssid': 'Lumen 访客', 'password': 'p@ss;word', 'style': '圆点'},

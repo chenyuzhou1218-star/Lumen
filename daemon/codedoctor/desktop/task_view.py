@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from codedoctor.agents import orchestration as orch
+from codedoctor.agents.daemon import shown
 from codedoctor.desktop import chat_tools
 from codedoctor.desktop import prefs as ui_prefs
 from codedoctor.desktop.anomaly_view import AnomalyPanel, ChecklistPanel
@@ -253,6 +254,10 @@ class StepList(QWidget):
         elif t == "state_change" and d.get("state") in ("interrupted", "resumed", "error"):
             txt = {"interrupted": "后台停止，任务中断", "resumed": "从中断处继续执行", "error": f"内部错误：{d.get('reason', '')}"}[d["state"]]
             self._append(StepRow("_resume" if d["state"] == "resumed" else "_error", txt, when), e)
+
+    def shows(self) -> bool:
+        """Is there any action in the list?"""
+        return self.lay.count() > 1
 
     def _append(self, row: StepRow, entry: dict) -> None:
         self.empty.setVisible(False)
@@ -563,6 +568,8 @@ class TaskView(QWidget):
         hostl.addWidget(self.col, 30)
         hostl.addStretch(1)
         self.scroll.setWidget(host)
+        self._follow_until = 0.0
+        self.scroll.verticalScrollBar().rangeChanged.connect(self._grown)
         mid = QWidget()  # conversation on the left, workspace overview on the right (ADR 0013)
         ml = QHBoxLayout(mid)
         ml.setContentsMargins(0, 0, 0, 0)
@@ -654,7 +661,7 @@ class TaskView(QWidget):
     def _turn(self, row: dict) -> None:
         """An earlier turn of the conversation, as it reads now: the question and the answer."""
         body = orch.body_of(row) or {"instructions": row["title"]}
-        self._question(body.get("instructions", row["title"]), row["created_at"])
+        self._question(shown(body.get("instructions", row["title"])), row["created_at"])
         self.stream.addWidget(self._assistant(row))
         report = orch.report_of(self.d.s, row["id"])
         text = report.get("summary", "") if report else task_status(row)
@@ -765,9 +772,11 @@ class TaskView(QWidget):
     def _question(self, text: str, at: str) -> None:
         bubble = QFrame()
         bubble.setObjectName("UserBubble")
+        bubble.setMinimumHeight(44)  # twice its corners (theme.py): lower, and Qt draws them square
         bbl = QVBoxLayout(bubble)
         bbl.setContentsMargins(16, 10, 16, 10)
         q = label(text, wrap=True, selectable=True, size=15)
+        q.ensurePolished()  # its own size of letters, not the program's: a short question wrapped for a few pixels
         widest = max((q.fontMetrics().horizontalAdvance(line) for line in q.text().splitlines() or [""]), default=0)
         q.widest = widest + 8
         self.questions.append(q)
@@ -816,13 +825,13 @@ class TaskView(QWidget):
         turns = self.d.chat_turns(self.chat_id)
         self.chat_title = turns[0]["title"] if turns else task["title"]  # a chat is named by its first message, or by the user
         self.chat_title = chat_tools.names_of(str(self.d.s.config.source or ""))["titles"].get(self.chat_id, self.chat_title)
-        self.question = body.get("instructions", task["title"])
+        self.question = shown(body.get("instructions", task["title"]))  # what Lumen adds for the AI is not the user's
         for row in turns:  # the conversation so far, oldest first
             if row["id"] == task_id:
                 break
             self._turn(row)
         # the question
-        self._question(body.get("instructions", task["title"]), task["created_at"])
+        self._question(self.question, task["created_at"])
 
         # who answers
         self.stream.addWidget(self._assistant(task))
@@ -831,11 +840,10 @@ class TaskView(QWidget):
         self.activity_label = self.activity_head.layout().itemAt(0).widget()
         # steps unfold while it works; a finished answer reads as a reply, its steps one click away
         self.activity = Collapsible(self.activity_head, self.main_steps, expanded=task["state"] != "finished" and ui_prefs.load()["expand_steps"])
-        act_card = Card(padding=12, spacing=4)
-        act_card.lay.addWidget(self.activity)
-        self.stream.addWidget(act_card)
+        self.act_card = Card(padding=12, spacing=4)
+        self.act_card.lay.addWidget(self.activity)
+        self.stream.addWidget(self.act_card)
         self._chat = bool(orch.body_of(task).get("chat"))  # 你好: a line back, no steps to show (agents/smalltalk.py)
-        act_card.setVisible(not self._chat)
 
         self.busy = hbox(Spinner(), label("正在思考……", size=13, color=C["text2"]), None, spacing=8)
         self.stream.addWidget(self.busy)
@@ -918,6 +926,7 @@ class TaskView(QWidget):
         self.info.setToolTip(tip)
         self.info.setText(f"{steps} 步 · {duration(elapsed)}{tokens if ui_prefs.load()['show_tokens'] else ''}")
         running = task["state"] != "finished"
+        self.act_card.setVisible(not self._chat and (running or self.main_steps.shows()))  # answered at once: nothing to unfold
         self.activity_label.setText(f"{'正在工作' if running else '已完成'} · {steps} 步 · 用时 {duration(elapsed)}")
         busy = self.main_steps.busy_text() if task["state"] == "running" else None
         self.busy.setVisible(bool(busy))
@@ -966,9 +975,9 @@ class TaskView(QWidget):
             b = reports[-1]["body"]
             self.answer_chip = Chip(task_status(task))  # the status shows in the header; the answer reads as a reply
             lay.addWidget(Markdown(_without_system_block(b["summary"]), size=15))
-            shown = self._made_picture(task)
-            if shown is not None:
-                lay.addWidget(shown)
+            picture = self._made_picture(task)
+            if picture is not None:
+                lay.addWidget(picture)
             lay.addWidget(self._answer_tools(_without_system_block(b["summary"]), self.task_id, self.question))
             u = b.get("usage", {})
             if not self._chat:
@@ -1030,4 +1039,10 @@ class TaskView(QWidget):
 
         self.workspace.refresh()
         if changed and at_bottom:
+            self._follow_until = time.monotonic() + 1.5
             QTimer.singleShot(30, lambda: bar.setValue(bar.maximum()))
+
+    def _grown(self, _low: int, high: int) -> None:
+        """A long answer takes its height bit by bit: the chat stays at its end meanwhile, as long as it was there."""
+        if time.monotonic() < self._follow_until:
+            self.scroll.verticalScrollBar().setValue(high)

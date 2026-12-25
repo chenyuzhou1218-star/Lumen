@@ -1,14 +1,11 @@
-"""Writing: long books, subtitles, translation checks, a voice, quizzes, sources."""
+"""Writing: long books, translation checks, quizzes, sources. (Subtitles went to CodeCut and the voice to CodeFilm, 2026-12-20.)"""
 from __future__ import annotations
 
 from collections import Counter
 from html import escape
 import json
-import os
-import sys
 from pathlib import Path
 import re
-import subprocess
 import uuid
 import zipfile
 
@@ -91,7 +88,19 @@ def book_check(a, out):
             warnings.append(f'{title[:20]} 有 {n} 字，和平均 {mean:.0f} 字差很多')
             odd.add(i)
     grams = Counter(text[i:i + 6] for i in range(len(text) - 5) if re.fullmatch(r'[一-鿿]{6}', text[i:i + 6]))
-    repeats = [(g, c) for g, c in grams.most_common(8) if c >= 4]
+    repeats = []
+    for g, c in grams.most_common(400):
+        if c < 4 or len(repeats) >= 5:
+            break
+        if any(g in whole for whole, _c in repeats):
+            continue
+        spots = [m.start() for m in re.finditer(re.escape(g), text)]
+        lo, hi = 0, 6
+        while hi < 40 and len({text[p + hi:p + hi + 1] for p in spots}) == 1 and re.match(r'[一-鿿，、]', text[spots[0] + hi:spots[0] + hi + 1] or '。'):
+            hi += 1
+        while lo > -40 and min(spots) + lo > 0 and len({text[p + lo - 1] for p in spots}) == 1 and re.match(r'[一-鿿，、]', text[spots[0] + lo - 1]):
+            lo -= 1
+        repeats.append((text[spots[0] + lo:spots[0] + hi].strip('，、'), c))
     if repeats:
         warnings.append(f'反复出现的句子片段：{"、".join(f"{g}（{c}）" for g, c in repeats[:5])}')
     long_ones = [s for s in re.split(r'[。！？!?\n]', text) if len(s) > 120]
@@ -175,148 +184,6 @@ def book_epub(a, out):
     return done(f'{len(chapters)} 章的电子书，{words_} 字，带封面和目录', '用 Apple 图书、Kindle（先用 Send to Kindle）、多看、微信读书都能打开', files=[path, cover], pictures=[cover])
 
 
-# --- subtitles ---------------------------------------------------------------------------------------------------------
-
-STAMP = re.compile(r'(\d+):(\d\d):(\d\d)[,.](\d{3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{3})')
-
-
-def _subs(text: str) -> list:
-    out = []
-    for block in re.split(r'\n\s*\n', text.replace('\r\n', '\n').replace('\ufeff', '').strip()):
-        m = STAMP.search(block)
-        if m and m.end() >= len(block.rstrip()) and not block[m.end():].strip():
-            g = [int(x) for x in m.groups()]
-            out.append([g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000, g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000, ''])
-        elif m:
-            g = [int(x) for x in m.groups()]
-            start = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
-            end = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
-            body = block[m.end():].strip()
-            out.append([start, end, body])
-    return out
-
-
-def _stamp(t: float, sep: str = ',') -> str:
-    t = max(0, t)
-    ms = round(t * 1000)
-    return f'{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}{sep}{ms % 1000:03d}'
-
-
-def _write_subs(subs: list, out: Path, stem: str) -> list:
-    srt = out / f'{stem}.srt'
-    srt.write_text('\n'.join(f'{i}\n{_stamp(s)} --> {_stamp(e)}\n{t}\n' for i, (s, e, t) in enumerate(subs, 1)), encoding='utf-8')
-    vtt = out / f'{stem}.vtt'
-    vtt.write_text('WEBVTT\n\n' + '\n'.join(f'{_stamp(s, ".")} --> {_stamp(e, ".")}\n{t}\n' for s, e, t in subs), encoding='utf-8')
-    return [srt, vtt]
-
-
-def _line_room(t: str) -> int:
-    """How many characters fit on a subtitle line: about 16 Chinese characters, or 42 Latin ones (Netflix's guides)."""
-    return 16 if re.search(r'[一-鿿]', t) else 42
-
-
-def _wrap_sub(t: str) -> str:
-    """One long line broken into two near the middle, at a space or a punctuation mark when there is one."""
-    t = ' '.join(t.split()) if '\n' not in t else t
-    room = _line_room(t)
-    if '\n' in t or len(t) <= room:
-        return t
-    mid = len(t) // 2
-    spots = [i for i, ch in enumerate(t) if ch in ' ，、,；;：:'] or [mid]
-    cut = min(spots, key=lambda i: abs(i - mid))
-    return t[:cut + 1].rstrip() + '\n' + t[cut + 1:].lstrip(' ，、,')
-
-
-def sub_shift(a, out):
-    """Moves every subtitle by some seconds, or stretches them for a video at another speed (25 to 23.976 fps is 1.0427)."""
-    src = path_of(a, 'file')
-    subs = _subs(_read(src))
-    if not subs:
-        raise Stop('里面没有字幕')
-    by = number(a, 'seconds', 0)
-    speed = within(a, 'speed', 1, .25, 4, '速度倍数')
-    moved = [[s / speed + by, e / speed + by, t] for s, e, t in subs]
-    cut = sum(1 for s, e, _ in moved if e <= 0)
-    moved = [[max(0, s), e, t] for s, e, t in moved if e > 0]
-    files = _write_subs(moved, out, f'{src.stem}_改')
-    return done(f'{len(moved)} 条字幕，移动了 {by:g} 秒', *([f'速度 ×{speed:g}'] if speed != 1 else []), files=files,
-                warnings=[f'{cut} 条移到了 0 秒以前，去掉了'] if cut else [])
-
-
-def sub_check(a, out):
-    """Overlaps, flashes, lines too long or too fast to read, more than two lines, empty ones: each with its number."""
-    subs = _subs(_read(path_of(a, 'file')))
-    if not subs:
-        raise Stop('里面没有字幕')
-    warnings = []
-    for i, (s, e, t) in enumerate(subs, 1):
-        if e <= s:
-            warnings.append(f'第 {i} 条结束时间不晚于开始时间')
-        if i < len(subs) and subs[i][0] < e - .001:
-            warnings.append(f'第 {i} 条和下一条重叠 {e - subs[i][0]:.2f} 秒')
-        elif i < len(subs) and 0 < subs[i][0] - e < .08:
-            warnings.append(f'第 {i} 条和下一条只隔 {(subs[i][0] - e) * 1000:.0f} 毫秒，会闪一下')
-        chars = len(re.sub(r'\s', '', t))
-        speed = chars / max(.01, e - s)
-        if speed > (9 if re.search(r'[一-鿿]', t) else 20):
-            warnings.append(f'第 {i} 条每秒 {speed:.0f} 字，读不过来')
-        if e - s < .8:
-            warnings.append(f'第 {i} 条只显示 {e - s:.2f} 秒')
-        lines = t.splitlines()
-        if len(lines) > 2:
-            warnings.append(f'第 {i} 条有 {len(lines)} 行，最多两行')
-        if any(len(x) > _line_room(x) for x in lines):
-            warnings.append(f'第 {i} 条一行太长（{max(len(x) for x in lines)} 字）')
-        if not t.strip():
-            warnings.append(f'第 {i} 条是空的')
-    return done(f'{len(subs)} 条字幕，共 {subs[-1][1] / 60:.1f} 分钟，{len(warnings)} 处问题', *(['能自动修的，用“修好”处理'] if warnings else []), warnings=warnings[:60])
-
-
-def sub_fix(a, out):
-    """The problems check finds, fixed: overlaps cut back, flashes and too-short ones lengthened where there is room, long lines broken in two, empty ones dropped, numbers made 1, 2, 3 ..."""
-    src = path_of(a, 'file')
-    every = _subs(_read(src))
-    subs = [[s, e, t] for s, e, t in every if t.strip()]
-    if not subs:
-        raise Stop('里面没有字幕')
-    subs.sort(key=lambda x: x[0])
-    fixed = Counter()
-    if len(every) > len(subs):
-        fixed['空的'] = len(every) - len(subs)
-    for i, cur in enumerate(subs):
-        nxt = subs[i + 1][0] if i + 1 < len(subs) else None
-        if nxt is not None and cur[1] > nxt - .04:
-            cur[1] = max(cur[0] + .3, nxt - .04)
-            fixed['重叠'] += 1
-        if cur[1] - cur[0] < .8:
-            room = (nxt - .04) if nxt is not None else cur[0] + .8
-            new_end = min(cur[0] + .8, room)
-            if new_end > cur[1]:
-                cur[1] = new_end
-                fixed['太短'] += 1
-        wrapped = '\n'.join(_wrap_sub(x) for x in cur[2].splitlines()) if len(cur[2].splitlines()) == 1 else cur[2]
-        if wrapped != cur[2]:
-            cur[2] = wrapped
-            fixed['太长'] += 1
-    files = _write_subs(subs, out, f'{src.stem}_修好')
-    kinds = {'空的': '去掉空的：{0} 条', '重叠': '重叠的往回收：{0} 条', '太短': '太短的拉长：{0} 条', '太长': '太长的拆成两行：{0} 条'}
-    lines = [kinds[k].format(v) for k, v in fixed.items()] or ['没有要修的']
-    return done(f'{len(subs)} 条字幕', *lines, '原文件没有动，新文件是 SRT 和 VTT 两种', files=files)
-
-
-def sub_make(a, out):
-    """A script, one sentence a line, timed by how long it takes to say, long lines broken in two."""
-    pace = within(a, 'pace', 4.5, 1, 15, '每秒几个字')
-    t = number(a, 'start', 0)
-    subs = []
-    for line in (x.strip() for x in str(need(a, 'text', '台词')).splitlines() if x.strip()):
-        length = max(1.0, len(re.sub(r'\s', '', line)) / pace)
-        subs.append([t, t + length, _wrap_sub(line)])
-        t += length + .15
-    files = _write_subs(subs, out, 'subtitles')
-    return done(f'{len(subs)} 条，约 {t:.0f} 秒', f'时间按每秒 {pace:g} 字估的：有配音时，用配音插件的“按句配音”能得到准确的时间', files=files)
-
-
 # --- translation ------------------------------------------------------------------------------------------------------
 
 def _flat(d, where=''):
@@ -393,98 +260,6 @@ def trans_check(a, out):
         csv.writer(f).writerows(rows)
     said = f'比对了 {len(pairs)} 个键，发现 {found} 处' if by_key else f'比对了 {len(pairs)} 行，发现 {found} 处'
     return done(said, files=[report], table=rows[:61], warnings=warnings)
-
-
-# --- a voice ----------------------------------------------------------------------------------------------------------
-
-def _voices() -> list:
-    if sys.platform == 'darwin':  # macOS: `say -v ?` lists "Name   lang  # sample"
-        res = subprocess.run(['say', '-v', '?'], capture_output=True)
-        return [x.split('  ')[0].strip() for x in res.stdout.decode('utf-8', 'replace').splitlines() if x.strip()]
-    script = ("Add-Type -AssemblyName System.Speech;(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices()|"
-              "%{$_.VoiceInfo.Name+'|'+$_.VoiceInfo.Culture.Name+'|'+$_.VoiceInfo.Gender}")
-    res = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, creationflags=0x08000000 if os.name == 'nt' else 0)
-    return [x.strip() for x in res.stdout.decode('gbk', 'replace').splitlines() if x.strip()]
-
-
-def voice_list(a, out):
-    found = [v.split('|') for v in _voices()]
-    rows = [['语音', '语言', '声音']] + [[*v, '', ''][:3] for v in found]
-    return done(f'这台电脑有 {len(found)} 个语音：把名字填进“语音名字”就用它', table=rows)
-
-
-def _speak_all(texts: list, folder: Path, voice: str, rate: int, volume: int) -> list:
-    """Each text to its own WAV, all in one PowerShell (Windows' own speech, offline). Paths and words go in by file, never into the script."""
-    folder.mkdir(exist_ok=True)
-    job = folder / 'job.txt'
-    job.write_text('\n'.join(t.replace('\n', ' ') for t in texts), encoding='utf-8-sig')
-    script = ("Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;if($env:LUMEN_VOICE){$s.SelectVoice($env:LUMEN_VOICE)};"
-              f"$s.Rate={rate};$s.Volume={volume};$i=0;foreach($t in [IO.File]::ReadAllLines($env:LUMEN_IN)){{$s.SetOutputToWaveFile((Join-Path $env:LUMEN_OUT ('{{0:D4}}.wav' -f $i)));$s.Speak($t);$i++}};$s.Dispose()")
-    res = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, creationflags=0x08000000 if os.name == 'nt' else 0, timeout=1800,
-                         env={**os.environ, 'LUMEN_VOICE': voice, 'LUMEN_OUT': str(folder), 'LUMEN_IN': str(job)})
-    files = [folder / f'{i:04d}.wav' for i in range(len(texts))]
-    if res.returncode or not all(f.is_file() and f.stat().st_size > 100 for f in files):
-        err = res.stderr.decode('gbk', 'replace')[-300:]
-        if 'SelectVoice' in err or 'voice' in err.lower():
-            raise Stop(f'没有这个语音：{voice}。用“有哪些语音”看名字')
-        raise Stop(f'没有读成：{err}')
-    job.unlink(missing_ok=True)
-    return files
-
-
-def voice_say(a, out):
-    """Windows' own voices, offline: the whole text as one take, or sentence by sentence with subtitles timed to the real speech."""
-    import wave
-
-    text = str(need(a, 'text', '文字')).strip()
-    voice = str(a.get('voice') or '')
-    rate = int(within(a, 'rate', 0, -10, 10, '语速'))
-    volume = int(within(a, 'volume', 100, 0, 100, '音量'))
-    by_sentence = bool(a.get('sentences'))
-    if sys.platform == 'darwin':
-        path = out / 'voice.wav'
-        source = out / 'voice.txt'
-        source.write_text(text, encoding='utf-8')
-        cmd = ['say', *(['-v', voice] if voice else []), '-r', str(175 + rate * 15), '--file-format=WAVE', '--data-format=LEI16@22050', '-o', str(path), '-f', str(source)]
-        res = subprocess.run(cmd, capture_output=True, timeout=300)
-        if res.returncode or not path.is_file():
-            raise Stop(f"没有读成：{res.stderr.decode('utf-8', 'replace')[-300:]}")
-        return done(f'读好了，{path.stat().st_size // 1024} KB', files=[path])
-    parts = [s.strip() for s in re.findall(r'[^。！？!?；;\n]+[。！？!?；;]*', text) if s.strip()] if by_sentence else [text]
-    takes = _speak_all(parts, out / 'takes', voice, rate, volume)
-    path = out / 'voice.wav'
-    gap = .35 if by_sentence else 0
-    subs, t = [], 0.0
-    with wave.open(str(path), 'wb') as dst:
-        for i, (take, words) in enumerate(zip(takes, parts)):
-            with wave.open(str(take), 'rb') as src:
-                if i == 0:
-                    dst.setparams(src.getparams())
-                frames = src.readframes(src.getnframes())
-                rate_hz, width, ch = src.getframerate(), src.getsampwidth(), src.getnchannels()
-            dst.writeframes(frames)
-            length = len(frames) / (rate_hz * width * ch)
-            subs.append([t, t + length, _wrap_sub(words)])
-            t += length
-            if gap and i < len(takes) - 1:
-                dst.writeframes(b'\x00' * int(gap * rate_hz) * width * ch)
-                t += gap
-    for take in takes:
-        take.unlink(missing_ok=True)
-    (out / 'takes').rmdir()
-    files = [path]
-    if by_sentence:
-        files += _write_subs(subs, out, 'voice')
-    from kit import ffmpeg
-
-    ff = ffmpeg()
-    if ff and a.get('mp3', True):
-        mp3 = out / 'voice.mp3'
-        res = subprocess.run([ff, '-y', '-loglevel', 'error', '-i', str(path), '-codec:a', 'libmp3lame', '-q:a', '3', str(mp3)], capture_output=True,
-                             creationflags=0x08000000 if os.name == 'nt' else 0, timeout=600)
-        if res.returncode == 0 and mp3.is_file():
-            files.append(mp3)
-    return done(f'读好了，{t:.1f} 秒', *([f'{len(parts)} 句，字幕时间和声音对得上'] if by_sentence else []), files=files)
 
 
 # --- learning ---------------------------------------------------------------------------------------------------------
@@ -732,12 +507,6 @@ def _sample_book(o):
     return {'file': str(p)}
 
 
-def _sample_srt(o):
-    p = o / 'a.srt'
-    p.write_text('1\n00:00:01,000 --> 00:00:02,000\n你好\n\n2\n00:00:01,500 --> 00:00:03,000\n这一条和上一条重叠了\n', encoding='utf-8')
-    return {'file': str(p), 'seconds': 2}
-
-
 def _sample_trans(o):
     s, t = o / 's.txt', o / 't.txt'
     s.write_text('Press {key} to open 3 files\nHello Lumen\n', encoding='utf-8')
@@ -766,24 +535,6 @@ PLUGINS = [
                help='Turns a manuscript into an EPUB 3 e-book with a typographic cover, a table of contents (and the older NCX), indented paragraphs, one file per chapter.',
                example={'file': '书稿/长安夜雨.txt', 'title': '长安夜雨', 'author': '林一'},
                output='<title>.epub and cover.png')], use='Long manuscripts: a chapter-by-chapter check (characters, length, repeats, dialogue) and an EPUB e-book with cover and contents'),
-    Plugin('subtitle', '字幕工具', '写作', '整体平移、查错、从台词生成字幕', [
-        Action('shift', '平移和调速', [Field('file', '字幕文件', 'file', hint='.srt or .vtt'), Field('seconds', '移动秒数', 'number', 0, hint='seconds to add, negative to make subtitles earlier', unit='s'),
-                                      Field('speed', '速度倍数', 'number', 1, hint='divide all times by this, 0.25 to 4; 25 fps subtitles on a 23.976 fps video: 1.0427', low=.25, high=4)], sub_shift,
-               sample={'_setup': _sample_srt},
-               help='Subtitles that run early or late against the video, or drift: move all of them, or stretch them for another frame rate.',
-               example={'file': '电影.srt', 'seconds': -1.5},
-               output='<name>_改.srt and <name>_改.vtt; the original is not touched'),
-        Action('check', '查错', [Field('file', '字幕文件', 'file', hint='.srt or .vtt')], sub_check, sample={'_setup': _sample_srt},
-               help='Finds overlaps, flashes (gaps under 80 ms), subtitles shown under 0.8 s, reading speed over 9 Chinese / 20 Latin characters a second, more than two lines, lines over 16 Chinese / 42 Latin characters, empty ones. Only reports; fix repairs.',
-               example={'file': '电影.srt'}, output='a line with the count and a warning per problem, each with the subtitle number'),
-        Action('fix', '修好', [Field('file', '字幕文件', 'file', hint='.srt or .vtt')], sub_fix, sample={'_setup': _sample_srt},
-               help='Repairs what check finds that can be repaired without listening: overlaps cut back, too-short ones lengthened into free time, long single lines broken in two, empty ones dropped, renumbered. Reading speed is left alone.',
-               example={'file': '电影.srt'}, output='<name>_修好.srt and .vtt; the line says how many of each were fixed'),
-        Action('make', '台词生成字幕', [Field('text', '台词，一句一行', 'area', '大家好\n今天讲一件事', hint='one subtitle a line'),
-                                        Field('pace', '每秒几个字', 'number', 4.5, hint='speaking speed for timing, 1 to 15 characters a second (Chinese about 4 to 5)', low=1, high=15),
-                                        Field('start', '从第几秒开始', 'number', 0, unit='s')], sub_make, sample={'text': '大家好\n今天讲一件事'},
-               help='Subtitles from a script when there is no timing yet, timed by speaking speed. For timing that matches real speech, use voice say with sentences on.',
-               example={'text': '欢迎来到 Lumen\n今天我们做一个小游戏', 'pace': 4.5}, output='subtitles.srt and subtitles.vtt')], use='Subtitles (.srt/.vtt): shift or retime, find problems, fix them, or make them from a script'),
     Plugin('translate', '译文检查', '写作', '查漏译、术语不一致、数字和占位符丢失', [
         Action('check', '比对', [Field('source', '原文文件', 'file', hint='the original: a text file (compared line by line) or a JSON language file (compared key by key)'),
                                 Field('target', '译文文件', 'file', hint='the translation, same kind of file'),
@@ -792,19 +543,6 @@ PLUGINS = [
                help='Checks a translation against its source: missing or empty, left in the original language, numbers dropped, placeholders like {name} %s ${x} and tags lost, questions or exclamations that lost their mark, glossary terms not used, and for JSON files keys that are missing or extra. It does not judge the quality of the wording.',
                example={'source': 'i18n/zh.json', 'target': 'i18n/en.json', 'glossary': '灵感=Lumen'},
                output='a table of problems (where, what, source, translation) and translation_report.csv with all of them')], use='Translation QA: compare a source and its translation (text or JSON i18n files) for omissions, lost placeholders and numbers, glossary terms'),
-    Plugin('voice', '配音', '写作', '用 Windows 自带的语音把文字读成 WAV，离线免费', [
-        Action('say', '生成配音', [Field('text', '文字', 'area', '大家好，这是一段配音。', hint='the words to read'),
-                                  Field('voice', '语音名字（可空）', hint='a name from list, e.g. Microsoft Huihui Desktop; empty uses the system default'),
-                                  Field('rate', '语速 -10 到 10', 'number', 0, hint='-10 slowest to 10 fastest, 0 normal', low=-10, high=10),
-                                  Field('volume', '音量 0 到 100', 'number', 100, low=0, high=100),
-                                  Field('sentences', '按句配音，配字幕', 'check', False, hint='read sentence by sentence and write .srt/.vtt subtitles timed to the real speech'),
-                                  Field('mp3', '也出 MP3', 'check', True)], voice_say,
-               sample={'text': '你好。今天天气很好！', 'sentences': True},
-               help='Reads text aloud with the voices installed in Windows, offline and free. With sentences on, each sentence is a separate take so the subtitles match the speech exactly, with a short pause between sentences.',
-               example={'text': '欢迎来到 Lumen。今天我们做一个小游戏。', 'voice': 'Microsoft Huihui Desktop', 'sentences': True},
-               output='voice.wav, voice.mp3 (when ffmpeg is there), and with sentences voice.srt and voice.vtt'),
-        Action('list', '有哪些语音', [], voice_list, help='Lists the installed voices with language and gender, to choose one for say.', output='a table: voice name, language, gender')],
-           use='Text to speech with Windows voices, offline: WAV/MP3, optionally sentence by sentence with exactly timed subtitles'),
     Plugin('learn', '学习卡片', '写作', '做能自动打分的小测验，和会按时提醒的记忆卡片', [
         Action('quiz', '做测验网页', [Field('title', '标题', value='小测验'),
                                     Field('text', '题目：问题|正确|错误|错误，下一行 > 解释', 'area', '1+1=?|2|3|4\n> 一加一等于二', hint='one question a line: question|right answer|wrong|wrong...; a following line starting with > is shown as the explanation'),

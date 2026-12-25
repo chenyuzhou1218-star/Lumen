@@ -14,8 +14,11 @@ def new_id():
 
 
 class EditorModel:
+    HOME = cut.ROOT / 'projects'  # where a new project is offered to be kept; the window says Documents/Lumen/CodeCut
+
     def __init__(self):
-        self.path = cut.ROOT / 'projects' / 'untitled.json'
+        self.path = self.HOME / 'untitled.json'
+        self.placed = False  # is that path really this project's file? Without it a new project would be saved over an older "untitled"
         self.data = dict(version=1,width=1280,height=720,fps=30,scenes=[],audio=[],texts=[],assets=[])
         self.undo_states = []
         self.redo_states = []
@@ -45,6 +48,7 @@ class EditorModel:
                     item[field] = str((path.parent/src).resolve())
         cut.validate(data,path,require_scenes=False)
         self.path,self.data = path,data
+        self.placed = True
         self.undo_states.clear()
         self.redo_states.clear()
         self.revision += 1
@@ -90,6 +94,7 @@ class EditorModel:
         target = Path(path or self.path).resolve()
         cut.save(target,self.data)
         self.path = target
+        self.placed = True
         self.dirty = False
 
     def locate(self, ident):

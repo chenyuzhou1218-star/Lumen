@@ -22,7 +22,20 @@ A film is `film.json`. CodeFilm renders each shot with Code3D, writes the music 
  "end": "谢谢观看"}
 ```
 
+A shot's picture can come from three places: `scene` (a ready one or a Code3D file), `picture` (the user's own photo, any size, any way up) or `video` (their own clip, with `trim`: where it starts). **For a real shop, product or person use their own photos and clips, not a 3D scene that stands for them.** `audio` on a shot is a recording of theirs, used instead of the computer's voice. `shape` is `16:9`, `9:16` (phones, short-video sites) or `1:1`.
+
 `music` may be `{"file": "song.wav"}` for the user's own, or `null` for none. Music styles are CodeSound's. A shot grows to fit its narration. The music steps back while the voice speaks.
+
+## A voice-over on its own
+
+When the user wants text read aloud without a film (a narration track, a voice for a video they cut themselves, an audio file):
+`maker_run tool=codefilm action=voice project=<folder for the files> args={"text": "...", "sentences": true}` (command line:
+`codefilm voice <folder> --text-file words.txt --sentences`). It uses the voices installed on this computer, offline and free.
+`voice` is a name from `args={"list": true}` (empty: the system default), `rate` -10 to 10, `volume` 0 to 100, `name` the file
+name. With `sentences` each sentence is its own take and `.srt` / `.vtt` subtitles come out timed to the real recording, which CodeCut
+can put on a video (video_edit subtitles). An MP3 comes beside the WAV when ffmpeg is there; nothing is overwritten.
+
+The computer's own voice: on Windows Microsoft says nothing clear about commercial use. On a Mac Apple does: its system voices are for personal, non-commercial work only, and not for anything published or shared in public (macOS licence, 2 F). When the film is for an advertisement, a client or - on a Mac - to be published at all, say so, and offer to leave the narration as subtitles or use a recording.
 
 Say in your report what you saw in the shots and what you changed. Whether the film moves anyone is the user's to judge.
 

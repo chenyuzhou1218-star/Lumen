@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import struct
 import sys
+import threading
+import time
 import traceback
 
 import bmesh
@@ -20,8 +22,23 @@ job = json.loads(Path(sys.argv[sys.argv.index('--') + 1]).read_text(encoding='ut
 KIT = Path(job['kit'])
 PROJECT = Path(job['project'])
 OUT = PROJECT / 'out'
+sys.dont_write_bytecode = True  # this is Blender's own Python, and the kit can lie inside a signed app: a file more in there and macOS calls it damaged
 sys.path.insert(0, str(KIT))
 DENSITY = {'PLA': 1.24, 'PETG': 1.27, 'ABS': 1.04, 'TPU': 1.21, 'ALUMINIUM': 2.7, 'STEEL': 7.85}  # g per cubic centimetre
+
+
+def end_with_the_command() -> None:
+    """The command that started this Blender was stopped or killed: Blender goes with it, in the middle of its work if need be. (On Windows
+    a job object does that.)"""
+    first = os.getppid()
+
+    def wait() -> None:
+        while os.getppid() == first:
+            time.sleep(.5)
+        os._exit(1)
+
+    if os.name != 'nt':
+        threading.Thread(target=wait, daemon=True).start()
 
 
 def finish(answer: dict) -> None:
@@ -116,13 +133,19 @@ def picture(items: list, path: Path) -> None:
     scene.render.engine = 'BLENDER_WORKBENCH'
     scene.display.shading.light = 'STUDIO'
     scene.display.shading.color_type = 'SINGLE'
-    scene.display.shading.single_color = (.62, .68, .78)
+    scene.display.shading.single_color = (.86, .88, .92)
     scene.display.shading.show_cavity = True
+    scene.display.shading.cavity_type = 'BOTH'
     scene.display.shading.show_shadows = True
+    scene.display.shading.shadow_intensity = .35
+    scene.display.shading.show_object_outline = True
+    scene.display.shading.object_outline_color = (.12, .13, .16)
+    scene.display.render_aa = '16'
+    scene.view_settings.view_transform = 'Standard'
     scene.render.resolution_x, scene.render.resolution_y = 1280, 800
     scene.render.film_transparent = False
     world = bpy.data.worlds.new('w')
-    world.color = (.9, .9, .92)
+    world.color = (1, 1, 1)
     scene.world = world
     lo = Vector((1e9, 1e9, 1e9))
     hi = -lo
@@ -154,13 +177,20 @@ def picture(items: list, path: Path) -> None:
 
 
 def main() -> None:
+    end_with_the_command()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     import cad
+    import exports
     import guard
+
+    cad.GLYPHS.update(job.get('glyphs') or {})
 
     script = PROJECT / job['script']
     appdata = os.environ.get('APPDATA')
-    guard.install(PROJECT, [str(KIT), str(Path(bpy.app.binary_path).parent), os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts')] + ([appdata] if appdata else []), str(script))
+    own = Path(bpy.app.binary_path).parent
+    if own.name == 'MacOS':  # macOS: Blender.app/Contents/MacOS/Blender, and all it brings beside it in Contents/Resources
+        own = own.parent
+    guard.install(PROJECT, [str(KIT), str(own), os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts'), '/usr/share/fonts', '/System/Library/Fonts', '/Library/Fonts'] + ([appdata] if appdata else []), str(script))
     os.chdir(PROJECT)
     source = script.read_text(encoding='utf-8-sig')
     try:
@@ -186,6 +216,19 @@ def main() -> None:
         tris = m.pop('_tris', [])
         if tris:
             write_stl(OUT / f'{item["name"]}.stl', tris)
+            exports.write_3mf(OUT / f'{item["name"]}.3mf', [(item['name'], tris)])
+            m['files'] = [f'out/{item["name"]}.stl', f'out/{item["name"]}.3mf']
+            if not m['open_edges']:
+                try:
+                    m['step'] = exports.write_step(OUT / f'{item["name"]}.step', item['name'], item['shape'].mesh)
+                    m['files'].append(f'out/{item["name"]}.step')
+                except Exception as e:  # noqa: BLE001 (the part itself is good: only this copy of it is missing)
+                    warnings.append(f'{item["name"]} 的 STEP 没有写成：{type(e).__name__}: {e}')
+            if job.get('drawing', True):
+                try:
+                    m['views'] = exports.views(item['shape'].mesh)
+                except Exception as e:  # noqa: BLE001
+                    warnings.append(f'{item["name"]} 的图纸没有画成：{type(e).__name__}: {e}')
         parts.append({'name': item['name'], 'file': f'out/{item["name"]}.stl', **m})
     answer = {'ok': True, 'parts': parts, 'warnings': warnings, 'unit': 'mm'}
     if job.get('picture', True):

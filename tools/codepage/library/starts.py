@@ -1,0 +1,82 @@
+"""The pages to begin with: whole pages about one thing, with words, pictures and links that belong together. The window and `codepage init --template` both use them.
+
+A block: (component, its values, its name for links to jump to). Everything named here is invented; the check before going live says which of these words are still in a page.
+"""
+from __future__ import annotations
+
+YEAR = '2026'
+
+
+def page(name: str, note: str, title: str, about: str, theme: str, *blocks) -> dict:
+    return {'name': name, 'note': note, 'title': title, 'description': about, 'theme': theme,
+            'blocks': [{'type': b[0], 'values': b[1] if len(b) > 1 else {}, **({'anchor': b[2]} if len(b) > 2 else {})} for b in blocks]}
+
+
+STARTS = [
+    page('空白页', '从零开始', '我的网页', '', '墨白'),
+    page('餐厅小店', '大图、菜单、订位、地址', '山野餐桌', '城东的一间小馆子，二十六个座位，菜单每周换一次。可以在这里订位。', '砖红',
+         ('nav-split', {'brand': '山野餐桌', 'links': '菜单|#menu\n故事|#story\n地址|#visit', 'button2': '', 'url2': '', 'button': '订位', 'url': '#book'}),
+         ('hero-cover', {'eyebrow': '城东 · 家常和山野', 'title': '早上还在山里，中午就在桌上', 'text': '二十六个座位，一张每周换一次的菜单。我们只做当季的东西。', 'button': '订一张桌子', 'url': '#book', 'button2': '看菜单', 'url2': '#menu', 'pic': '@dish'}),
+         ('content-left', {'eyebrow': '我们的故事', 'title': '从外婆的灶台开始', 'text': '菜谱是外婆写在挂历背面的，十四道菜，每道都有她的批注。我们照着做了三年，才敢开这家店。', 'button': '来店里坐坐', 'url': '#visit', 'pic': '@store'}, 'story'),
+         ('card-products-soft', {'eyebrow': '这周的菜单', 'title': '先尝这几样', 'items': '@dish|山菌手擀面|¥ 46|招牌|#book\n@soup|柴火鸡汤|¥ 58|每天二十份|#book\n@bread|酸面包配黄油|¥ 22|现烤|#book\n@coffee|桂花拿铁|¥ 28|秋天才有|#book'}, 'menu'),
+         ('form-booking', {'eyebrow': '订位', 'title': '给你留一张桌子', 'text': '周末人多，请提前一天。六位以上请直接打电话。', 'button': '订位', 'url': 'mailto:hello@example.com', 'note': '收到后我们会打电话跟你确认。'}, 'book'),
+         ('contact-map', {'eyebrow': '地址', 'title': '来店里坐坐', 'items': '地址|城东路 18 号，临河那一面\n营业|11:00–14:00，17:00–21:30，周一休息\n电话|010-1234 5678\n交通|地铁 2 号线 B 口，步行 3 分钟'}, 'visit'),
+         ('footer-center', {'brand': '山野餐桌', 'links': '菜单|#menu\n故事|#story\n订位|#book\n地址|#visit', 'copy': f'© {YEAR} 山野餐桌'})),
+    page('产品发布', '首屏、拼贴格、三步、问答', '小满日程', '一群人共用的日程：谁有空、谁在忙，一眼看清，约时间不用来回问。', '墨白',
+         ('nav-pill', {'brand': '小满日程', 'links': '能做什么|#what\n怎么用|#how\n问答|#faq', 'button': '开始用', 'url': '#start'}),
+         ('hero-badge-glow', {'badge': '2.0', 'badge_text': '支持跨时区了', 'title': '约时间，不用再来回问', 'text': '把大家的日程放在一张表上。谁有空、谁在忙，一眼看清，点一下就约好。', 'button': '开始用', 'url': '#start', 'button2': '看看怎么用', 'url2': '#how'}),
+         ('feat-bento', {'eyebrow': '能做什么', 'title': '一张表，装下一个团队', 'text': '重要的都在第一眼看得见的地方。', 'a_title': '所有人的空档', 'a_text': '打开就看见共同有空的时间，不用一个个问。', 'a_pic': '@desk', 'b_num': '两下', 'b_text': '点时间，点确定，就约好了',
+                         'c_icon': 'shield', 'c_title': '只看得到忙和闲', 'c_text': '在忙什么，只有你自己知道。', 'd_title': '一周的节奏', 'd_text': '会开得太多的那天，会用颜色提醒你。'}, 'what'),
+         ('feat-zigzag', {'eyebrow': '怎么用', 'title': '三步，今天就能用上', 'text': '不用培训，也不用搬数据。', 'items': '@desk|第一步|连上你的日历|手机和电脑上已经有的日历，点一下就接进来。\n@abstract|第二步|把链接发给同事|对方点开就能加入，不用装东西。\n@city|第三步|约第一个会|挑一个大家都空着的时间，剩下的交给它。'}, 'how'),
+         ('faq-accordion', {'eyebrow': '问答', 'title': '大家常问的', 'text': '没找到答案？写信给我们。', 'items': '别人能看到我在忙什么吗？|不能。别人只看得到忙和闲，标题和内容只有你自己看得到。\n要装软件吗？|不用。网页打开就能用，手机上也一样。\n数据存在哪里？|写清楚你自己的情况：存在哪里，怎么删除。\n不想用了怎么办？|随时可以把日程导出来带走，再把账号删掉。'}, 'faq'),
+         ('cta-box', {'title': '从下一个会开始', 'text': '连上日历只要一分钟。', 'button': '开始用', 'url': 'mailto:hello@example.com'}, 'start'),
+         ('footer-four', {'brand': '小满日程', 'text': '约时间，不用再来回问。', 'c1': '产品', 'l1': '能做什么|#what\n怎么用|#how', 'c2': '帮助', 'l2': '问答|#faq\n写信给我们|mailto:hello@example.com', 'c3': '条款', 'l3': '隐私|#\n使用条款|#', 'copy': f'© {YEAR} 小满日程', 'small': ''})),
+    page('手机应用', '手机样机、特点、下载', '口袋账本', '三秒记一笔的账本。不联网也能用，账只在你自己的手机里。', '森林',
+         ('nav-bar-two', {'brand': '口袋账本', 'links': '特点|#what\n问答|#faq', 'button2': '', 'url2': '', 'button': '下载', 'url': '#get'}),
+         ('hero-phone', {'badge': '手机应用', 'badge_text': '苹果和安卓都有', 'title': '三秒记一笔，月底不糊涂', 'text': '打开就是记账的地方，没有首页，没有广告。月底它告诉你钱去哪了。', 'button': '下载', 'url': '#get', 'button2': '看特点', 'url2': '#what', 'pic': '@app', 'num': '¥ 2,480', 'num_text': '这个月花在吃饭上'}),
+         ('feat-icons3', {'eyebrow': '特点', 'title': '小，所以快', 'text': '只做记账这一件事。', 'items': 'bolt|三秒一笔|输数字，选类别，完了。常用的类别排在最前面。\nshield|账在你手里|不注册，不上传。换手机时导出一个文件带走。\nheart|看得懂的月报|不是一堆饼图，是三句话：花了多少，多在哪里，比上个月怎样。'}, 'what'),
+         ('faq-side', {'eyebrow': '还有问题？', 'title': '常见问题', 'text': '这里找不到的，直接写信问。', 'button': '写信给我们', 'url': 'mailto:hello@example.com', 'items': '不联网能用吗？|能。所有功能都不需要联网。\n手机丢了账还在吗？|开了自动备份的话，备份文件在你选的地方。\n能两个人一起记吗？|目前不能，一个账本只在一台手机上。'}, 'faq'),
+         ('cta-app-brand', {'title': '装到手机里', 'text': '十几兆，一会儿就好。', 'small1': '下载', 'label1': '苹果版', 'url1': '#', 'small2': '下载', 'label2': '安卓版', 'url2': '#'}, 'get'),
+         ('footer-social', {'copy': f'© {YEAR} 口袋账本', 'links': '隐私|#\n联系|mailto:hello@example.com', 's1': '#', 's2': 'mailto:hello@example.com', 's3': '#'})),
+    page('公司介绍', '业务、流程、数字、地址', '青石精工', '做小批量精密零件的加工厂：从图纸到交货，一个人跟到底。', '清爽蓝',
+         ('nav-button', {'brand': '青石精工', 'links': '能做什么|#what\n怎么合作|#how\n联系|#contact', 'button': '发图纸', 'url': 'mailto:sales@example.com'}),
+         ('hero-side-pic', {'badge': '小批量', 'badge_text': '一件起做', 'title': '把图纸变成拿得到手的零件', 'text': '铝、钢、铜和工程塑料，一件也做。发来图纸，一个工作日内给你报价和工期。', 'button': '发图纸给我们', 'url': 'mailto:sales@example.com', 'button2': '看我们能做什么', 'url2': '#what', 'pic': '@workshop'}),
+         ('feat-icons3-soft', {'eyebrow': '能做什么', 'title': '三类活，做得最多', 'text': '拿不准能不能做，发来看看就知道。', 'items': 'layers|铣削和车削|三轴、四轴加工中心和数控车床，适合结构件和轴类。\nshield|检测|每件都量，关键尺寸附检测报告。\nbolt|表面处理|阳极氧化、发黑、喷砂，和长期合作的工厂一起做。'}, 'what'),
+         ('step-cards', {'eyebrow': '怎么合作', 'title': '从图纸到交货', 'text': '每一步都是同一个人跟着。', 'items': '1|发图纸|STEP、DXF、PDF 都行，手画的也能谈。\n2|报价和工期|一个工作日内回复，写明材料和公差。\n3|加工和检测|中途改图提前说，我们会讲清楚影响。\n4|发货|附上检测报告，有问题重做。'}, 'how'),
+         ('contact-map', {'eyebrow': '联系', 'title': '来厂里看看', 'items': '地址|某某市高新区石桥路 6 号 3 栋\n时间|周一到周六 8:30–18:00\n电话|010-1234 5678\n邮箱|sales@example.com'}, 'contact'),
+         ('footer-four', {'brand': '青石精工', 'text': '小批量精密零件加工。', 'c1': '业务', 'l1': '能做什么|#what\n怎么合作|#how', 'c2': '联系', 'l2': '地址|#contact\n发图纸|mailto:sales@example.com', 'c3': '', 'l3': '', 'copy': f'© {YEAR} 青石精工', 'small': ''})),
+    page('活动报名', '日程、报名表、问答', '手作周末', '两天，四场工作坊，带走自己做的东西。名额不多，先报先得。', '暖橙',
+         ('nav-left', {'brand': '手作周末', 'links': '日程|#plan\n报名|#join\n问答|#faq'}),
+         ('hero-collage', {'badge': '11 月 28–29 日', 'badge_text': '城东老厂房', 'title': '用两天，做一件自己的东西', 'text': '陶、木、纸、布，四位老师，每场十二个人。没做过也可以来。', 'button': '去报名', 'url': '#join', 'button2': '看日程', 'url2': '#plan', 'pic1': '@workshop', 'pic2': '@warm', 'card_tag': '还有名额', 'card_title': '木工 · 做一把勺子'}),
+         ('card-events', {'eyebrow': '日程', 'title': '四场工作坊', 'items': '28|十一月|上午 · 捏一只杯子|9:30–12:00 · 一号车间|报名|#join\n28|十一月|下午 · 做一把木勺|14:00–17:00 · 二号车间|报名|#join\n29|十一月|上午 · 染一块方巾|9:30–12:00 · 院子里|报名|#join\n29|十一月|下午 · 装一本册子|14:00–17:00 · 二楼|报名|#join'}, 'plan'),
+         ('form-signup-soft', {'eyebrow': '报名', 'title': '留一个位子给你', 'text': '我们按报名的先后确认，一天之内回复你。', 'kinds_title': '想参加哪一场', 'kinds': '捏一只杯子\n做一把木勺\n染一块方巾\n装一本册子\n都想来', 'check': '下次有活动时告诉我', 'button': '报名', 'url': 'mailto:hello@example.com'}, 'join'),
+         ('faq-side', {'eyebrow': '问答', 'title': '来之前想知道的', 'text': '别的问题直接写信。', 'button': '写信给我们', 'url': 'mailto:hello@example.com', 'items': '要自己带工具吗？|不用，工具和材料都备好了。\n小朋友可以来吗？|八岁以上、有大人陪着就可以。\n来不了怎么办？|提前两天告诉我们，位子可以转给朋友。\n做好的东西能带走吗？|能。陶器要烧，一周后寄给你。'}, 'faq'),
+         ('footer-center', {'brand': '手作周末', 'links': '日程|#plan\n报名|#join\n问答|#faq', 'copy': f'© {YEAR} 手作周末'})),
+    page('作品集', '超大字、作品、关于', '林间设计', '两个人的设计工作室，做品牌、包装和网站。', '墨白',
+         ('nav-left', {'brand': '林间设计', 'links': '作品|#work\n关于|#about\n联系|mailto:hello@example.com'}),
+         ('hero-giant', {'eyebrow': f'设计工作室 · {YEAR}', 'side': '品牌 / 包装 / 网站', 'title': '少说一点', 'text': '我们帮小公司把要说的话删到只剩最重要的那句，再把它做好看。', 'button': '聊聊你的项目', 'url': 'mailto:hello@example.com'}),
+         ('gal-masonry', {'eyebrow': '作品', 'title': '最近做的', 'text': '点开每一张，写上项目名和一句说明。', 'items': '@forest|林场的年报\n@store|街角书店的门脸\n@sea|海边民宿的品牌\n@bread|面包店的包装\n@abstract|音乐节的海报\n@city|老城导览图'}, 'work'),
+         ('text-intro', {'eyebrow': '关于', 'title': '两个人，一间朝北的屋子', 'paras': '我们一年只接八个项目，每个都从头跟到尾。\n如果你也觉得做得少一点、慢一点更好，写信来。'}, 'about'),
+         ('footer-big', {'say': '有想法？写信来，三天内回。', 'button': 'hello@example.com', 'url': 'mailto:hello@example.com', 'links': '作品|#work\n关于|#about', 'brand': 'Linjian'})),
+    page('简历', '介绍、经历、能力、联系方式', '陈晓 · 产品设计师', '八年产品设计经验，做过工具、医疗和教育。', '青绿',
+         ('hero-side-pic', {'badge': '在找工作', 'badge_text': '上海，可以远程', 'title': '陈晓，产品设计师', 'text': '八年，做过工具、医疗和教育类产品。擅长把复杂的流程理顺，也愿意自己写点代码。', 'button': '写信给我', 'url': 'mailto:chenxiao@example.com', 'button2': '看经历', 'url2': '#work', 'pic': '@desk'}),
+         ('step-line', {'eyebrow': '经历', 'title': '做过的事', 'text': '从近到远。', 'items': '2023–现在|高级产品设计师 · 某某医疗|重做了挂号流程，步骤从九步减到四步。\n2020–2023|产品设计师 · 某某工具|从零做起一套设计规范，三条产品线在用。\n2018–2020|界面设计师 · 某某教育|做了面向老师的备课工具。\n2014–2018|某某大学 · 工业设计|毕业设计是一只可以单手开的药盒。'}, 'work'),
+         ('feat-icons3', {'eyebrow': '能力', 'title': '拿得出手的三件事', 'text': '', 'items': 'layers|理流程|先画清楚现在怎么走，再删掉没人需要的步骤。\ntarget|做原型|能点能用的原型，不只是图。\nheart|听人说话|做过两百多次用户访谈。'}, 'skills'),
+         ('cta-box', {'title': '有合适的机会？', 'text': '写信最快，一般当天回。', 'button': '写信给我', 'url': 'mailto:chenxiao@example.com'}),
+         ('footer-simple', {'text': f'© {YEAR} 陈晓'})),
+    page('课程培训', '讲什么、老师、报名', '周末木工课', '零基础的木工课，八个周末，做出一张能用一辈子的凳子。', '森林',
+         ('nav-button', {'brand': '周末木工课', 'links': '学什么|#what\n怎么上|#how\n问答|#faq', 'button': '报名', 'url': '#join'}),
+         ('hero-side-pic', {'badge': '春季班', 'badge_text': '3 月 7 日开课', 'title': '八个周末，做一张自己的凳子', 'text': '从认识木头开始，到最后一遍木蜡油。零基础，一个班八个人，一人一张工作台。', 'button': '报名', 'url': '#join', 'button2': '看学什么', 'url2': '#what', 'pic': '@workshop'}),
+         ('feat-icons3-soft', {'eyebrow': '学什么', 'title': '手艺，也是耐心', 'text': '每次课都有一件带得走的东西。', 'items': 'layers|认木头|哪种硬、哪种香、哪种会裂，摸过就知道。\ntarget|画和量|先画在纸上，再画在木头上，差一毫米就装不上。\nheart|榫卯|不用一颗钉子，把四条腿装稳。'}, 'what'),
+         ('step-cards', {'eyebrow': '怎么上', 'title': '八次课，四步', 'text': '每次三小时，中间喝茶。', 'items': '1|认工具|两次课。锯、刨、凿，先学会不受伤。\n2|做小件|两次课。一把勺子，一个木盒。\n3|做凳子|三次课。开料、开榫、试装。\n4|上油|最后一次。打磨、上油，带回家。'}, 'how'),
+         ('faq-accordion', {'eyebrow': '问答', 'title': '报名前常问的', 'text': '', 'items': '完全没做过可以吗？|可以，大部分人都是第一次。\n缺课怎么办？|可以在下一期补上。\n危险吗？|电动工具由老师操作，手工具会先教怎么用。\n要带什么？|穿不怕脏的衣服，长头发扎起来。'}, 'faq'),
+         ('form-signup-soft', {'eyebrow': '报名', 'title': '报春季班', 'text': '满八个人就开课。', 'kinds_title': '哪个时间方便', 'kinds': '周六上午\n周六下午\n周日上午', 'check': '下一期开课时告诉我', 'button': '报名', 'url': 'mailto:hello@example.com'}, 'join'),
+         ('footer-center', {'brand': '周末木工课', 'links': '学什么|#what\n怎么上|#how\n报名|#join', 'copy': f'© {YEAR} 周末木工课'})),
+    page('文章', '正文、摘句、推荐阅读', '慢一点，也没关系', '搬到城东以后，我每天走二十分钟去上班。', '墨白',
+         ('nav-left', {'brand': '林间随笔', 'links': '首页|#\n关于|#'}),
+         ('content-article', {}),
+         ('content-pullquote', {}),
+         ('card-hlist', {'items': '@city|走路|一条街走了三年|每天同一条路，每天都不一样。|#\n@bread|吃的|楼下那家面包店|老板记得每个人要什么。|#\n@forest|远一点的地方|去山里住了一个星期|没有信号，倒也没错过什么。|#'}),
+         ('footer-simple', {'text': f'© {YEAR} 林间随笔'})),
+    page('演示文稿', '一组能翻页、能全屏放映的幻灯片', '演示文稿', '', '墨白', ('deck',)),
+]

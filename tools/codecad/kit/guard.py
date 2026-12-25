@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 _REFUSED = ('subprocess.Popen', 'os.system', 'os.exec', 'os.fork', 'os.forkpty', 'os.posix_spawn', 'os.spawn', 'os.startfile',
             'pty.spawn', 'socket.connect', 'socket.bind', 'socket.sendto', 'socket.getaddrinfo', 'urllib.Request', 'webbrowser.open',
@@ -27,12 +28,17 @@ def install(project: Path, extra_read: list, script: str = '') -> None:
     """From here on, until Blender exits."""
     script = os.path.normcase(script)
     import_of_ctypes = os.path.normcase(os.path.dirname(os.__file__) + os.sep + 'ctypes')
-    writes = [str(Path(project).resolve()).lower(), os.path.normcase(os.environ.get('TEMP', '') or os.path.join(project, 'out')).lower()]
+    temp = tempfile.gettempdir()  # the answer goes there (Linux and macOS have no TEMP); on a Mac /var and /tmp are links into /private
+    writes = [str(Path(project).resolve()).lower(), os.path.normcase(temp).lower(), os.path.normcase(os.path.realpath(temp)).lower()]
     # both spellings: Python's own folder here is a junction, so that resolving it gives another drive, and files are opened by the name it was started with
     reads = writes + [str(Path(p).resolve()).lower() for p in extra_read] + [os.path.normcase(os.path.abspath(p)).lower() for p in extra_read]
     appdata = os.environ.get('APPDATA')
     if appdata:
         reads.append(str(Path(appdata) / 'Blender Foundation').lower())
+    elif sys.platform == 'darwin':
+        reads.append(str(Path.home() / 'Library' / 'Application Support' / 'Blender').lower())
+    elif os.name != 'nt':
+        reads.append(str(Path.home() / '.config' / 'blender').lower())
 
     def inside(path, roots) -> bool:
         if not isinstance(path, (str, os.PathLike)):

@@ -14,7 +14,7 @@ import sys
 import time
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QProcess, QRect, QRectF, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QColor, QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
                            QSyntaxHighlighter, QTextCharFormat, QTextCursor, QTextFormat)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
@@ -49,7 +49,7 @@ QPushButton#small {{ padding:0 12px; font-size:12px; border-radius:8px; }}
 QToolButton {{ background:transparent; border:0; border-radius:8px; padding:6px; }}
 QToolButton:hover {{ background:#f4f4f5; }}
 QPlainTextEdit {{ background:transparent; border:0; selection-background-color:#dfe5ff; selection-color:{INK}; }}
-QPlainTextEdit#console {{ background:#fafafa; border:1px solid {LINE}; border-radius:9px; padding:6px; font-family:"Cascadia Mono",Consolas,"Microsoft YaHei UI"; font-size:12px; color:{DIM}; }}
+QPlainTextEdit#console {{ background:#fafafa; border:1px solid {LINE}; border-radius:9px; padding:6px; font-family:"Cascadia Mono",Consolas,Menlo,"Microsoft YaHei UI"; font-size:12px; color:{DIM}; }}
 QListWidget {{ font-size:12px; }}
 QSpinBox,QComboBox {{ min-height:28px; max-height:28px; }}
 QMenu::item:disabled {{ color:#c3c3c9; }}
@@ -57,7 +57,7 @@ QSplitter::handle {{ background:{BG}; }}
 QProgressBar {{ border:0; background:#ededee; border-radius:1px; max-height:2px; }}
 QProgressBar::chunk {{ background:{INK}; border-radius:1px; }}
 QMessageBox {{ background:#ffffff; }}
-QPlainTextEdit#code {{ font-family:"Cascadia Code","Cascadia Mono",Consolas,"Microsoft YaHei UI"; font-size:12.5px; border:0; padding:0; }}
+QPlainTextEdit#code {{ font-family:"Cascadia Code","Cascadia Mono",Consolas,Menlo,"Microsoft YaHei UI"; font-size:12.5px; border:0; padding:0; }}
 '''
 
 ICONS = {
@@ -168,7 +168,7 @@ class CodeEdit(QPlainTextEdit):
         super().__init__()
         f = QFont('Cascadia Code')
         f.setStyleHint(QFont.Monospace)
-        f.setFamilies(['Cascadia Code', 'Consolas', 'Microsoft YaHei UI'])
+        f.setFamilies(['Cascadia Code', 'Consolas', 'Menlo', 'Microsoft YaHei UI'])
         f.setPixelSize(14)
         self.setFont(f)
         self.setObjectName('code')
@@ -300,7 +300,7 @@ class Viewport(QWidget):
             p.drawPixmap(r, pix, QRectF(pix.rect()))
             p.setClipping(False)
         if self.note:
-            p.setFont(QFont('Microsoft YaHei UI', 9))
+            p.setFont(look.font('Microsoft YaHei UI', 9))
             w = p.fontMetrics().horizontalAdvance(self.note) + 22
             r = QRectF((self.width() - w) / 2, 58, w, 26)  # under the view switch, clear of the buttons at the bottom
             p.setPen(Qt.NoPen)
@@ -409,7 +409,7 @@ BLOCKS = (('天空', "c3d.sky(sun_height=30, sun_turn=150, clouds=.4)"), ('黄�
 class EditorWindow(QMainWindow):
     VIEWS = (('camera', '相机'), ('front', '正面'), ('right', '侧面'), ('top', '顶部'), ('iso', '斜视'))
     STAGES = {'build': '正在搭建场景…', 'render': '正在渲染…', 'views': '正在渲染各个角度…', 'turntable': '正在转一圈…', 'objects': '正在读取场景…',
-              'animate': '正在渲染动画…', 'export': '正在导出…'}
+              'animate': '正在渲染动画…', 'export': '正在导出…', 'bake': '正在把材质画成贴图…', 'write': '正在写文件…'}
 
     def __init__(self, folder=None, watch=None):
         super().__init__()
@@ -703,12 +703,12 @@ class EditorWindow(QMainWindow):
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addStretch(1)
-        self.welcome_buttons = [button('新建项目', self.new_project, 'primary', 'plus'), button('打开项目', self.choose_project), button('看示例', self.open_example)]
+        self.welcome_buttons = [button('新建项目', self.new_project, 'primary', 'plus'), button('打开项目', self.choose_project)]
         for b in self.welcome_buttons:
             row.addWidget(b)
         row.addStretch(1)
         lay.addLayout(row)
-        self.choose_blender_button = button('选择 blender.exe', self.choose_blender)
+        self.choose_blender_button = button('选择 blender.exe' if os.name == 'nt' else '选择 Blender 程序', self.choose_blender)
         self.choose_blender_button.hide()
         lay.addWidget(self.choose_blender_button, 0, Qt.AlignCenter)
         return w
@@ -794,7 +794,8 @@ class EditorWindow(QMainWindow):
         found = core.find_blender() is not None
         self.choose_blender_button.setVisible(not found)
         if not found:
-            self.welcome_note.setText('没有找到 Blender。选择你电脑上的 blender.exe，Code3D 用它来建模和渲染。')
+            self.welcome_note.setText('没有找到 Blender。选择你电脑上的 blender.exe，Code3D 用它来建模和渲染。' if os.name == 'nt' else
+                                      '没有找到 Blender。从系统的软件商店或 blender.org 装好它，Code3D 用它来建模和渲染；装在别处就在下面选它。')
         self.enable()
 
     def enable(self) -> None:
@@ -813,9 +814,15 @@ class EditorWindow(QMainWindow):
         self.progress.setVisible(busy)
 
     def new_project(self) -> None:
-        name = QFileDialog.getExistingDirectory(self, '选一个空文件夹放新项目')
-        if name:
-            self.create_project(Path(name))
+        from gallery import Gallery
+
+        if self.folder and not self.confirm_leave():
+            return
+        ask = Gallery(self)
+        if ask.exec() and ask.folder:
+            self.open_project(ask.folder)
+            if core.find_blender():
+                self.render('draft')  # a new scene is seen at once
 
     def create_project(self, folder: Path) -> None:
         if (folder / 'project.json').exists():
@@ -833,14 +840,9 @@ class EditorWindow(QMainWindow):
         else:
             QMessageBox.information(self, 'Code3D', '这个文件夹里没有 project.json，不是 Code3D 项目。')
 
-    def open_example(self) -> None:
-        menu = QMenu(self)
-        for folder, title in (('cafe-window', '雨后咖啡馆'), ('still-life', '静物'), ('desk', '书桌'), ('meadow', '山湖'), ('city', '城市夜景'), ('living-room', '客厅'), ('seaside', '海边'), ('winter', '雪夜小屋'), ('autumn', '秋林'), ('camp', '星空露营'), ('tropic', '热带海滩')):
-            menu.addAction(title, lambda f=folder: self.open_project(core.ROOT / 'examples' / f))
-        menu.exec(QCursor.pos())
-
     def choose_blender(self) -> None:
-        name, _ = QFileDialog.getOpenFileName(self, '选择 blender.exe', '', 'Blender (blender.exe)')
+        name, _ = (QFileDialog.getOpenFileName(self, '选择 blender.exe', '', 'Blender (blender.exe)') if os.name == 'nt' else
+                   QFileDialog.getOpenFileName(self, '选择 Blender 程序', str(Path.home()), 'Blender (blender)'))
         if name:
             core.remember_blender(name)
             self.welcome_note.setText('写几行代码，Blender 在后台把它变成真实的画面。')
@@ -849,7 +851,7 @@ class EditorWindow(QMainWindow):
     def open_project(self, folder: Path) -> None:
         if self.folder and not self.confirm_leave():
             return
-        folder = Path(folder).resolve()
+        folder = look.own_copy(Path(folder), core.ROOT, 'Code3D')
         try:
             settings = core.load(folder)
         except core.Stop as e:
@@ -1058,13 +1060,19 @@ class EditorWindow(QMainWindow):
 
     def show_export(self) -> None:
         menu = QMenu(self)
-        for key, name in (('glb', 'GLB（网页、游戏）'), ('fbx', 'FBX（Unity、Unreal）'), ('obj', 'OBJ（通用模型）'), ('stl', 'STL（3D 打印）'), ('usd', 'USD（影视流程）'),
+        only = menu.addAction('只要东西，不要房间和地面')
+        only.setCheckable(True)
+        only.setChecked(str(self.prefs.value('things', '1')) == '1')
+        only.toggled.connect(lambda on: self.prefs.setValue('things', '1' if on else '0'))
+        menu.addSeparator()
+        for key, name in (('glb', 'GLB（网页、游戏）'), ('usdz', 'USDZ（苹果手机上摆到桌上看）'), ('fbx', 'FBX（Unity、Unreal）'), ('obj', 'OBJ（通用模型）'), ('stl', 'STL（3D 打印）'), ('usd', 'USD（影视流程）'),
                           ('blend', 'Blend（Blender 工程）')):
             menu.addAction(name, lambda k=key: self.export(k))
         menu.exec(self.export_button.mapToGlobal(QPoint(0, self.export_button.height() + 4)))
 
     def export(self, key: str) -> None:
-        self.start(['export', str(self.folder or ''), '--format', key, '--force'], self.exported)
+        things = ['--things'] if str(self.prefs.value('things', '1')) == '1' and key != 'blend' else []
+        self.start(['export', str(self.folder or ''), '--format', key, '--force', *things], self.exported)
 
     def open_in_blender(self) -> None:
         self.start(['open', str(self.folder or '')], self.opened)
@@ -1117,7 +1125,7 @@ class EditorWindow(QMainWindow):
         elif event['event'] == 'progress':
             self.progress.setRange(0, int(event['total']))
             self.progress.setValue(int(event['done']))
-            self.status.setText(f'{self.STAGES.get(self.after_name(), "正在处理…")} {event["done"] + 1} / {event["total"]}')
+            self.status.setText(f'{self.STAGES.get(event.get("what"), self.STAGES.get(self.after_name(), "正在处理…"))} {event["done"] + 1} / {event["total"]}')
 
     def after_name(self) -> str:
         return 'animate' if self.after == self.exported else 'turntable' if self.after == self.turned else 'render'
@@ -1213,9 +1221,9 @@ def apply_window_chrome(window) -> None:
         setter = ctypes.WinDLL('dwmapi').DwmSetWindowAttribute
         setter.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
         setter.restype = ctypes.c_long
-        dark = ctypes.c_int(1)
+        dark = ctypes.c_int(0)
         setter(int(window.winId()), 20, ctypes.byref(dark), ctypes.sizeof(dark))
-        caption = ctypes.c_uint(0x00120F0E)
+        caption = ctypes.c_uint(0x00FFFFFF)
         setter(int(window.winId()), 35, ctypes.byref(caption), ctypes.sizeof(caption))
     except (OSError, AttributeError):
         pass

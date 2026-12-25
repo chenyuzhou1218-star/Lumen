@@ -71,14 +71,20 @@ class FollowTests(unittest.TestCase):
     def test_the_window_shows_each_change_an_ai_makes_but_never_drops_your_unsaved_edits(self):
         if not os.environ.get('CODECUT_WINDOW_TEST'):  # a window of its own process: its threads and player stay there
             out = subprocess.run([sys.executable, '-m', 'unittest', 'tests.test_ai.FollowTests'], cwd=ROOT,
-                                 capture_output=True, timeout=300,
+                                 capture_output=True, timeout=120,
                                  env={**os.environ, 'CODECUT_WINDOW_TEST': '1', 'QT_QPA_PLATFORM': 'offscreen'})
             self.assertEqual(out.returncode, 0, out.stderr.decode('utf-8', 'replace')[-3000:])
             return
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
         import editor
         app = QApplication.instance() or QApplication([])
+
+        def box(*words):  # nobody is here to press OK: a box that opens ends the test with its words, instead of waiting for good
+            print('a box opened:', *words[1:3], file=sys.stderr, flush=True)
+            os._exit(3)
+        for kind in ('warning', 'information', 'question', 'critical'):
+            setattr(QMessageBox, kind, staticmethod(box))
         with tempfile.TemporaryDirectory(prefix='codecut-follow-') as tmp:
             folder = Path(tmp)
             ff = cut.tool('ffmpeg')

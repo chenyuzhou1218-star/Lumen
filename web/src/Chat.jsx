@@ -4,7 +4,7 @@ import { Markdown } from './Markdown.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './Menu.jsx';
 import { Slot } from './Slot.jsx';
-import { chinese, t } from './i18n.js';
+import { chinese, keys, t } from './i18n.js';
 import { Details } from './Details.jsx';
 import { Media } from './Media.jsx';
 import { Prefs } from './prefs.js';
@@ -315,7 +315,7 @@ function ChatHead({ api, chat, side, finding, setFinding }) {
       {prefs.show_tokens && tokens > 0 && <span className="tokens">token {tokens.toLocaleString()}</span>}
       <span className="grow" />
       {finding ? <FindBar api={api} close={() => setFinding(false)} /> : (
-        <button className="head-btn" onClick={() => setFinding(true)} title={t('在这个聊天里查找') + ' · Ctrl+F'} aria-label={t('查找')}><Icon name="search" /></button>
+        <button className="head-btn" onClick={() => setFinding(true)} title={t('在这个聊天里查找') + keys(' · Ctrl+F')} aria-label={t('查找')}><Icon name="search" /></button>
       )}
       <button className="head-btn" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.right, y: r.bottom }); }}
         title={t('更多')} aria-label={t('更多')}><Icon name="more" /></button>

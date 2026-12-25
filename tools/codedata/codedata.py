@@ -5,6 +5,7 @@
     codedata look <folder> [--file x]      what is in the data: columns, ranges, gaps, oddities, without any code
     codedata run <folder> [--pictures]     runs analysis.py and writes out/report.html, and a picture of it
     codedata recheck <folder>              runs it again and compares every number with the last run
+    codedata xlsx <folder> --text-file t   a real Excel file from a table written as text (| between cells, =formulas), into folder
 
 Every command prints one JSON object as its last line.
 """
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import right_python
 
-right_python.use('playwright')
+right_python.use('PySide6')
 
 import argparse
 import json
@@ -121,10 +122,60 @@ def _run(folder: Path, timeout: float = 0) -> dict:
 
 
 def _picture(folder: Path) -> tuple:
-    from kit_shot import shots  # noqa: PLC0415
+    """A long picture of the report for the window and the AI to look at, and an A4 PDF to send to people."""
+    from pageshot import Page
 
-    res = shots(folder / 'out' / 'report.html', [(folder / 'out' / 'report.png', 900, 900)])
-    return ['out/report.png'], res['errors']
+    out, problems = folder / 'out', []
+    try:
+        with Page(960, 900) as page:
+            page.goto(out / 'report.html')
+            page.screenshot(out / 'report.png', full_page=True)
+            try:
+                page.pdf(out / 'report.pdf', css=True)
+            except RuntimeError as e:
+                problems.append(str(e))
+    except (RuntimeError, OSError) as e:
+        return (['out/report.png'] if (out / 'report.png').is_file() else []), [f'报告网页做好了，没有 PDF 和图片：{e}']
+    return ['out/report.png'], problems
+
+
+def cmd_auto(a) -> dict:
+    """Writes analysis.py for the columns picked (or the likely ones) and runs it. A script written by hand is kept as analysis_旧.py."""
+    import auto
+    import tables
+    from charts import chinese
+
+    folder = folder_of(a.folder)
+    files = [f for f in sorted(folder.iterdir()) if f.suffix.lower() in DATA and f.is_file() and f.name != 'project.json']
+    name = a.file or (files[0].name if files else '')
+    if not name:
+        raise Stop('文件夹里没有数据文件（csv、tsv、xlsx、json）')
+    try:
+        table = tables.read(folder / name)
+        info = tables.profile(table)
+    except tables.DataError as e:
+        raise Stop(f'{name}：{e}') from e
+    if not len(table):
+        raise Stop(f'{name} 只有表头，没有数据')
+    likely = auto.suggest(info)
+    known = {str(c) for c in table.columns}
+    value = likely['value'] if a.value is None else a.value
+    day = likely['date'] if a.date is None else a.date
+    groups = likely['groups'] if a.by is None else [g for g in a.by if g]
+    wrong = [c for c in (value, day, *groups) if c and c not in known]
+    if wrong:
+        raise Stop(f'没有这些列：{"、".join(wrong)}。有：{"、".join(map(str, table.columns))}')
+    target = folder / load(folder)['script']
+    if target.is_file() and '按你选的列自动写的分析' not in (old := target.read_text(encoding='utf-8', errors='replace')) and 'Written from the columns you picked' not in old and old.strip():
+        keep, n = target.with_name(f'{target.stem}_旧.py'), 2
+        while keep.exists():
+            keep, n = target.with_name(f'{target.stem}_旧{n}.py'), n + 1
+        target.replace(keep)
+    target.write_text(auto.script(name, value, day, groups, chinese()), encoding='utf-8')
+    answer = cmd_run(argparse.Namespace(folder=str(folder), timeout=a.timeout, pictures=not a.no_pictures))
+    answer['picked'] = {'file': name, 'value': value, 'date': day, 'by': groups}
+    answer['warnings'] = info['warnings'][:6] + (answer.get('warnings') or [])
+    return answer
 
 
 def cmd_run(a) -> dict:
@@ -163,9 +214,45 @@ def cmd_recheck(a) -> dict:
     return {'ok': not changed, 'facts': len(right), **({'error': '这些数字变了：' + '；'.join(changed[:10])} if changed else {})}
 
 
+def cmd_xlsx(a) -> dict:
+    """An Excel file made from a table written as text, into a folder of its own (not an analysis project): kit/xlsx.py."""
+    import re
+
+    import xlsx
+
+    if a.text_file:
+        try:
+            text = Path(a.text_file).read_text(encoding='utf-8-sig')
+        except OSError as e:
+            raise Stop(f'读不了 {a.text_file}：{e}') from e
+    else:
+        text = a.text or ''
+    folder = Path(a.folder).resolve()
+    stem = re.sub(r'[\\/:*?"<>|]', ' ', a.name or '').strip() or 'table'
+    target = folder / f'{stem}.xlsx'
+    n = 2
+    while target.exists():  # the person's earlier file stays as it was
+        target = folder / f'{stem}-{n}.xlsx'
+        n += 1
+    try:
+        info = xlsx.write(xlsx.cells_of(text), target, a.name or '表格')
+    except xlsx.XlsxError as e:
+        raise Stop(str(e)) from e
+    return {'ok': True, 'lines': xlsx.lines_of(info), 'files': [str(target)], 'rows': info['rows'], 'columns': info['columns']}
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog='codedata')
     sub = p.add_subparsers(dest='cmd', required=True)
+    q = sub.add_parser('auto', help='a whole report from the columns picked, or the likely ones')
+    q.add_argument('folder')
+    q.add_argument('--file')
+    q.add_argument('--value', help='the number to look at; "" counts records')
+    q.add_argument('--date')
+    q.add_argument('--by', action='append', help='a column to divide by; may be given again')
+    q.add_argument('--no-pictures', action='store_true')
+    q.add_argument('--timeout', type=float, default=0)
+    q.set_defaults(fn=cmd_auto)
     sub.add_parser('schema').set_defaults(fn=cmd_schema)
     q = sub.add_parser('init')
     q.add_argument('folder')
@@ -183,6 +270,12 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('folder')
     q.add_argument('--timeout', type=float, default=0)
     q.set_defaults(fn=cmd_recheck)
+    q = sub.add_parser('xlsx')
+    q.add_argument('folder')
+    q.add_argument('--text')
+    q.add_argument('--text-file')
+    q.add_argument('--name', default='')
+    q.set_defaults(fn=cmd_xlsx)
     return p
 
 

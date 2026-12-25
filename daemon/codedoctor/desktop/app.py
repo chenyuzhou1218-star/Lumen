@@ -17,7 +17,7 @@ from PySide6.QtGui import QFont, QFontDatabase, QIcon, QKeySequence, QPainter, Q
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QMainWindow, QMessageBox, QSplitter, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget
 
 from codedoctor import config as config_mod
-from codedoctor import secrets
+from codedoctor import light, secrets
 from codedoctor.backend import Backend
 from codedoctor.desktop.composer import HomePage
 from codedoctor.desktop.computer_view import ComputerBar
@@ -65,6 +65,7 @@ class Pages(motion.FadeStack):
 
 class MainWindow(QMainWindow):
     switch_to = Signal(str, object)  # (configuration, task id or None): open that folder in this process when closed
+    done_clicked = Signal()  # Linux: the notification of a finished task was clicked (told from a thread, linuxdesk.tell)
 
     def __init__(self, cfg, backend: Backend, welcome: bool = False):
         """welcome: play the opening greeting first (the desktop entry point passes the user's preference;
@@ -102,7 +103,7 @@ class MainWindow(QMainWindow):
 
         # The window is a wallpaper (ported from ChatGPT's studio build); everything else is glass laid over it.
         self.ui = ui_prefs.load()
-        motion.set_reduced(self.ui["reduced_motion"])
+        motion.set_reduced(self.ui["reduced_motion"] or light.ON)
         self.backdrop = Atmosphere()
         self.backdrop.set_wallpaper(self.ui["wallpaper"])
         bl = QVBoxLayout(self.backdrop)
@@ -194,14 +195,21 @@ class MainWindow(QMainWindow):
         self.browser.show_me.connect(lambda: self.open_dock("browser"))
         self.browser.panel.open_chat.connect(self.open_task)
         widgets.link_handler = self.open_link
-        QShortcut(QKeySequence("Ctrl+Shift+N"), self).activated.connect(new_window)
+        from codedoctor.desktop import macdesk
+
+        self.mac_menu = macdesk.Menu(self, new_window) if macdesk.MAC and QApplication.platformName() == "cocoa" else None  # its keys are the window's
+        in_menu = macdesk.Menu.KEYS if self.mac_menu else ()
+        if not in_menu:
+            QShortcut(QKeySequence("Ctrl+Shift+N"), self).activated.connect(new_window)
         for keys, action in (("Ctrl+K", self.open_palette), ("Ctrl+N", lambda: self.navigate("home")), ("Ctrl+B", self.toggle_sidebar),
                              ("Ctrl+J", lambda: self.navigate("terminal")), ("Ctrl+Shift+B", lambda: self.navigate("browser")),
                              ("Ctrl+,", lambda: self.navigate("settings")), ("Ctrl+F", self.find_in_chat), ("F1", lambda: self.navigate("book")),
                              ("Ctrl+/", self.show_keys), ("Ctrl+=", lambda: self.step_text(1)), ("Ctrl+-", lambda: self.step_text(-1)),
                              ("Ctrl+Shift+T", lambda: (self.browser.reopen_tab(), self.open_dock("browser")))):
-            QShortcut(QKeySequence(keys), self).activated.connect(action)
+            if keys not in in_menu:
+                QShortcut(QKeySequence(keys), self).activated.connect(action)
         self.tray: QSystemTrayIcon | None = None  # made the first time there is something to tell
+        self.done_clicked.connect(self._open_done)
         self._done_task: str | None = None
         self.models_page = ModelsPage(cfg)
         self.models_page.restart_requested.connect(self.restart)
@@ -209,7 +217,7 @@ class MainWindow(QMainWindow):
         self.models_page.appearance_changed.connect(self.apply_appearance)
         self.models_page.replay_welcome.connect(self._show_welcome)
         self.models_page.open_page.connect(self.navigate)
-        for w in (self.home, self.task_view):
+        for w in (self.home, self.task_view, *([self.models_page] if light.ON else [])):
             self.pages.addWidget(w)
 
         self.home.composer.send.connect(lambda t, a: self.submit(t, a, self.home.composer.options()))
@@ -228,6 +236,10 @@ class MainWindow(QMainWindow):
                 self.apply_pick(composer, *self.remembered_pick())
             else:
                 composer._set_model(self._lead_choice(), "")  # what runs is what is shown: there is no 默认
+                pick, level = self.remembered_pick()
+                if pick is not None:
+                    self.apply_pick(composer, pick, level)
+                composer.picked.connect(lambda c=composer: self.remember_pick(c))
         self.task_view.cancel_btn.clicked.connect(lambda: self.control("cancel_task"))
         self.home.composer.mentions_changed.connect(lambda _=None: self.follow_tool())
         from codedoctor.desktop import tool_view
@@ -251,6 +263,11 @@ class MainWindow(QMainWindow):
         self.navigate("home")
         self.draft_key = str(cfg.source or "")
         self.home.composer.edit.setPlainText(chat_tools.draft(self.draft_key))  # what was being written when this window last closed
+        from codedoctor.desktop.phone import Phone
+
+        # 通知与遥控 (codedoctor/notify.py): nothing is sent until the user sets a channel up. Before the first refresh, which tells
+        # it of finished tasks: made after it, every start of Lumen had 刷新出错 in its title (found on Linux, 2026-12-22)
+        self.phone = Phone(self)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(REFRESH_MS)
@@ -258,9 +275,6 @@ class MainWindow(QMainWindow):
         from codedoctor.desktop.scheduler import Scheduler
 
         self.scheduler = Scheduler(self, start=os.environ.get("LUMEN_NO_SCHEDULER") != "1")  # 定时任务 (codedoctor/schedule.py)
-        from codedoctor.desktop.phone import Phone
-
-        self.phone = Phone(self)  # 通知与遥控 (codedoctor/notify.py): nothing is sent until the user sets a channel up
         from codedoctor.desktop import web_update
 
         QTimer.singleShot(15000, lambda: web_update.startup(self))  # 更新: once a day at most, only told, never downloaded
@@ -315,7 +329,7 @@ class MainWindow(QMainWindow):
         """Wallpaper / motion changed on the settings page: apply now, remember for next time."""
         self.ui = {**self.ui, **ui}
         ui_prefs.save(self.ui)
-        motion.set_reduced(self.ui["reduced_motion"])
+        motion.set_reduced(self.ui["reduced_motion"] or light.ON)
         self.backdrop.set_wallpaper(self.ui["wallpaper"])
         configure(self.ui)
         QApplication.instance().setStyleSheet(qss())
@@ -384,6 +398,8 @@ class MainWindow(QMainWindow):
 
     def navigate(self, key: str) -> None:
         """"home", "settings" (the 设置 hub where it was left), or any hub key (graph, anomalies, schedule ...)."""
+        if key == "browser" and light.ON:
+            return  # no built-in browser there
         if key in ("browser", "terminal"):  # beside what is open, not instead of it
             if self.web is not None:  # each of the two opens or closes its own half of the panel
                 self.dock.toggle(key)
@@ -411,8 +427,14 @@ class MainWindow(QMainWindow):
                 self.web.show_view({"page": "settings", "section": section})
             self.follow_tool()
             return
-        self.sidebar.set_focus(key not in ("home", "plugins"))  # settings have their own list: the chats make room
+        if key == "updates" and light.ON:  # the newer one is fetched from its page
+            from codedoctor import update
+
+            self.open_link(f"https://github.com/{update.REPO}/releases/latest")
+            return
+        self.sidebar.set_focus(key not in ("home", "plugins") and not light.ON)  # settings have their own list: the chats make room
         if key == "home":
+            self.home.composer.approval = "auto"  # a new chat starts with 帮我审查, as in the page drawn in React
             self.pages.setCurrentWidget(self.home)
             self.follow_tool()
             self.home.composer.edit.setFocus()
@@ -421,7 +443,12 @@ class MainWindow(QMainWindow):
             self.pages.setCurrentWidget(self.plugins_page)
             self.plugins_page.load()
             return
-        return  # there is no Qt settings page any more: the page is drawn in React
+        if light.ON:  # the Qt settings, for the window without the page drawn in React
+            section = {"models": "services", "agent_models": "agents", "tests": "code", "look": "appearance"}.get(key, key)
+            self.pages.setCurrentWidget(self.models_page)
+            if section in self.models_page.tab_btns:
+                self.models_page.show_section(section)
+        return
 
     def open_task(self, task_id: str) -> None:
         self.sidebar.check(None)
@@ -436,7 +463,10 @@ class MainWindow(QMainWindow):
                 self.follow_chat_pick(task_id)
             self.web.show_chat(task_id)
         else:
+            before = self.task_view.chat_id
             self.task_view.show_task(task_id)
+            if self.task_view.chat_id != before:  # another chat: its own model and approval choice, not the last one's
+                self.follow_chat_pick(task_id)
             self.pages.setCurrentWidget(self.task_view)
         task = self.d.task(task_id) or {}
         from codedoctor.agents import orchestration as orch
@@ -601,6 +631,8 @@ class MainWindow(QMainWindow):
         pick, level = self.pick_of_turn(turns[-1])
         if not self.valid_pick(pick):
             pick, level = self.remembered_pick()
+        if pick is None and self.web is None:
+            pick = self._lead_choice()
         self.apply_pick(self.task_view.composer, pick, level)
         gen = self.valid_gen(orch.body_of(turns[-1]).get("gen")) or self.remembered_gen()  # the generation models it ran with, else the last chosen
         self.task_view.composer.gen_choice = gen
@@ -849,8 +881,12 @@ class MainWindow(QMainWindow):
         """Before the window is first shown: the browser's first page. Made later, the first web view switched the whole
         window to another kind of surface, so Qt closed and remade it (the window flashed away and back), and the click
         froze for two seconds while Chromium started (a real bug, 2026-11-10). Done here, that second passes while nothing
-        is on the screen yet, which the user prefers, and the browser opens at once."""
-        self.browser.ensure()
+        is on the screen yet, which the user prefers, and the browser opens at once. On Linux the window's own page has
+        started Chromium already and no surface changes (linuxdesk.plain_pages): there it waits until it is opened, 40 MB less."""
+        from codedoctor.desktop import linuxdesk
+
+        if not light.ON and not (linuxdesk.LINUX and self.web is not None):
+            self.browser.ensure()
 
     def open_dock(self, key: str) -> None:
         self.dock.show_tab(key)
@@ -864,7 +900,10 @@ class MainWindow(QMainWindow):
             self.body_split.setSizes([total - right, right])
 
     def _warm_engine(self) -> None:
-        """A Claude Code ready before the first message: it spends no tokens while it waits (engine_sessions.py)."""
+        """A Claude Code ready before the first message: it spends no tokens while it waits (engine_sessions.py). It does take
+        some 200 MB, so the light Lumen starts it with the first message."""
+        if light.ON:
+            return
         choice = self._engine_choice()
         agent = self.d.agents.get(self.modes[0][2])
         if self.d.s.config.agents.get("lumen") is None or agent is None or agent.id != "lumen" or (choice or {}).get("engine") != "claude_code":
@@ -878,7 +917,13 @@ class MainWindow(QMainWindow):
                                                                   "engine_effort": self.home.composer.level}), self.b.loop)
 
     def open_link(self, url: str) -> None:
-        """A link clicked in a chat opens on the right, next to the chat."""
+        """A link clicked in a chat opens on the right, next to the chat; in the light Lumen, in the computer's own browser."""
+        if light.ON:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl(url))
+            return
         self.open_dock("browser")
         self.browser.ensure()
         view = self.browser.current()
@@ -946,6 +991,8 @@ class MainWindow(QMainWindow):
             self.browser.panel.refresh(self.d)
             self._watch_commands()
             self._watch_done(rows)
+            if light.ON:  # nothing runs: look for news less often
+                self.timer.setInterval(REFRESH_MS if any(r["state"] != "finished" for r in rows) else light.IDLE_MS)
             self.phone.watch(rows)
             self._inbox()
             cur = self._qt_page()
@@ -1177,7 +1224,18 @@ class MainWindow(QMainWindow):
         self.phone.tell(kind, run)
 
     def _tell_done(self, row: dict) -> None:
-        QApplication.alert(self, 0)  # the taskbar button lights up until the window is opened
+        from codedoctor.desktop import linuxdesk, macdesk
+
+        QApplication.alert(self, 1500 if macdesk.MAC else 0)  # the taskbar button lights up until the window is opened; a Mac's icon hops once or twice
+        if macdesk.MAC:
+            self._done_task = row["id"]
+            macdesk.tell(locale.t("Lumen 做完了") if row.get("outcome") == "done" else locale.t("Lumen 停下来了"), row["title"][:80], self.done_clicked.emit)
+            return
+        if linuxdesk.LINUX:
+            self._done_task = row["id"]
+            linuxdesk.tell(locale.t("Lumen 做完了") if row.get("outcome") == "done" else locale.t("Lumen 停下来了"), row["title"][:80],
+                           self.done_clicked.emit, locale.t("打开"))
+            return
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         if self.tray is None:
@@ -1336,6 +1394,8 @@ class MainWindow(QMainWindow):
         chat_tools.keep_window_place(place.x(), place.y(), place.width(), place.height(), self.isMaximized())
         if self.tray is not None:
             self.tray.hide()
+        if self.mac_menu is not None:
+            self.mac_menu.close()
         if self.takeover is not None:
             self.takeover.timer.stop()
             self.takeover.hide()
@@ -1464,13 +1524,16 @@ def _listen_for_starts(current):
 
 
 def make_app() -> QApplication:
-    from codedoctor.desktop import winid
+    from codedoctor.desktop import linuxdesk, macdesk, winid
 
     winid.claim()  # notifications and the taskbar say Lumen, not Python (desktop/winid.py)
+    if macdesk.MAC:
+        macdesk.before_qt()
     if QApplication.instance() is None:  # the built-in browser needs this before the application exists (browser.py)
         QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
         # Ray works in it while the user does something else: a covered window must go on drawing and running its pages
-        flags = "--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
+        spare = ",SpareRendererForSitePerProcess" if linuxdesk.LINUX else ""  # a page's process kept ready for nobody: 20 MB
+        flags = f"--disable-features=CalculateNativeWinOcclusion{spare} --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
         # The flash the user kept seeing (2026-11-14, a screen recording taken apart frame by frame): for two frames the
         # parts of the page drawn on their own GPU layers (the Lumen figure, the message box) vanished while plain text
         # stayed, and the log had Chromium's "d3d_image_backing: Already being accessed for read" and "Context lost". The
@@ -1478,8 +1541,15 @@ def make_app() -> QApplication:
         # LUMEN_GPU=1 gives them back (to compare).
         if os.environ.get("LUMEN_GPU") != "1":
             flags += " --disable-gpu-compositing --disable-gpu-rasterization"
+            if linuxdesk.LINUX and not light.ON:
+                linuxdesk.plain_pages()
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')} {flags}".strip()
-    app = QApplication.instance() or QApplication(sys.argv)
+    if QApplication.instance() is None and linuxdesk.LINUX:
+        linuxdesk.usual_places()  # started from an icon: Claude Code, node ... are found where a terminal finds them
+        with linuxdesk.qt_start():
+            app = QApplication(sys.argv)
+    else:
+        app = QApplication.instance() or QApplication(sys.argv)
     app.setStyle("Fusion")
     f = QFont(FONT_FAMILY)
     f.setPixelSize({"small": 13, "large": 15}.get(ui_prefs.load()["font_size"], 14))
@@ -1487,7 +1557,8 @@ def make_app() -> QApplication:
     ui = ui_prefs.load()
     configure(ui)
     app.setStyleSheet(qss())
-    app.setWindowIcon(app_icon())
+    if not macdesk.MAC:  # there it would take the place of the app's own icon in the Dock
+        app.setWindowIcon(app_icon())
     return app
 
 
@@ -1538,6 +1609,10 @@ def _show_main(app, win) -> None:
     if all(isinstance(place.get(k), int) for k in ("x", "y", "width", "height")) and app.screenAt(QPoint(place["x"] + 80, place["y"] + 20)) is not None:
         win.setGeometry(place["x"], place["y"], max(place["width"], 640), max(place["height"], 480))
     win.show()
+    if sys.platform == "darwin":
+        from codedoctor.desktop import macdesk
+
+        macdesk.paper(win, win.ui)
     if place.get("maximized") is True:
         win.showMaximized()
         return
@@ -1573,6 +1648,12 @@ def main(argv: list[str] | None = None) -> int:
     app = make_app()
     if _hand_to_running(args):  # Lumen is already open: it comes to the front, and this start ends here
         return 0
+    from codedoctor.desktop import linuxdesk
+
+    if linuxdesk.LINUX:
+        if not light.ON and not linuxdesk.ask_for_rule():  # Ubuntu lets only programs it knows close web pages off, and Lumen's window is one
+            return 0
+        linuxdesk.claim_menu()
     from codedoctor import claude_code
     from codedoctor.desktop.launcher import Launcher
 
@@ -1612,6 +1693,10 @@ def end_process(code: int) -> None:
     Chromium crashed while being unloaded: an access violation (-1073741819) on every exit, even after the window had
     closed cleanly (the portable release check, 2026-12-01). TerminateProcess ends the process without that unloading;
     everything worth keeping is written by then (the backend and the files close with the window)."""
+    if sys.platform == "darwin":
+        from codedoctor.desktop import macdesk
+
+        macdesk.keep_clipboard()
     for stream in (sys.stdout, sys.stderr):  # pythonw has none: nothing to flush, and not an error at exit
         if stream is not None:
             try:

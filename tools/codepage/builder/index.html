@@ -46,6 +46,7 @@
   <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>CodePage</span></div>
   <span class="rule"></span>
   <input id="pageTitle" class="title" aria-label="网页标题" placeholder="网页标题" spellcheck="false">
+  <select id="pagePick" class="pagePick" aria-label="这个网站的页面" title="这个网站的页面" hidden></select>
   <span id="saved" class="saved" aria-live="polite"></span>
   <span class="grow"></span>
   <div class="seg" role="group" aria-label="屏幕宽度">
@@ -101,6 +102,17 @@
   <div class="sheetHead"><strong>交给 AI 写后端</strong><span class="note">页面里要后端处理的地方</span><span class="grow"></span><button id="closeBackend" class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
   <div class="sheetBody" id="backendBody"></div>
   <div class="sheetFoot"><span id="backendWhere" class="note"></span><span class="grow"></span><button id="copyBackend" class="ghost"><svg><use href="#i-copy"/></svg><span>复制需求</span></button><button id="sendBackend" class="primary"><span>交给 Lumen</span></button></div>
+</dialog>
+<dialog id="exportBox" class="sheet" style="width:min(560px,92vw)">
+  <div class="sheetHead"><strong id="launchHead"></strong><span class="grow"></span><button id="closeExport" class="icon" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+  <div class="sheetBody launch" id="launchList"></div>
+  <div class="sheetFoot"><span class="note">一个文件最方便发人；上线用整个网站</span><span class="grow"></span><button id="exportOne" class="ghost"><span>一个网页文件</span></button><button id="exportSite" class="primary"><span>整个网站（ZIP）</span></button></div>
+</dialog>
+<dialog id="newBox" class="sheet" style="width:min(420px,92vw)">
+  <div class="sheetHead"><strong>加一页</strong></div>
+  <div class="sheetBody"><div class="field"><label for="newTitle">这一页叫什么</label><input id="newTitle" placeholder="关于我们"></div>
+  <div class="field"><label for="newName">网址里的名字</label><input id="newName" placeholder="about" spellcheck="false"><div class="help">英文字母和数字；菜单里把链接写成 about.html 就能点过来</div></div></div>
+  <div class="sheetFoot"><span class="grow"></span><button id="newNo" class="ghost"><span>取消</span></button><button id="newYes" class="primary"><span>加上</span></button></div>
 </dialog>
 <dialog id="askBox" class="sheet" style="width:min(420px,92vw)">
   <div class="sheetHead"><strong id="askText"></strong></div>

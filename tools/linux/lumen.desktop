@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Lumen
+GenericName=AI team
+GenericName[zh_CN]=AI 团队
+Comment=A team of AI members that works on your projects
+Comment[zh_CN]=一支在你的项目里干活的 AI 团队
+Comment[fr]=Une équipe d'IA qui travaille sur vos projets
+Comment[es]=Un equipo de IA que trabaja en tus proyectos
+Comment[de]=Ein KI-Team, das an deinen Projekten arbeitet
+Comment[it]=Una squadra di IA che lavora sui tuoi progetti
+Comment[pt]=Uma equipe de IA que trabalha nos seus projetos
+Exec=@EXEC@
+Icon=@ICON@
+Terminal=false
+Categories=Development;Utility;
+Keywords=AI;agent;code;Claude;Codex;
+StartupNotify=true
+StartupWMClass=Lumen

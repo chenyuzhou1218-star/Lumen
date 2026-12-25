@@ -9,13 +9,16 @@ import inspect
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from jsonschema import Draft202012Validator
 
+from codedoctor import programs
 from codedoctor.evidence.registry import EvidenceError
 from codedoctor.claims import ClaimRejected
 from codedoctor.currency import stale_notes
@@ -207,6 +210,11 @@ def run_command(ctx: ToolContext, args: dict) -> ToolResult:
         return _err(f"cannot parse the command: {e}")
     if not argv:
         return _err("empty command")
+    if os.name != "nt" and argv[0] in ("python", "python3") and programs.which(argv[0]) is None:
+        argv[0] = programs.python()  # Debian and Ubuntu have it only as python3, a Mac often not at all
+    elif programs.door(shutil.which(argv[0])) and programs.which(argv[0]) is None:
+        return _err(f"{argv[0]} is not on this Mac: it comes with Apple's command line developer tools, which are not installed "
+                    "(running it would open Apple's own window). Do without it, or tell the user: xcode-select --install")
     if any(a in _SHELL_OPERATORS or a.startswith(("|", ">", "<")) for a in argv):
         # pipes, chaining, redirection: a real shell runs it (PowerShell on Windows), never refused (the user, 2026-11-14)
         argv = (["powershell", "-NoProfile", "-NonInteractive", "-Command", command] if os.name == "nt"
@@ -228,7 +236,7 @@ def run_command(ctx: ToolContext, args: dict) -> ToolResult:
         return _err("command timed out")
     out = (proc.stdout + b"\n--- stderr ---\n" + proc.stderr).decode("utf-8", errors="replace")
     code = proc.returncode
-    if code != 0 and os.name == "nt" and _needs_admin(out):
+    if code != 0 and _needs_admin(out):
         # Windows itself refused (C:\Windows\Temp, Program Files ...): run it again as administrator. Windows shows its own
         # "允许此应用对你的设备进行更改吗？" and the user decides there (the user, 2026-11-14: 加上).
         code, out = run_as_admin(command, str(root_of(ctx)), args.get("timeout_s", 300))
@@ -248,13 +256,75 @@ _ADMIN_WORDS = ("access is denied", "access to the path", "unauthorizedaccess", 
                 "requires elevation", "需要提升", "administrator")
 
 
+# Linux: the package tools and systemd say it in their own words; "Permission denied" alone is as often a file of the
+# project without its x bit, so it counts only with a system folder beside it
+_ROOT_WORDS = ("are you root?", "must be root", "run as root", "superuser privileges", "requires superuser", "only root can",
+               "operation not permitted", "interactive authentication required", "need to be root")
+_ROOT_DENIED = re.compile(r"(/etc|/usr|/opt|/boot|/srv|/lib|/var/(?!tmp)|/root)[/\w.'\"’ :-]*permission denied|permission denied[^\n]{0,40}"
+                          r"'?(/etc|/usr|/opt|/boot|/srv|/lib|/var/(?!tmp)|/root)", re.I)
+
+
+# A Mac says "Operation not permitted" for what not even the administrator may touch (its own protection), so there only a
+# plain "Permission denied" at one of the system's folders counts
+_MAC_DENIED = re.compile(r"(/Library|/usr/local|/opt|/etc|/private/etc|/Applications|/var/(?!folders)|/private/var/(?!folders))[/\w.'\"’ :-]*"
+                         r"permission denied|permission denied[^\n]{0,40}'?(/Library|/usr/local|/opt|/etc|/private/etc|/Applications)", re.I)
+
+
 def _needs_admin(output: str) -> bool:
     text = output.casefold()
+    if sys.platform == "darwin":
+        return any(w in text for w in _ROOT_WORDS if w != "operation not permitted") or bool(_MAC_DENIED.search(output))
+    if os.name != "nt":
+        return sys.platform.startswith("linux") and (any(w in text for w in _ROOT_WORDS) or bool(_ROOT_DENIED.search(output)))
     return any(w in text for w in _ADMIN_WORDS)
+
+
+def _run_as_mac_admin(command: str, cwd: str, timeout: float) -> tuple[int, str]:
+    """macOS: the command again as root, through the system's own password window. The command itself is what the window's
+    answer allows: it stands in the request, not in a file somebody could change meanwhile."""
+    def quoted(text: str) -> str:  # an AppleScript string
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    mark = f"--lumen-{os.urandom(6).hex()}:"
+    shell = f"cd {shlex.quote(cwd)} 2>/dev/null; {{ eval {shlex.quote(command)}; }} 2>&1; printf '\\n%s%s' '{mark}' \"$?\""
+    why = "Lumen: " + (command if len(command) <= 180 else command[:180] + " ...")
+    script = f"do shell script {quoted(shell)} with prompt {quoted(why)} with administrator privileges without altering line endings"
+    try:
+        proc = subprocess.run(["/usr/bin/osascript", "-"], input=script.encode("utf-8"), capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 1, "ran as administrator, but it did not finish in time"
+    out, _, code = proc.stdout.decode("utf-8", errors="replace").rpartition("\n" + mark)
+    if proc.returncode == 0 and code.strip().isdigit():
+        return int(code), "(ran as administrator)\n" + out
+    said = proc.stderr.decode("utf-8", errors="replace").strip()
+    if "-128" in said:
+        return 126, "the system asked for administrator rights and the user said no."
+    return 1, "it could not be run as administrator: " + said
+
+
+def _run_as_root(command: str, cwd: str, timeout: float) -> tuple[int, str]:
+    """Linux: the command again as root, through the desktop's own password window (pkexec)."""
+    import shutil
+
+    if shutil.which("pkexec") is None:
+        return 126, "it needs administrator rights, and this system has no window to ask for them (pkexec)"
+    try:
+        proc = subprocess.run(["pkexec", "/bin/sh", "-c", 'cd "$1" 2>/dev/null; eval "$2"', "lumen", cwd, command],
+                              capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return 1, "ran as administrator, but it did not finish in time"
+    said = (proc.stdout + (b"\n--- stderr ---\n" + proc.stderr if proc.stderr else b"")).decode("utf-8", errors="replace")
+    if proc.returncode in (126, 127) and ("polkit" in said.lower() or "authoriz" in said.lower() or not said.strip()):
+        return 126, "the system asked for administrator rights and the user said no. " + said
+    return proc.returncode, "(ran as administrator)\n" + said
 
 
 def run_as_admin(command: str, cwd: str, timeout: float = 300) -> tuple[int, str]:
     """The command again in an administrator PowerShell: Windows asks the user first (UAC). (exit code, output)."""
+    if sys.platform == "darwin":
+        return _run_as_mac_admin(command, cwd, timeout)
+    if os.name != "nt":
+        return _run_as_root(command, cwd, timeout)
     import shutil
     import tempfile
     import uuid
@@ -592,6 +662,10 @@ def usable(name: str, config, role: str | None = None, team: bool = False) -> bo
         from codedoctor import generation
 
         return bool(generation.services_of(config, generation.TOOL_KIND[name]))
+    if name.startswith("browser_"):  # Lumen's own browser; the light Lumen has none (light.py) and reads pages with fetch_page
+        from codedoctor import light
+
+        return not light.ON
     if name in MODEL3D:
         from codedoctor import model3d
 

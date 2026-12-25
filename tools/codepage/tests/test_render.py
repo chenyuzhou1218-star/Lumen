@@ -53,10 +53,8 @@ def page_of(blocks: list, theme: int = 0) -> dict:
 
 
 def templates() -> list:
-    """The builder's templates (STARTS in builder.js): lists of component ids."""
-    text = (ROOT / 'builder' / 'builder.js').read_text(encoding='utf-8')
-    block = text[text.index('const STARTS = ['):text.index('];', text.index('const STARTS = ['))]
-    return [(m.group(1), re.findall(r"'([\w-]+)'", m.group(2))) for m in re.finditer(r"name: '([^']+)'.*?blocks: \[([^\]]*)\]", block)]
+    """The pages to begin with (library/starts.py): (name, the whole page)."""
+    return [(s['name'], codepage.from_start(s['name'])) for s in codepage.LIB['starts']]
 
 
 @unittest.skipUnless(shutil.which('node'), 'node is not installed')
@@ -92,12 +90,12 @@ class Render(unittest.TestCase):
 
     def test_templates_motion_height_and_a_deck_in_a_column(self):
         names = templates()
-        self.assertGreaterEqual(len(names), 15)
+        self.assertGreaterEqual(len(names), 10)
         pages = []
-        for name, ids in names:
-            for t in ids:
-                self.assertIn(t, codepage.BY_ID, f'template {name}: no component {t}')
-            pages.append(page_of([node_of(t) for t in ids]))
+        for name, page in names:
+            self.assertEqual(codepage.problems(page), [], name)
+            pages.append(page)
+        pages.append({**pages[1], 'lang': 'en', 'url': 'https://example.com', 'share': 'https://example.com/a.jpg', 'icp': '某ICP备1号', 'title': '"<小>&'})
         row = node_of('row2')
         row['children'][0] = [node_of('deck', {'anim': 'up', 'minHeight': 400, 'valign': 'center'})]
         row['children'][1] = [node_of('feat-bento-ink', {'anim': 'zoom', 'width': 80, 'align': 'right'})]

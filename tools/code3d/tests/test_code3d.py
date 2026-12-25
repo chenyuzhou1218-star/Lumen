@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -77,15 +78,14 @@ class Real(Base):
         for line in proc.stdout:
             if b'"render"' in line:
                 break
-        query = f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={proc.pid}').ProcessId"
-        ask = lambda: subprocess.run(['powershell', '-NoProfile', '-Command', query], capture_output=True).stdout.decode().split()
-        child = ask()
+        ask = lambda *command: subprocess.run(command, capture_output=True).stdout.decode().split()
+        windows = os.name == 'nt'
+        child = ask('powershell', '-NoProfile', '-Command', f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={proc.pid}').ProcessId") if windows else ask('pgrep', '-P', str(proc.pid))
         self.assertTrue(child)
         proc.kill()
         proc.wait()
-        gone = f"Get-Process -Id {child[0]} -ErrorAction SilentlyContinue"
         for _ in range(20):
-            if not subprocess.run(['powershell', '-NoProfile', '-Command', gone], capture_output=True).stdout.strip():
+            if not (ask('powershell', '-NoProfile', '-Command', f'Get-Process -Id {child[0]} -ErrorAction SilentlyContinue') if windows else ask('ps', '-o', 'pid=', '-p', child[0])):
                 return
             time.sleep(.5)
         self.fail('Blender went on after the command was stopped')
@@ -132,6 +132,60 @@ c3d.camera(at=(0, -1, 1.2), look=(0, 1, .8), blur=2, focus=(0, 1, .8))
         answer = run('objects', self.dir)
         self.assertTrue(answer['ok'], answer)
         self.assertGreater(answer['count'], 60)
+
+
+def glb(path: Path) -> dict:
+    data = path.read_bytes()
+    return json.loads(data[20:20 + int.from_bytes(data[12:16], 'little')])
+
+
+@unittest.skipUnless(HAS_BLENDER, 'Blender is not installed')
+class Exports(Base):
+    """What arrives in another program: coloured, of the right size, and without the room it stood in."""
+
+    def setUp(self):
+        super().setUp()
+        run('init', self.dir, '--width', 160, '--height', 90)
+        (self.dir / 'scene.py').write_text("""import c3d
+c3d.studio()
+c3d.room()
+c3d.ground(mat='concrete')
+c3d.bowl(at=(0, 0, 0), radius=.15)
+c3d.apple(at=(0, 0, .02))
+c3d.mug(at=(.4, 0, 0), drink='coffee')
+c3d.text('你好 2027', size=.1, depth=.01, at=(0, -.3, .06), mat='gold')
+c3d.camera(at=(.4, -1, .5), look=(.1, 0, .05))
+""", encoding='utf-8')
+
+    def test_a_glb_arrives_in_colour(self):
+        answer = run('export', self.dir, '--things', '--texture', 256)
+        self.assertTrue(answer['ok'], answer)
+        self.assertNotIn('room', answer['things'])
+        self.assertGreater(answer['textures'], 5)
+        self.assertNotIn('pictures', answer)  # that word is for files a model looks at, and is a list
+        model = glb(Path(answer['output']))
+        for m in model['materials']:
+            pbr = m.get('pbrMetallicRoughness', {})
+            self.assertTrue('baseColorTexture' in pbr or pbr.get('baseColorFactor', [1, 1, 1, 1])[:3] != [1, 1, 1], f"{m['name']} is white")
+        self.assertTrue(any('text' in n.get('name', '') for n in model['nodes']))
+
+    def test_an_stl_is_in_millimetres(self):
+        (self.dir / 'scene.py').write_text("import c3d\nc3d.ground()\nc3d.box((.04, .03, .02), at=(0, 0, .01), bevel_width=0)\n", encoding='utf-8')
+        answer = run('export', self.dir, '--format', 'stl', '--things')
+        self.assertTrue(answer['ok'], answer)
+        data = Path(answer['output']).read_bytes()
+        xs = [struct.unpack_from('<3f', data, 84 + 50 * i + 12 + 12 * k) for i in range(int.from_bytes(data[80:84], 'little')) for k in range(3)]
+        self.assertEqual([round(max(v[a] for v in xs) - min(v[a] for v in xs), 1) for a in range(3)], [40.0, 30.0, 20.0])
+
+    def test_fruit_in_a_bowl_does_not_float(self):
+        words = ' '.join(run('render', self.dir, '--quality', 'check')['warnings'])
+        self.assertNotIn('apple 悬空', words)
+
+    def test_a_scene_with_only_a_room_says_so(self):
+        (self.dir / 'scene.py').write_text("import c3d\nc3d.studio()\nc3d.room()\n", encoding='utf-8')
+        answer = run('export', self.dir, '--things')
+        self.assertFalse(answer['ok'])
+        self.assertIn('没有单独的东西', answer['error'])
 
 
 class Window(Base):

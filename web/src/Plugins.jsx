@@ -335,7 +335,7 @@ export function Plugins({ api }) {
     if (big.length) out.push({ title: t('大工具'), glyph: 'codepage', big: true, items: big.map((b) => ({ id: b.key, name: b.name, about: b.about, mark: b.key, open: () => api.openPlugin(b.key, '') })) });
     for (const g of data.groups) {
       const items = g.items.filter((p) => has(p.id, p.name, p.about));
-      if (items.length) out.push({ title: g.name, glyph: g.glyph, big: false, items: items.map((p) => ({ ...p, mark: g.glyph, open: () => api.openPlugin('codetools', p.id) })) });
+      if (items.length) out.push({ title: g.name, glyph: g.glyph, big: false, items: items.map((p) => ({ ...p, mark: p.glyph || g.glyph, open: () => api.openPlugin('codetools', p.id) })) });
     }
     return out;
   }, [data, q]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,10 +1,11 @@
-"""CodePDF: the common things people do with PDFs. Photos to PDF, merge, split, compress, change the page size, rotate, keep or delete pages.
+"""CodePDF: the common things people do with PDFs. Photos to PDF, merge, split, compress, change the page size, rotate, keep or delete pages,
+take the text out, turn pages into pictures.
 
     codepdf.py schema                          what each tool asks for (for AI)
     codepdf.py run <tool> --args '{...}' [--out folder]
     codepdf.py                                 the window
 
-Tools: images, merge, split, compress, size, rotate, pick. Every command prints one JSON object as its last line.
+Tools: images, merge, split, compress, size, rotate, pick, text, pictures. Every command prints one JSON object as its last line.
 Nothing here changes or deletes the original: results are new files in a CodePDF folder next to it (or --out).
 """
 from __future__ import annotations
@@ -15,6 +16,7 @@ right_python.use('PIL')
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 import sys  # noqa: E402
 
@@ -26,7 +28,8 @@ from words import t  # noqa: E402
 
 PAGE_SIZES = {'A4': (595.276, 841.89), 'A3': (841.89, 1190.55), 'A5': (419.53, 595.276), 'Letter': (612.0, 792.0)}
 IMAGE_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff')
-TOOLS = ('images', 'merge', 'split', 'compress', 'size', 'rotate', 'pick')
+TOOLS = ('images', 'merge', 'split', 'compress', 'size', 'rotate', 'pick', 'text', 'pictures')
+_APP = None  # the Qt that reads text and draws pages, when no window made one
 
 
 class Stop(Exception):
@@ -49,6 +52,8 @@ def has_pypdf() -> bool:
 def pypdf():
     try:
         import pypdf as lib
+        import aes
+        aes.install()
     except ImportError as e:
         raise Stop(t('err.lib')) from e
     return lib
@@ -63,12 +68,12 @@ def need_file(p, kind: str = 'pdf') -> Path:
     return path
 
 
-def reader(path: Path):
+def reader(path: Path, password: str = ''):
     lib = pypdf()
     try:
         r = lib.PdfReader(str(path))
-        if r.is_encrypted and not r.decrypt(''):
-            raise Stop(t('err.open', path.name))
+        if r.is_encrypted and not r.decrypt(password):
+            raise Stop(t('err.password.bad' if password else 'err.password', path.name))
         len(r.pages)
     except Stop:
         raise
@@ -127,6 +132,92 @@ def listed(a: dict, key: str) -> list:
     return list(value)
 
 
+def pictures_in(paths: list) -> list:
+    """The paths as given, a folder standing for its pictures in name order (scans, phone photos of a document)."""
+    out = []
+    for p in paths:
+        folder = Path(str(p)).expanduser()
+        if folder.is_dir():
+            order = lambda f: [(not x.isdigit(), int(x) if x.isdigit() else x) for x in re.split(r'(\d+)', f.relative_to(folder).as_posix().lower()) if x]  # noqa: E731
+            found = sorted((f for f in folder.rglob('*') if f.is_file() and f.suffix.lower() in IMAGE_EXT and not f.name.startswith('.')), key=order)  # folders inside too, 2 before 10
+            if not found:
+                raise Stop(t('err.nopic', folder))
+            out.extend(found)
+        else:
+            out.append(p)
+    return out
+
+
+def elsewhere(tool: str, a: dict) -> dict | None:
+    """Lumen's own Python can have a PySide6 without QtPdf (6.12 has none): then this one tool runs in a Python that has it, the
+    way right_python.py hands a whole tool over. None when this Python can do it itself."""
+    import importlib.util
+    import os
+    import subprocess
+    import tempfile
+
+    try:
+        if importlib.util.find_spec('PySide6.QtPdf') is not None:
+            return None
+    except ImportError:
+        pass
+    if os.environ.get('LUMEN_PY_FORWARDED') == '1' or os.environ.get('CODEPDF_OWN') == '1':
+        return None  # qpdf() below has another reader
+    venv = ROOT.parents[1] / '.venv'
+    for cand in (os.environ.get('CODECUT_PYTHON'), venv / 'Scripts' / 'python.exe', venv / 'bin' / 'python',
+                 Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'Python' / 'Python312' / 'python.exe'):
+        if not cand or not Path(cand).is_file() or Path(cand).resolve() == Path(sys.executable).resolve():
+            continue
+        quiet = 0x08000000 if os.name == 'nt' else 0
+        if subprocess.run([str(cand), '-c', 'import PySide6.QtPdf'], capture_output=True, creationflags=quiet).returncode:
+            continue
+        with tempfile.TemporaryDirectory() as work:
+            job = Path(work) / 'args.json'
+            job.write_text(json.dumps(a, ensure_ascii=False), encoding='utf-8')
+            res = subprocess.run([str(cand), str(ROOT / 'codepdf.py'), 'run', tool, '--args-file', str(job)], capture_output=True, creationflags=quiet,
+                                 env={**os.environ, 'LUMEN_PY_FORWARDED': '1', 'PYTHONIOENCODING': 'utf-8'})
+        for line in reversed(res.stdout.decode('utf-8', 'replace').strip().splitlines()):
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+        raise Stop(res.stderr.decode('utf-8', 'replace')[-400:] or t('err.qt'))
+    return None  # nobody here has it: qpdf() below has another reader
+
+
+def qpdf(path: Path):
+    """The PDF opened by Qt's PDF engine (pdfium), which reads the text layer and draws pages: pypdf does neither well."""
+    global _APP
+    import os
+
+    from PySide6.QtGui import QGuiApplication
+    if QGuiApplication.instance() is None:
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        _APP = QGuiApplication([])
+    try:
+        if os.environ.get('CODEPDF_OWN') == '1':  # the tests look at the other way too
+            raise ImportError
+        from PySide6.QtPdf import QPdfDocument
+        doc = QPdfDocument()
+        doc.load(str(path))
+    except ImportError:  # Lumen's own Qt has no PDF module
+        import otherpdf
+        doc = otherpdf.Reader(path)
+    if doc.pageCount() < 1:
+        raise Stop(t('err.open', path.name))
+    return doc
+
+
+def fresh_folder(folder: Path, stem: str) -> Path:
+    path = folder / stem
+    n = 2
+    while path.exists():
+        path = folder / f'{stem}-{n}'
+        n += 1
+    path.mkdir(parents=True)
+    return path
+
+
 def done(*lines, files=(), **more) -> dict:
     return {'ok': True, 'lines': [str(x) for x in lines], 'files': [str(f) for f in files], **more}
 
@@ -134,44 +225,41 @@ def done(*lines, files=(), **more) -> dict:
 # --- the tools -------------------------------------------------------------------------------------------------------
 
 def do_images(a: dict) -> dict:
-    from PIL import Image, ImageOps
+    import more
 
-    paths = [need_file(p) for p in listed(a, 'files')]
+    paths = [need_file(p) for p in pictures_in(listed(a, 'files'))]
     if not paths:
         raise Stop(t('err.noimg'))
-    size = a.get('size') or 'A4'
+    size = PAGE_SIZES.get(a.get('size') or 'A4')
     margin = {'0': 0, '1': 0.04, '2': 0.08}.get(str(a.get('margin', '1')), 0.04)
-    dpi = 150
-    pages = []
-    for p in paths:
-        try:
-            im = ImageOps.exif_transpose(Image.open(p))
-            if im.mode in ('RGBA', 'LA', 'P'):
-                im = im.convert('RGBA')
-                flat = Image.new('RGB', im.size, 'white')
-                flat.paste(im, mask=im.split()[-1])
-                im = flat
-            else:
-                im = im.convert('RGB')
-        except Exception as e:  # noqa: BLE001
-            raise Stop(t('err.img', p.name)) from e
-        if size in PAGE_SIZES:
-            w, h = PAGE_SIZES[size]
-            if im.width > im.height:
-                w, h = h, w
-            pw, ph = round(w / 72 * dpi), round(h / 72 * dpi)
-            room_w, room_h = pw * (1 - 2 * margin), ph * (1 - 2 * margin)
-            scale = min(room_w / im.width, room_h / im.height)
-            shown = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
-            page = Image.new('RGB', (pw, ph), 'white')
-            page.paste(shown, ((pw - shown.width) // 2, (ph - shown.height) // 2))
-            pages.append(page)
-        else:
-            pages.append(im)
     folder = out_folder(a, paths[0])
     target = fresh(folder, paths[0].stem if len(paths) == 1 else 'photos')
-    pages[0].save(target, 'PDF', save_all=True, append_images=pages[1:], resolution=dpi)
-    return done(t('done.img', n=len(pages)), files=[target])
+    part, bad = target.with_suffix('.part'), []
+    pages = more.Pages(part, target.stem)
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def one(p):
+            try:
+                return more.photo(p, size, margin, 300)
+            except Exception:  # noqa: BLE001 (one bad photo does not cost the other two hundred)
+                return None
+        with ThreadPoolExecutor(3) as ex:
+            for i in range(0, len(paths), 12):          # a dozen at a time in memory
+                for p, got in zip(paths[i:i + 12], ex.map(one, paths[i:i + 12])):
+                    if got is None:
+                        bad.append(p.name)
+                    else:
+                        pages.add(*got)
+        pages.close()
+        if not pages.pages:
+            raise Stop(t('err.img', '、'.join(bad[:5])))
+        part.replace(target)
+    finally:
+        if not pages.f.closed:
+            pages.f.close()
+        part.unlink(missing_ok=True)
+    return done(t('done.img', n=len(pages.pages)), files=[target], warnings=[t('warn.badimg', n=len(bad), names='、'.join(bad[:8]))] if bad else [])
 
 
 def do_merge(a: dict) -> dict:
@@ -184,7 +272,7 @@ def do_merge(a: dict) -> dict:
     for p in paths:
         r = reader(p)
         total += len(r.pages)
-        writer.append(r)
+        writer.append(r, outline_item=p.stem)        # each file is a bookmark of the whole
     target = fresh(out_folder(a, paths[0]), 'merged')
     with open(target, 'wb') as f:
         writer.write(f)
@@ -230,29 +318,18 @@ def do_split(a: dict) -> dict:
 
 
 def do_compress(a: dict) -> dict:
+    import more
+
     lib = pypdf()
     source = need_file(a.get('file'))
-    quality, scale = {'light': (85, 1.0), 'strong': (40, 0.6)}.get(str(a.get('level') or 'mid'), (65, 0.85))
-    r = reader(source)
-    writer = lib.PdfWriter(clone_from=r)
+    quality, most = {'light': (85, 3000), 'strong': (45, 1100)}.get(str(a.get('level') or 'mid'), (68, 1700))
+    writer = lib.PdfWriter(clone_from=reader(source))
     for page in writer.pages:
         try:
             page.compress_content_streams()
         except Exception:  # noqa: BLE001 (a page whose text cannot be repacked still goes through)
             pass
-        try:
-            for img in page.images:
-                pil = img.image
-                if pil is None:
-                    continue
-                if scale < 1.0 and max(pil.size) > 900:
-                    from PIL import Image
-                    pil = pil.resize((max(1, int(pil.width * scale)), max(1, int(pil.height * scale))), Image.LANCZOS)
-                if pil.mode not in ('RGB', 'L'):
-                    pil = pil.convert('RGB')
-                img.replace(pil, quality=quality)
-        except Exception:  # noqa: BLE001 (an odd picture stays as it was)
-            continue
+    more.shrink(writer, quality, most)
     try:
         writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
     except Exception:  # noqa: BLE001 (older pypdf: skip)
@@ -333,16 +410,199 @@ def do_pick(a: dict) -> dict:
     return done(t('done.pick', n=len(chosen)), files=[target])
 
 
-RUN = {'images': do_images, 'merge': do_merge, 'split': do_split, 'compress': do_compress, 'size': do_size, 'rotate': do_rotate, 'pick': do_pick}
+def do_text(a: dict) -> dict:
+    """The text layer, page by page, as a .txt. A scan has none: said, not guessed (there is no OCR here)."""
+    source = need_file(a.get('file'))
+    other = elsewhere('text', a)
+    if other is not None:
+        return other
+    doc = qpdf(source)
+    pages = pages_of(str(a.get('pages') or ''), doc.pageCount())
+    parts, empty, chars = [], [], 0
+    for i in pages:
+        text = doc.getAllText(i).text()
+        chars += len(text.strip())
+        if len(text.strip()) < 20:
+            empty.append(i + 1)
+        parts.append(f"--- {t('text.page', i + 1)} ---\n{text}")
+    target = fresh(out_folder(a, source), source.stem, '.txt')
+    target.write_text('\n\n'.join(parts), encoding='utf-8')
+    warnings = []
+    if len(empty) == len(pages):
+        warnings.append(t('warn.scan'))
+    elif empty:
+        warnings.append(t('warn.empty', ', '.join(map(str, empty[:20]))))
+    return done(t('done.text', pages=len(pages), chars=chars), files=[target], warnings=warnings)
 
+
+def do_pictures(a: dict) -> dict:
+    """Each chosen page drawn as a PNG or JPG at a resolution: for slides, chats, thumbnails."""
+    source = need_file(a.get('file'))
+    try:
+        dpi = float(a.get('dpi') or 150)
+    except (TypeError, ValueError) as e:
+        raise Stop(t('err.dpi')) from e
+    if not 36 <= dpi <= 600:
+        raise Stop(t('err.dpi'))
+    other = elsewhere('pictures', a)
+    if other is not None:
+        return other
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    doc = qpdf(source)
+    pages = pages_of(str(a.get('pages') or ''), doc.pageCount())[:500]
+    fmt = 'jpg' if str(a.get('format') or 'png').lower() in ('jpg', 'jpeg') else 'png'
+    folder = fresh_folder(out_folder(a, source), f'{source.stem}-pages')
+    files = []
+    for i in pages:
+        size = doc.pagePointSize(i)
+        w, h = max(1, round(size.width() / 72 * dpi)), max(1, round(size.height() / 72 * dpi))
+        drawn = doc.render(i, QSize(w, h))
+        page = QImage(drawn.size(), QImage.Format_RGB32)  # on white: a page drawn on nothing would be black in a JPG
+        page.fill(QColor('white'))
+        painter = QPainter(page)
+        painter.drawImage(0, 0, drawn)
+        painter.end()
+        target = folder / f'page_{i + 1:03d}.{fmt}'
+        page.save(str(target), quality=90) if fmt == 'jpg' else page.save(str(target))
+        files.append(target)
+    return done(t('done.pics', n=len(files), dpi=f'{dpi:g}'), files=files[:40], folder=str(folder))
+
+
+def chosen(a: dict, count: int) -> list:
+    return pages_of(str(a.get('pages') or ''), count)
+
+
+def save(writer, a: dict, source: Path, tail: str) -> Path:
+    target = fresh(out_folder(a, source), f'{source.stem}-{tail}')
+    with open(target, 'wb') as f:
+        writer.write(f)
+    return target
+
+
+def amount(a: dict, key: str, normal: float, low: float, high: float) -> float:
+    try:
+        return max(low, min(high, float(a.get(key) if a.get(key) not in (None, '') else normal)))
+    except (TypeError, ValueError) as e:
+        raise Stop(t('err.number', a.get(key))) from e
+
+
+def do_stamp(a: dict) -> dict:
+    import more
+
+    source = need_file(a.get('file'))
+    text, picture = str(a.get('text') or '').strip(), a.get('image')
+    if not text and not picture:
+        raise Stop(t('err.stamp'))
+    if picture:
+        from PIL import Image
+        try:
+            with Image.open(need_file(picture)) as im:
+                im.verify()
+        except Stop:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise Stop(t('err.img', Path(str(picture)).name)) from e
+    r = reader(source)
+    writer = pypdf().PdfWriter(clone_from=r)
+    pages = chosen(a, len(r.pages))
+    where = str(a.get('where') or 'mid')
+    size = amount(a, 'size', 28 if picture else 16 if where == 'tile' else 60 if where == 'mid' else 12, 4, 200)
+    more.stamp(r, writer, pages, text, Path(str(picture)) if picture else None, 'c' if picture and where in ('mid', 'tile') else where, amount(a, 'opacity', 100 if picture else 18, 2, 100) / 100, size, str(a.get('colour') or '#6b7280'))
+    return done(t('done.stamp', n=len(pages)), files=[save(writer, a, source, 'marked')])
+
+
+def do_number(a: dict) -> dict:
+    import more
+
+    source = need_file(a.get('file'))
+    r = reader(source)
+    writer = pypdf().PdfWriter(clone_from=r)
+    pages = chosen(a, len(r.pages))
+    if str(a.get('skip') or '') in ('1', 'true', 'True'):
+        pages = [p for p in pages if p != 0]
+    if not pages:
+        raise Stop(t('err.pages', a.get('pages') or '', len(r.pages)))
+    pattern = more.NUMBERED.get(str(a.get('style') or 'of'), str(a.get('style') or ''))
+    if '{n}' not in pattern:
+        raise Stop(t('err.pattern'))
+    where = str(a.get('where') or 'bc')
+    more.number(r, writer, pages, pattern, where if where in more.PLACES else 'bc', int(amount(a, 'start', 1, 0, 99999)), amount(a, 'size', 10, 5, 40), str(a.get('colour') or '#4b5563'))
+    return done(t('done.number', n=len(pages)), files=[save(writer, a, source, 'numbered')])
+
+
+def do_lock(a: dict) -> dict:
+    source = need_file(a.get('file'))
+    password = str(a.get('password') or '')
+    if len(password) < 4:
+        raise Stop(t('err.short'))
+    writer = pypdf().PdfWriter(clone_from=reader(source))
+    import secrets
+    from pypdf.constants import UserAccessPermissions as U
+    may = U.all() if str(a.get('allow') or 'all') == 'all' else U.PRINT | U.PRINT_TO_REPRESENTATION | U.EXTRACT_TEXT_AND_GRAPHICS
+    writer.encrypt(password, secrets.token_urlsafe(24) if may != U.all() else password, algorithm='AES-256', permissions_flag=may)
+    target = save(writer, a, source, 'locked')
+    reader(target, password)                       # opened again with the password, before anyone relies on it
+    return done(t('done.lock'), t('done.lock.note'), files=[target])
+
+
+def do_unlock(a: dict) -> dict:
+    source = need_file(a.get('file'))
+    r = reader(source, str(a.get('password') or ''))
+    if not r.is_encrypted:
+        return done(t('done.unlock.none'), files=[])
+    writer = pypdf().PdfWriter(clone_from=r)
+    return done(t('done.unlock'), files=[save(writer, a, source, 'open')])
+
+
+def do_ocr(a: dict) -> dict:
+    """Words out of a scan: a PDF that looks the same and can be searched and copied from, and a text file."""
+    import more
+    import winocr
+
+    source = need_file(a.get('file'))
+    if not winocr.available():
+        raise Stop(t('err.ocr.system'))
+    have = winocr.languages()
+    lang = str(a.get('lang') or 'zh')
+    if not any(x.lower().startswith(lang[:2].lower()) for x in have):
+        raise Stop(t('err.ocr.lang.mac' if sys.platform == 'darwin' else 'err.ocr.lang', lang, '、'.join(have) or '—'))
+    r = reader(source)
+    pages = chosen(a, len(r.pages))
+    writer = pypdf().PdfWriter(clone_from=r)
+    plain = source
+    if r.is_encrypted:
+        raise Stop(t('err.password', source.name))
+    try:
+        found = winocr.read(plain, pages, lang)
+    except Exception as e:  # noqa: BLE001
+        raise Stop(t('err.ocr', str(e)[:160])) from e
+    count = more.unseen(writer, found)
+    target = save(writer, a, source, 'ocr')
+    words_file = fresh(target.parent, f'{source.stem}-ocr', '.txt')
+    words_file.write_text('\n\n'.join(f'--- {i + 1} ---\n' + '\n'.join(more.joined(x[0]) for x in lines) for i, lines in found), encoding='utf-8')
+    empty = [str(i + 1) for i, lines in found if not lines]
+    return done(t('done.ocr', pages=len(found), n=count), files=[target, words_file], warnings=[t('warn.ocr')] + ([t('warn.ocr.empty', '、'.join(empty[:10]))] if empty else []))
+
+
+RUN = {'images': do_images, 'merge': do_merge, 'split': do_split, 'compress': do_compress, 'size': do_size, 'rotate': do_rotate, 'pick': do_pick,
+       'text': do_text, 'pictures': do_pictures, 'stamp': do_stamp, 'number': do_number, 'lock': do_lock, 'unlock': do_unlock, 'ocr': do_ocr}
 SCHEMA = {
-    'images': {'files': 'list of photo paths, in page order', 'size': 'A4|A3|A5|Letter|fit', 'margin': '0|1|2'},
+    'images': {'files': 'list of photo paths in page order; a folder stands for its pictures in name order', 'size': 'A4|A3|A5|Letter|fit', 'margin': '0|1|2'},
     'merge': {'files': 'list of PDF paths, in order'},
     'split': {'file': 'PDF path', 'mode': 'each|every|ranges', 'n': 'pages per file (every)', 'ranges': 'e.g. 1-3,4-6 (ranges)'},
     'compress': {'file': 'PDF path', 'level': 'light|mid|strong'},
     'size': {'file': 'PDF path', 'to': 'A4|A3|A5|Letter'},
     'rotate': {'file': 'PDF path', 'by': '90|180|270', 'pages': 'e.g. 1-3,5 (empty = all)'},
     'pick': {'file': 'PDF path', 'do': 'keep|drop', 'pages': 'e.g. 1-3,5'},
+    'text': {'file': 'PDF path', 'pages': 'e.g. 1-3,5 (empty = all)'},
+    'pictures': {'file': 'PDF path', 'dpi': '36..600: 72 screen, 150 reading, 300 print', 'format': 'png|jpg', 'pages': 'e.g. 1-3,5 (empty = all)'},
+    'stamp': {'file': 'PDF path', 'text': 'watermark words', 'image': 'or a picture (logo, seal; PNG with a clear ground)', 'where': 'mid|tile|tl|tc|tr|bl|bc|br', 'opacity': '2..100 percent', 'size': 'points for words, percent of the page width for a picture', 'colour': '#6b7280', 'pages': '1-3,5 (empty = all)'},
+    'number': {'file': 'PDF path', 'style': 'plain|of|page|pageof|dash|en, or your own with {n} and {total}', 'where': 'bc|br|bl|tc|tr|tl', 'start': 'first number', 'skip': '1 leaves the first page (a cover) without', 'size': 'points', 'pages': '1-3,5 (empty = all)'},
+    'lock': {'file': 'PDF path', 'password': 'at least 4 characters', 'allow': 'all|read (read: no changing in programs that respect it)'},
+    'unlock': {'file': 'PDF path', 'password': 'the password that opens it'},
+    'ocr': {'file': 'PDF path (a scan)', 'lang': 'zh|en|ja|... what this computer can read', 'pages': '1-3,5 (empty = all)'},
 }
 
 

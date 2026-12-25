@@ -11,6 +11,7 @@ import right_python
 
 right_python.use('PySide6')
 
+import json
 import os
 import time
 from pathlib import Path
@@ -25,16 +26,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 import codepage as core
-
-
-def lumen_dir() -> Path | None:
-    """Lumen's Scripts folder: $CODEDOCTOR_SCRIPTS, else code-doctor next to this tools folder, else PATH."""
-    env = os.environ.get('CODEDOCTOR_SCRIPTS')
-    for cand in ([Path(env)] if env else []) + [core.ROOT.parents[1] / '.venv' / ('Scripts' if os.name == 'nt' else 'bin'), core.ROOT.parents[1] / 'code-doctor' / '.venv' / ('Scripts' if os.name == 'nt' else 'bin')]:
-        if (cand / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')).is_file():
-            return cand
-    found = shutil.which('codedoctor')
-    return Path(found).parent if found else None
+import embed
+import publish
 
 
 class Host(QObject):
@@ -51,9 +44,9 @@ class Host(QObject):
     @Slot(str, result=bool)
     def backend(self, brief: str) -> bool:
         """Write the brief next to page.json and ask Lumen's team to build the backend in that folder."""
-        scripts = lumen_dir()
+        program = embed.lumen()
         folder = self.window.folder
-        if scripts is None or folder is None or self.proc is not None:
+        if program is None or folder is None or self.proc is not None:
             return False
         (folder / 'BACKEND.md').write_text(brief + '\n', encoding='utf-8')
         text = f'{brief}\n\n（需求也写在 {folder / "BACKEND.md"}。页面用 @CodePage 改，项目文件夹：{folder}）'
@@ -66,7 +59,7 @@ class Host(QObject):
         self.proc.readyReadStandardOutput.connect(self._read)
         self.proc.finished.connect(self._done)
         self.proc.errorOccurred.connect(self._failed)
-        self.proc.start(str(scripts / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')), ['fix', '--with', 'codepage', '--no-window', text])
+        self.proc.start(program[0], [*program[1:], 'fix', '--with', 'codepage', '--no-window', text])
         self.said.emit(f'需求写在 {folder / "BACKEND.md"}，Lumen 开始做了。')
         return True
 
@@ -91,44 +84,119 @@ class Host(QObject):
         if self.proc is not None:
             self.proc.kill()
 
+    # --- files ----------------------------------------------------------------------------------------------------------
+    def place(self, name: str | None = None) -> Path:
+        """The file of a page: page.json is the first one, pages/about.json another."""
+        name = name or self.window.page
+        return self.window.folder / 'page.json' if name == 'index' else self.window.folder / 'pages' / f'{name}.json'
+
+    def folder(self, title: str) -> Path | None:
+        chosen = QFileDialog.getExistingDirectory(self.window, title, '', QFileDialog.ShowDirsOnly)
+        return Path(chosen) if chosen else None
+
     @Slot(str, result=str)
     def save(self, text: str) -> str:
-        folder = self.window.folder
-        if folder is None:
-            chosen = QFileDialog.getExistingDirectory(self.window, '存到哪个文件夹', '', QFileDialog.ShowDirsOnly | QFileDialog.DontUseNativeDialog)
-            if not chosen:
+        if self.window.folder is None:
+            chosen = self.folder('存到哪个文件夹')
+            if chosen is None:
                 return ''
-            folder = self.window.folder = Path(chosen)
-        (folder / 'page.json').write_text(text, encoding='utf-8')
-        return str(folder / 'page.json')
+            self.window.folder, self.window.page = chosen, 'index'
+        path = self.place()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fresh = path.with_name(path.name + '.new')  # whole or not at all
+            fresh.write_text(text, encoding='utf-8')
+            os.replace(fresh, path)
+        except OSError:
+            return ''
+        return str(path)
 
     @Slot(str, result=str)
     def exportHtml(self, html: str) -> str:  # noqa: N802 (called from JavaScript)
-        start = str((self.window.folder or Path.home()) / 'index.html')
-        path, _ = QFileDialog.getSaveFileName(self.window, '导出网页', start, '网页 (*.html)', options=QFileDialog.DontUseNativeDialog)
+        start = str((self.window.folder or Path.home()) / f'{self.window.page}.html')
+        path, _ = QFileDialog.getSaveFileName(self.window, '导出网页', start, '网页 (*.html)')
         if not path:
             return ''
-        Path(path).write_text(html, encoding='utf-8')
+        try:
+            Path(path).write_text(html, encoding='utf-8')
+        except OSError:
+            return ''
         return path
+
+    @Slot(str, result=str)
+    def launch(self, text: str) -> str:
+        """What is still missing before this page goes out."""
+        try:
+            page = json.loads(text)
+            wrong = [{'text': x, 'id': ''} for x in core.problems(page)]
+            return json.dumps(wrong or publish.launch_notes(page), ensure_ascii=False)
+        except (ValueError, KeyError, core.Stop) as e:
+            return json.dumps([{'text': str(e), 'id': ''}], ensure_ascii=False)
+
+    @Slot(result=str)
+    def exportSite(self) -> str:  # noqa: N802
+        """The whole site as a ZIP, saved where the person says."""
+        folder = self.window.folder
+        try:
+            pages = publish.pages_of(folder)
+            (folder / 'out').mkdir(exist_ok=True)
+            for name, page in pages.items():
+                (folder / 'out' / f'{name}.html').write_text(core.document(publish.with_pictures(page, folder)), encoding='utf-8')
+            made = publish.site(folder, pages)
+            path, _ = QFileDialog.getSaveFileName(self.window, '导出整个网站', str(folder / f'{folder.name}.zip'), 'ZIP (*.zip)')
+            if not path:
+                return json.dumps({'ok': False, 'error': '没有导出'}, ensure_ascii=False)
+            shutil.copyfile(folder / made['zip'], path)
+            return json.dumps({'ok': True, 'path': path}, ensure_ascii=False)
+        except (OSError, core.Stop, KeyError) as e:
+            return json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False)
 
     @Slot(result=str)
     def open(self) -> str:
-        chosen = QFileDialog.getExistingDirectory(self.window, '打开有 page.json 的文件夹', '', QFileDialog.ShowDirsOnly | QFileDialog.DontUseNativeDialog)
-        if not chosen or not (Path(chosen) / 'page.json').is_file():
+        chosen = self.folder('打开有 page.json 的文件夹')
+        if chosen is None or not (chosen / 'page.json').is_file():
             return ''
-        self.window.folder = Path(chosen)
-        return (Path(chosen) / 'page.json').read_text(encoding='utf-8-sig')
+        self.window.folder, self.window.page = chosen, 'index'
+        return self.read()
+
+    def read(self) -> str:
+        try:
+            return self.place().read_text(encoding='utf-8-sig')
+        except OSError:
+            return ''
 
     @Slot(result=str)
     def pageFile(self) -> str:  # noqa: N802
         self.window.follow()
+        return self.read() if self.window.folder is not None else ''
+
+    # --- several pages ----------------------------------------------------------------------------------------------------
+    @Slot(result=str)
+    def pages(self) -> str:
         folder = self.window.folder
         if folder is None or not (folder / 'page.json').is_file():
+            return '{}'
+        found = [{'name': 'index', 'title': ''}]
+        for f in sorted((folder / 'pages').glob('*.json')) if (folder / 'pages').is_dir() else []:
+            try:
+                found.append({'name': f.stem, 'title': str(json.loads(f.read_text(encoding='utf-8-sig')).get('title') or f.stem)[:24]})
+            except (OSError, ValueError, AttributeError):
+                continue
+        return json.dumps({'folder': str(folder), 'now': self.window.page, 'pages': found}, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def turnTo(self, name: str) -> str:  # noqa: N802
+        if self.window.folder is None or not self.place(name).is_file():
             return ''
-        try:
-            return (folder / 'page.json').read_text(encoding='utf-8-sig')
-        except OSError:
+        self.window.page = name
+        return self.read()
+
+    @Slot(str, str, result=str)
+    def addPage(self, name: str, text: str) -> str:  # noqa: N802
+        if self.window.folder is None or self.place(name).exists():
             return ''
+        self.window.page = name
+        return text if self.save(text) else ''
 
     @Slot(str)
     def preview(self, html: str) -> None:
@@ -155,6 +223,7 @@ class Window(QMainWindow):
         self.watch = watch
         last = self.prefs.value('last', '')
         self.folder = folder or (Path(last) if last and (Path(last) / 'page.json').is_file() and watch is None else None)
+        self.page = 'index'
         self.previews: list = []
         self._scanned = -99.0
         self.view = QWebEngineView()
@@ -201,8 +270,8 @@ class Window(QMainWindow):
                     continue
                 if t > when:
                     best, when = Path(base), t
-        if best is not None:
-            self.folder = best
+        if best is not None and best != self.folder:
+            self.folder, self.page = best, 'index'
 
     def closeEvent(self, e):
         self.host.stop()

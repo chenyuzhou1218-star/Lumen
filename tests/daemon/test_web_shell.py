@@ -3,6 +3,7 @@ read and clicked with JavaScript, as a user would; what it asks Python for goes 
 
 from __future__ import annotations
 
+import sys
 import json
 import os
 import time
@@ -149,7 +150,8 @@ def test_what_the_page_is_told(qapp, window):
     assert side["folders"][0]["here"] and side["folders"][0]["name"] == "shop-demo"
     assert side["chats"] == [] and side["docks"] == [] and side["keys_missing"] == []
     boot = web_chat.boot_json(win)
-    assert boot["lang"] == "zh" and boot["catalog"] == {}
+    assert boot["lang"] == "zh" and set(boot["catalog"]) <= {"here"}  # Chinese needs no catalog; not Windows: this system's names
+    assert ("here" in boot["catalog"]) == (sys.platform != "win32")
     assert set(boot["prefs"]) >= {"send_key", "chat_width", "show_tokens", "accent_colours"}
     win.web.place("tool", (0, 0, 300, 200))  # an @ tool not asked for: its room alone does not show it
     assert not win.tool_view.isVisible()
@@ -174,6 +176,8 @@ def test_the_plugins_page_lists_the_tools_and_opens_one(qapp, window, monkeypatc
 def test_the_terminal_is_a_real_powershell_drawn_in_the_page(qapp, window):
     """The user's words: a terminal has to show its words - PowerShell's own banner and prompt, a cursor, and what a
     command printed. It runs in a real console (conpty.py) and xterm.js draws it, white or black with the window."""
+    if sys.platform != "win32":
+        pytest.skip("Windows' terminal; the other systems' is below")
     from codedoctor.desktop import conpty
 
     if not conpty.available():
@@ -193,6 +197,24 @@ def test_the_terminal_is_a_real_powershell_drawn_in_the_page(qapp, window):
         assert pump(qapp, 3, until=lambda: js(qapp, win, "document.documentElement.dataset.mode === 'dark' && !!document.querySelector('.term.dark')", 1))
     finally:
         win.apply_appearance({"mode": "light"})
+        win.dock.shutdown()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has PowerShell, above")
+def test_the_terminal_is_the_users_own_shell(qapp, window):
+    """Linux and macOS (desktop/posixpty.py): the user's shell under its own name, in Chinese too, with Lumen's own settings
+    for Qt not in its environment, and a clear button that works there."""
+    from codedoctor.desktop import here
+
+    win = window
+    screen = "[...document.querySelectorAll('.xterm-rows > div')].map(d => d.textContent).filter(t => t.trim()).join('|')"
+    try:
+        win.navigate("terminal")
+        assert pump(qapp, 25, until=lambda: js(qapp, win, "!!document.querySelector('.xterm-screen')", 1))
+        assert js(qapp, win, "document.querySelector('.term-head > span').textContent") == here.shell_name()
+        win.web.bridge.term_input("echo 你好-$((6*7))-$(env | grep -c QT_IM_)\r")
+        assert pump(qapp, 20, until=lambda: "你好-42-0" in (js(qapp, win, screen, 1) or "")), js(qapp, win, screen)
+    finally:
         win.dock.shutdown()
 
 
@@ -397,3 +419,62 @@ def test_the_model_chosen_is_kept_and_never_switched(qapp, make_config, monkeypa
         assert win.home.composer.model_choice == {"endpoint": "fake", "model": dear}
     finally:
         close(win)
+
+
+def test_one_clock_moves_everything_and_rests_when_nobody_is_there(qapp, window):
+    """motion.js: every step of an endless movement is a frame of the whole window, drawn by the processor. Left to itself, at
+    60 a second, the floating figure kept 3.4 of a TV box's 4 cores busy with nobody there (2026-12-22)."""
+    win = window
+    js(qapp, win, "(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('pointermove')); return true; })()")
+    at = "(() => { const a = [...lumenMotion.moving].find(x => x.animationName === 'float'); return a ? [a.playState, a.currentTime] : null; })()"
+    assert pump(qapp, 5, until=lambda: js(qapp, win, at, 1)), "the figure is not on the clock"
+    state, first = js(qapp, win, at)
+    assert state == "paused"  # Chromium moves nothing by itself
+    assert pump(qapp, 5, until=lambda: js(qapp, win, at, 1)[1] > first), "the clock does not move it"
+    js(qapp, win, "(() => { const i = document.createElement('i'); i.className = 'spin'; i.id = 'ring'; document.querySelector('.app').append(i); return true; })()")
+    ring = "(() => { const a = [...lumenMotion.moving].find(x => x.effect.target.id === 'ring'); return a ? a.currentTime : null; })()"
+    assert pump(qapp, 5, until=lambda: js(qapp, win, ring, 1)), "a ring made later is not on it"
+    js(qapp, win, "(() => { document.hasFocus = () => false; return true; })()")  # another window in front
+    pump(qapp, 0.6)
+    still, turning = js(qapp, win, at)[1], js(qapp, win, ring)
+    pump(qapp, 1.5)
+    assert js(qapp, win, at)[1] == still, "the figure floats for nobody"
+    assert js(qapp, win, ring) > turning  # what says that something runs goes on, slowly
+    assert js(qapp, win, "lumenMotion.pace()") >= 250
+    js(qapp, win, "(() => { document.getElementById('ring').remove(); return true; })()")
+    assert pump(qapp, 5, until=lambda: js(qapp, win, ring, 1) is None), "it keeps what is gone"
+
+
+def test_no_page_waits_unseen(qapp, monkeypatch):
+    """The launcher makes its page only when it has something to say: each one takes some 40 MB for as long as Lumen runs."""
+    from codedoctor.desktop import launcher as launcher_mod
+    from codedoctor.desktop import projects, web_chat
+
+    if not web_chat.available():
+        pytest.skip("the page is not built (web/: npx vite build)")
+    monkeypatch.setenv("LUMEN_WEB_CHAT", "1")
+    monkeypatch.setattr(projects, "load_setup", lambda: {"endpoints": [], "agents": []})
+    monkeypatch.setattr(launcher_mod.Launcher, "open_default", lambda self: None)
+    lw = launcher_mod.Launcher(lambda cfg: "backend")
+    try:
+        assert lw.web is None
+        lw.show_me = lambda: None
+        lw._failed("shop", "PermissionError: denied")
+        assert lw.web is not None and "denied" in lw.web.bridge.last["why"]
+    finally:
+        qapp.setQuitOnLastWindowClosed(True)
+        lw.close()
+
+
+def test_every_colour_of_the_page_has_a_value_before_any_program_code():
+    """--on-accent was set by the main page's code alone: the first page a new user sees had black words on a blue button (2026-12-23)."""
+    import re
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[2] / "web" / "src"
+    if not src.is_dir():
+        pytest.skip("the page's sources are not in this copy")
+    css, jsx = ("\n".join(p.read_text(encoding="utf-8") for p in src.glob(g)) for g in ("*.css", "*.js*"))
+    used = set(re.findall(r"var\((--[\w-]+)\)", css + jsx))
+    given = set(re.findall(r"(?<![\w(-])(--[\w-]+)\s*:", css)) | set(re.findall(r"['\"](--[\w-]+)['\"]\s*:", jsx))
+    assert used and not used - given

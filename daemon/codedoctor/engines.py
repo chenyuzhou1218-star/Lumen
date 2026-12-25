@@ -16,6 +16,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 
 NAMES = ("claude_code", "codex", "antigravity")
 TIMEOUT_S = 24 * 3600  # the user's limit for one run
@@ -226,7 +227,7 @@ async def start(argv: list[str], prompt: str | None, cwd, extra_env: dict | None
         stderr=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024, env=env(**(extra_env or {})),
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
     _live.add(proc)
-    if os.name == "nt":  # ends with Lumen, even when Lumen cannot close it (killed, crashed): desktop/job.py
+    if os.name == "nt" or sys.platform.startswith(("linux", "darwin")):  # ends with Lumen, even when Lumen cannot close it (killed, crashed): desktop/job.py
         from codedoctor.desktop import job
 
         job.adopt_pid(proc.pid)

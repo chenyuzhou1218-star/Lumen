@@ -41,10 +41,14 @@ WORK = (
     "when an action needs it the program asks them for you. So never stop, refuse or hand back saying you may lack permission, "
     "and do not add restrictions the user did not ask for. Try the action; only if the program really refuses it, say what was "
     "refused and why. Every folder and drive of this computer is open to you, not only the project.\n"
-    "WHEN WINDOWS ITSELF SAYS ACCESS IS DENIED (a system folder such as C:\\Windows or Program Files needs administrator "
-    "rights), do not give up: run that command again as administrator with\n"
-    f"    \"{sys.executable}\" -m codedoctor.admin_run \"<the PowerShell command>\"\n"
-    "Windows then asks the user itself; exit code 1223 means they said no.\n"
+    + ("WHEN WINDOWS ITSELF SAYS ACCESS IS DENIED (a system folder such as C:\\Windows or Program Files needs administrator "
+       "rights), do not give up: run that command again as administrator with\n"
+       f"    \"{sys.executable}\" -m codedoctor.admin_run \"<the PowerShell command>\"\n"
+       "Windows then asks the user itself; exit code 1223 means they said no.\n" if sys.platform == "win32" else
+       f"WHEN THE SYSTEM ITSELF SAYS PERMISSION DENIED (a system folder such as {'/Library or /usr/local' if sys.platform == 'darwin' else '/etc or /usr'}, or installing a package, needs "
+       "administrator rights), do not give up and do not use sudo, which cannot ask here: run that command again as administrator with\n"
+       f"    \"{sys.executable}\" -m codedoctor.admin_run \"<the command>\"\n"
+       "The system's own window then asks the user for the password; exit code 126 means they said no.\n") +
     "USE LUMEN'S TOOLS WHEN YOU HAVE THEM. If one of your tools (maker_read / maker_run for CodePDF, CodePage, CodeDeck and "
     "the others, video_* for CodeCut, code3d_* for Code3D) does the job, use it - read its schema first - instead of writing a "
     "script of your own for the same thing: the user watches it work on the right.\n")

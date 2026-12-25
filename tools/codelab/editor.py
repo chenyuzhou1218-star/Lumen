@@ -22,11 +22,13 @@ def describe(answer: dict) -> list:
             out.append(f"{m['name']}：全是 NaN")
         else:
             out.append(f"{m['name']}：现在 {m['last']}，最好 {m['best']}（第 {m['best_at']} 步）")
+    if answer.get('files'):
+        out.append(f"报告做好了：{'、'.join(answer['files'])}")
     return out
 
 
 CONFIG = Config('CodeLab', HERE / 'codelab.py', '打开一份训练日志，看进度、曲线和哪里不对。只读文件，不影响正在跑的训练。',
-                ('',), [Action('看日志', ['watch', '{folder}'], True), Action('画曲线', ['picture', '{folder}'])], describe=describe, log_mode=True)
+                ('',), [Action('看日志', ['watch', '{folder}'], True), Action('画曲线', ['picture', '{folder}']), Action('出报告', ['report', '{folder}'])], describe=describe, log_mode=True)
 
 
 if __name__ == '__main__':

@@ -6,7 +6,8 @@ what shows when Lumen is in 中文; for any other language the window is transla
                      dialogs' titles and texts, each time something new appears
     web windows      webshell.py calls web_script() once the page is loaded: the same, over the page's text and attributes
 
-A line that is not in en.json stays as it is. No file is read, and nothing is patched, when the language is 中文.
+A line that is not in en.json stays as it is. No file is read, and nothing is patched, when the language is 中文; on a Mac the
+shortcuts named in the lines are written its way then too (Ctrl+Z: ⌘Z).
 """
 from __future__ import annotations
 
@@ -14,12 +15,17 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 
 HERE = Path(__file__).resolve().parent
 HAN = re.compile(r'[一-鿿]')
 
 
 LANGS = ('zh', 'en', 'fr', 'es', 'de', 'it', 'pt')  # Lumen's languages (desktop/i18n.LANGS); a window shows English for any other
+
+
+MAC = sys.platform == 'darwin'
+KEYS = [*((f'{ctrl}+{shift}+', '⇧⌘') for ctrl in ('Ctrl', 'Strg') for shift in ('Shift', 'Umschalt', 'Mayús', 'Maiusc', 'Maj')), ('Ctrl+', '⌘'), ('Strg+', '⌘')] if MAC else []
 
 
 def _norm(code) -> str:
@@ -30,7 +36,6 @@ def _norm(code) -> str:
 
 
 def language() -> str:
-    import sys
     given = os.environ.get('LUMEN_LANG')
     for k, a in enumerate(sys.argv):
         if a == '--lang' and k + 1 < len(sys.argv):
@@ -79,6 +84,8 @@ class Words:
         if text in done:
             return done[text]
         out = self._say(text)
+        for a, b in KEYS:
+            out = out.replace(a, b)
         if len(done) < 4000:
             done[text] = out
         return out
@@ -124,15 +131,19 @@ def localize(obj):
 # shows a Chinese word for a moment. A widget that shows the person's own words (a file name, a note) carries the property
 # `no_i18n` = True and is left alone.
 
+def _words(*folders: Path) -> Words | None:
+    """The table a window is translated with; None: its words are right as they are."""
+    words = Words(table(*folders) if language() != 'zh' else {})
+    return words if words.exact or words.shapes or MAC else None
+
+
 def apply(win) -> None:
-    if language() == 'zh':
-        return
-    words = Words(table(HERE))
-    if not words.exact and not words.shapes:
+    words = _words(HERE)
+    if words is None:
         return
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QFileDialog, QGroupBox, QInputDialog, QLabel, QLineEdit, QListWidget,
+    from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFileDialog, QGroupBox, QInputDialog, QLabel, QLineEdit, QListWidget,
                                    QMenu, QMessageBox, QPlainTextEdit, QStatusBar, QTabBar, QTextEdit, QWidget)
 
     def mine(w) -> bool:
@@ -182,9 +193,24 @@ def apply(win) -> None:
 
     class Watch(QObject):
         def eventFilter(self, obj, e):
-            if e.type() == QEvent.Polish and isinstance(obj, QWidget):
+            if MAC:
+                if e.type() == QEvent.ChildPolished and isinstance(e.child(), QWidget):
+                    follow(e.child())
+            elif e.type() == QEvent.Polish and isinstance(obj, QWidget):
                 polish(obj)
             return False
+
+    def follow(w) -> None:
+        """A Mac: each widget is watched by itself. A filter of Python's on the whole application is handed Chromium's own objects as
+        well, and naming those ends the program there (a tool with a page in it, in any language but 中文; 2026-12-24)."""
+        try:
+            for x in [w, *([] if w.inherits('QWebEngineView') else w.findChildren(QWidget))]:
+                if not x.inherits('QWebEngineView') and not x.property('i18n_seen'):
+                    x.setProperty('i18n_seen', True)
+                    x.installEventFilter(watch)
+                    polish(x)
+        except RuntimeError:
+            pass
 
     # later changes pass through the table too
     def wrap(cls, name: str, at: int = 0, skip=None) -> None:
@@ -254,6 +280,17 @@ def apply(win) -> None:
 
     app = QApplication.instance()
     watch = Watch(app)  # owned by the application, not the window: the filter must outlive every window and go before the application does
+    if MAC:
+        win._i18n_watch = watch
+        for cls, name in ((QWidget, 'show'), (QDialog, 'exec'), (QDialog, 'open'), (QMenu, 'exec'), (QMenu, 'popup')):  # a window that is nobody's child
+            def shown(self, *args, _orig=getattr(cls, name), **kw):
+                if isinstance(self, QWidget) and self.parent() is None:
+                    follow(self)
+                return _orig(self, *args, **kw)
+            setattr(cls, name, shown)
+        for w in QApplication.topLevelWidgets():
+            follow(w)
+        return
     app.installEventFilter(watch)
     app.aboutToQuit.connect(lambda: app.removeEventFilter(watch))
     win._i18n_watch = watch
@@ -264,7 +301,7 @@ def apply(win) -> None:
 # --- web windows --------------------------------------------------------------------------------------------------------
 
 WEB = r"""
-(function (T, R) {
+(function (T, R, K) {
   if (window.__i18n) return;
   window.__i18n = true;
   const HAN = /[一-鿿]/;
@@ -279,9 +316,9 @@ WEB = r"""
         if (m) { v = tpl.replace(/\{(\d+)\}/g, (_, i) => (m[+i + 1] !== undefined ? tr(m[+i + 1]) : '')); break; }
       }
     }
-    return v === undefined ? s : s.replace(k, () => v);
+    return K.reduce((out, [a, b]) => out.split(a).join(b), v === undefined ? s : s.replace(k, () => v));
   }
-  const SKIP = 'pre,code,textarea,script,style,[contenteditable="true"],.cm-content,.code-edit,.no-i18n';
+  const SKIP = 'pre,code,textarea,script,style,[contenteditable="true"],.cm-content,.code-edit,.no-i18n,[data-raw]';
   const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
   function node(n) {
     if (n.nodeType === 3) {
@@ -316,10 +353,8 @@ WEB = r"""
 
 def web_script(*folders: Path) -> str:
     """The script that translates a page, or '' when the language is 中文 or there is nothing to translate with."""
-    if language() == 'zh':
-        return ''
-    words = Words(table(*folders))
-    if not words.exact and not words.shapes:
+    words = _words(*folders)
+    if words is None:
         return ''
     shapes = [[rx.pattern, v] for rx, v in words.shapes]
-    return f'({WEB})({json.dumps(words.exact, ensure_ascii=False)}, {json.dumps(shapes, ensure_ascii=False)});'
+    return f'({WEB})({json.dumps(words.exact, ensure_ascii=False)}, {json.dumps(shapes, ensure_ascii=False)}, {json.dumps(KEYS, ensure_ascii=False)});'

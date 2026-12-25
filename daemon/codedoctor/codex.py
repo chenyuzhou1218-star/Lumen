@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -34,6 +35,10 @@ SYSTEM = ("Rules from Lumen, which runs the project's tests after you and shows 
 def executable() -> list[str] | None:
     """How to start Codex: npm's codex.cmd goes through cmd.exe, so on Windows its script is run with node directly."""
     found = shutil.which("codex")
+    if not found and sys.platform == "darwin":  # the one ChatGPT brings along
+        from codedoctor.desktop import macdesk
+
+        found = macdesk.CODEX if os.path.isfile(macdesk.CODEX) else None
     if not found:
         return None
     if found.lower().endswith((".cmd", ".bat")):
@@ -343,7 +348,7 @@ def _unwrap(cmd: str) -> str:
     except ValueError:
         return cmd
     lower = [p.lower() for p in parts]
-    if parts and Path(lower[0]).stem in ("powershell", "pwsh", "bash", "sh") and len(parts) > 2 \
+    if parts and re.split(r"[\\/]", lower[0])[-1].removesuffix(".exe") in ("powershell", "pwsh", "bash", "zsh", "sh") and len(parts) > 2 \
             and lower[-2] in ("-command", "-c", "-lc"):
         return parts[-1]
     return cmd

@@ -7,7 +7,7 @@
  "第 {0} 行：": "Line {0}: ",
  "完成": "Done",
  "已停止。已经做完的修改留在项目里。": "Stopped. Changes already made stay in the project.",
- "没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。": "Lumen was not found (it should be in D:\\CodeDoctor\\code-doctor).",
+ "没有找到 Lumen。": "Lumen was not found.",
  "打开一份日志": "Open a log",
  "做好了。": "Done.",
  "没有完成，详情见上面": "Not finished; details above",

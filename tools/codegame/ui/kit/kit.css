@@ -247,3 +247,60 @@ input[type=number].input { padding-right: 6px; }
   .bar { padding: 0 8px 0 10px; }
   .foot { padding: 0 10px; }
 }
+
+/* --- fields: a project edited without seeing its file (Form.jsx) ------------------------------------------------- */
+.fields { display: flex; flex-wrap: wrap; gap: 14px 12px; }
+.fields > * { flex: 1 1 100%; min-width: 0; }
+.fields > .half { flex: 1 1 calc(50% - 6px); }
+.lbl > span:first-child { font-size: 12.5px; color: var(--ink2); }
+.hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink3); }
+.fields .area { min-height: 36px; padding: 7px 12px; resize: none; overflow: auto; }
+.seg.small { display: inline-flex; align-self: flex-start; background: var(--tint2); border-radius: 9px; padding: 2px; }
+.seg.small button { height: 26px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
+.seg.small button.on { background: var(--paper); color: var(--ink); font-weight: 550; box-shadow: 0 1px 2px rgba(13,13,15,.1); }
+.tick { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.tick input { width: 15px; height: 15px; accent-color: var(--ink); margin: 0; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.pair { display: flex; gap: 10px; } .pair > * { flex: 1; min-width: 0; }
+.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.x { width: 20px; height: 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink3); flex: none; }
+.x:hover { background: var(--hover); color: var(--bad); }
+.rows { display: flex; flex-direction: column; gap: 6px; }
+.rows .one { display: flex; align-items: flex-start; gap: 4px; border: 1px solid var(--edge); border-radius: 10px; padding: 3px 4px 3px 0; background: var(--paper); transition: border-color .12s; }
+.rows .one:focus-within { border-color: var(--edge2); box-shadow: 0 0 0 3px var(--hover); }
+.rows .one.drag { opacity: .4; }
+.rows .hold { width: 26px; line-height: 28px; text-align: center; font-size: 11.5px; color: var(--ink3); cursor: grab; flex: none; user-select: none; }
+.rows .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rows .lines .area, .rows .lines .input { border: 0; border-radius: 6px; padding: 3px 4px; height: 28px; min-height: 28px; line-height: 21px; background: transparent; box-shadow: none; overflow: hidden; }
+.rows .lines .main { font-size: 13.5px; } .rows .lines .sub { font-size: 12.5px; color: var(--ink2); min-height: 26px; }
+.rows .x { margin-top: 4px; opacity: 0; } .rows .one:hover .x, .rows .one:focus-within .x { opacity: 1; }
+.addrow { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 7px; font-size: 12.5px; color: var(--ink2); border-radius: 8px; align-self: flex-start; }
+.addrow:hover { background: var(--hover); color: var(--ink); }
+.grid-field { display: flex; flex-direction: column; gap: 4px; }
+.grid-scroll { overflow: auto; max-height: 340px; border: 1px solid var(--edge); border-radius: 10px; }
+.grid-field table { border-collapse: collapse; min-width: 100%; }
+.grid-field td { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 0; position: relative; min-width: 84px; }
+.grid-field td.end { min-width: 22px; width: 22px; border-right: 0; text-align: center; }
+.grid-field tr:last-child td { border-bottom: 0; }
+.grid-field .input { border: 0; border-radius: 0; height: 30px; padding: 0 9px; font-size: 13px; background: transparent; box-shadow: none; }
+.grid-field .input:focus { box-shadow: inset 0 0 0 1.5px var(--edge2); }
+.grid-field td.head { background: var(--tint); } .grid-field td.head .input { font-weight: 600; }
+.grid-field .corner { display: block; padding: 0 9px; font-size: 12px; color: var(--ink3); line-height: 30px; }
+.grid-field td .x { position: absolute; right: 3px; top: 5px; opacity: 0; background: var(--paper); } .grid-field td.end .x { position: static; }
+.grid-field td:hover .x, .grid-field tr:hover td.end .x { opacity: 1; }
+.pic-field { display: flex; gap: 12px; align-items: center; position: relative; }
+.pic-box { width: 92px; height: 60px; border-radius: 9px; border: 1px solid var(--edge); background: var(--well); display: flex; align-items: center; justify-content: center; color: var(--ink3); overflow: hidden; flex: none; }
+.pic-box:hover { border-color: var(--edge2); } .pic-box img { width: 100%; height: 100%; object-fit: cover; }
+.pic-field.small { padding: 3px 4px; align-self: flex-start; } .pic-field.small .pic-box { width: 58px; height: 38px; border-radius: 7px; }
+.pic-say { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12.5px; } .pic-say > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.swatches button { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.swatches .chips { width: 100%; height: 38px; border-radius: 9px; border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; gap: 4px; }
+.swatches .chips i { width: 13px; height: 13px; border-radius: 99px; }
+.swatches small { font-size: 11.5px; color: var(--ink2); } .swatches .on .chips { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); } .swatches .on small { color: var(--ink); font-weight: 600; }
+.color-field, .num-field { display: flex; align-items: center; gap: 8px; } .num-field span { font-size: 12.5px; color: var(--ink3); white-space: nowrap; }
+.dab { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--edge); flex: none; cursor: pointer; overflow: hidden; } .dab input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.params { display: flex; flex-direction: column; gap: 14px; } .param .num-field input[type=range] { flex: 1; min-width: 60px; accent-color: var(--ink); height: 22px; margin: 0; } .param .num-field .input { width: 92px; flex: none; text-align: right; } .param .num-field .input:only-of-type:first-child { flex: 1; text-align: left; }
+.file-name { font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head .tools { flex: none; max-width: 78%; } .card-head .tools .seg { flex: none; align-self: center; }
+.params-head { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--ink); } .params + .params { border-top: 1px solid var(--rule); padding-top: 14px; }

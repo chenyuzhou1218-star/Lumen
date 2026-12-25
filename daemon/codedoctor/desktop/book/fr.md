@@ -1,6 +1,6 @@
 # Guide des fonctions de Lumen
 
-Lumen est une équipe d'IA installée sur votre PC Windows. Vous ne parlez qu'à Lumen, en langage courant ; il confie chaque tâche au membre de l'équipe le mieux adapté, choisit lui-même les bons outils et vous remet le résultat une fois le travail terminé. Il sait écrire du code, rechercher des problèmes, monter des vidéos, créer de la 3D, réaliser des pages web et des PDF, faire des recherches sur internet et utiliser l'ordinateur.
+Lumen est une équipe d'IA installée sur votre ordinateur. Vous ne parlez qu'à Lumen, en langage courant ; il confie chaque tâche au membre de l'équipe le mieux adapté, choisit lui-même les bons outils et vous remet le résultat une fois le travail terminé. Il sait écrire du code, rechercher des problèmes, monter des vidéos, créer de la 3D, réaliser des pages web et des PDF, faire des recherches sur internet et utiliser l'ordinateur.
 
 ## 1. Premiers pas
 

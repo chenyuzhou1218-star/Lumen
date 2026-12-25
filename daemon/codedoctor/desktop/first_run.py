@@ -18,6 +18,7 @@ from codedoctor import engines, providers, secrets
 from codedoctor.desktop import i18n, projects
 from codedoctor.desktop import prefs as ui_prefs
 from codedoctor.desktop.i18n import tr
+from codedoctor.desktop.locale import t as _t
 from codedoctor.desktop.liquid import Glass, MedicalMark
 from codedoctor.desktop.theme import C
 from codedoctor.desktop.widgets import hbox, label, vbox
@@ -294,9 +295,9 @@ class FirstRun(Glass):
             text, color = tr("test_bad", why=f"{type(res).__name__}: {res}"), C["red"]
         elif not self.model.currentText().strip():
             text, color = ((tr("models_found", n=len(res.models)), C["green"]) if res.models else
-                           (tr("test_bad", why=(res.models_error or "?")[:300]) + " " + tr("err_model"), C["red"]))
+                           (tr("test_bad", why=_t(res.models_error or "?")[:300]) + ("" if res.refused else " " + tr("err_model")), C["red"]))
         elif res.chat_error or (not res.ok and not res.models):
-            text, color = tr("test_bad", why=(res.chat_error or res.models_error or "?")[:300]), C["red"]
+            text, color = tr("test_bad", why=_t(res.chat_error or res.models_error or "?")[:300]), C["red"]
         else:
             text, color = tr("test_ok", s=f"{(res.latency_ms or 0) / 1000:.1f}"), C["green"]
         self.test_result.setStyleSheet(f"color: {color};")

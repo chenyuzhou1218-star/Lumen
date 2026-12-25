@@ -4,13 +4,85 @@ with "kill on close" does it: Windows closes the job's handle when Lumen's proce
 
 Found 2026-11-14: a dozen tool editors from earlier Lumen runs were still running, holding memory, until x264 in the next
 run could not get any.
+
+Linux and macOS have no such job for an ordinary program. There a few lines of shell wait beside Lumen, holding the other end of a
+pipe: however Lumen ends, the pipe closes, and they end the programs they were told of (each one leads a process group of
+its own, so what it started goes with it).
 """
 
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
+import sys
 
 _job = None
+LINUX = sys.platform.startswith("linux")
+MAC = sys.platform == "darwin"
+_watch: subprocess.Popen | None = None
+_told: list[str] = []  # "pid:start time": the start time tells a program from a later one with the same number
+# at the end of the pipe: TERM to every group that is still ours, two seconds, then KILL to what is left
+_STARTED = "$(LC_ALL=C /bin/ps -o lstart= -p ${1%%:*} | tr -cd 0-9A-Za-z)" if MAC else "$(sed 's/.*) //' \"/proc/${1%%:*}/stat\" 2>/dev/null | cut -d' ' -f20)"
+_WATCH = r"""
+all=""
+while read -r one; do all="$all $one"; done
+ours() { now=@started@; [ -z "$now" ] || [ "$now" = "${1#*:}" ]; }
+left=""
+for one in $all; do ours "$one" && kill -TERM "-${one%%:*}" 2>/dev/null && left="$left $one"; done
+[ -z "$left" ] || sleep 2
+for one in $left; do ours "$one" && kill -KILL "-${one%%:*}" 2>/dev/null; done
+""".replace("@started@", _STARTED)
+
+
+def _start_time(pid: int) -> str:
+    if MAC:
+        try:
+            said = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True, timeout=10, env={"LC_ALL": "C"}).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return "".join(c for c in said if c.isascii() and c.isalnum())
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8", errors="replace") as f:
+            return f.read().rpartition(")")[2].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+def _tell_watch(pid: int) -> bool:
+    """Linux, macOS: this program (and its group) ends with Lumen."""
+    global _watch
+    start = _start_time(pid)
+    if not start:
+        return False
+    try:
+        if os.getpgid(pid) != pid:  # not the head of its own group: Lumen's own group must not be ended for it
+            return False
+        one = f"{pid}:{start}"
+        lines = [one]
+        if _watch is None or _watch.poll() is not None:
+            _watch = subprocess.Popen(["/bin/sh", "-c", _WATCH, "lumen-watch"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
+            lines = [*_told, one]
+        _watch.stdin.write("".join(f"{x}\n" for x in lines).encode("ascii"))
+        _watch.stdin.flush()
+    except OSError:
+        return False
+    _told.append(one)
+    return True
+
+
+def end(proc) -> None:
+    """End a program Lumen started, with what it started itself where it leads its own group (Linux, macOS)."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name != "nt" and os.getpgid(proc.pid) == proc.pid:
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+    except OSError:
+        pass
 
 
 def _the_job():
@@ -53,7 +125,9 @@ def _the_job():
 
 
 def adopt(proc) -> bool:
-    """Put a started subprocess.Popen into Lumen's job; False where there is none (not Windows, or Windows refused)."""
+    """Put a started subprocess.Popen into Lumen's job; False where Windows refused."""
+    if LINUX or MAC:
+        return _tell_watch(proc.pid)
     job = _the_job()
     if job is None:
         return False
@@ -69,6 +143,8 @@ def adopt_pid(pid: int) -> bool:
     (codedoctor/engines.py start). What they start - Claude Code's MCP bridge, Codex's own codex.exe - joins with them.
 
     Found 2026-11-16: a Lumen ended from outside left its Claude Code processes and their bridges running."""
+    if (LINUX or MAC) and pid:
+        return _tell_watch(pid)
     job = _the_job()
     if job is None or not pid:
         return False

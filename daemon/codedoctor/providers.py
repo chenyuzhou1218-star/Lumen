@@ -7,6 +7,8 @@ itself lists (probe, 获取模型列表), and the user picks one of them.
 
 from __future__ import annotations
 
+import json
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -109,6 +111,7 @@ class ProbeResult:
     tool_calls: str | None = None  # native | text | none | None (not tested)
     chat_error: str | None = None
     latency_ms: int | None = None
+    refused: bool = False  # the key or the account, not the model's name
 
     @property
     def ok(self) -> bool:
@@ -121,6 +124,26 @@ _PROBE_TOOL = ToolSpec(
     parameters={"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
 )
 _PROBE_PROMPT = "Connection test. Call the read_file tool with path \"README.md\". Do not reply with text."
+
+
+_SAID = ((lambda s: s in (401, 403), "密钥不对，或者没有权限"), (lambda s: s == 402, "余额不足"), (lambda s: s == 404, "地址不对，或者没有这个模型"),
+         (lambda s: s == 429, "额度用完了，或者问得太频繁"), (lambda s: s >= 500, "服务那边出错了，过一会儿再试"), (lambda s: True, "服务没有接受这个请求"))
+
+
+def plain(e: ModelError) -> str:
+    """Why a service said no, for the user: what its code means, and on a second line the service's own sentence. (A first-time
+    user who mistyped a key got eight lines of JSON, 2026-12-23.)"""
+    if e.status is None:
+        return str(e)
+    text = f"{next(words for fits, words in _SAID if fits(e.status))}（HTTP {e.status}）"
+    own = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)', str(e))
+    if own is None or e.status in (401, 402, 403):
+        return text
+    try:
+        said = json.loads(f'"{own[1]}"')
+    except ValueError:
+        said = own[1]
+    return f"{text}\n{' '.join(said.split())[:200]}"
 
 
 async def probe(kind: str, base_url: str, api_key: str | None, model: str | None, *,
@@ -138,7 +161,7 @@ async def probe(kind: str, base_url: str, api_key: str | None, model: str | None
             res.models = sorted(m for m in await client.list_models() if m)
             res.reachable = True
         except ModelError as e:
-            res.models_error = str(e)
+            res.models_error, res.refused = plain(e), e.status in (401, 402, 403)
             res.reachable = e.status is not None  # the server answered, it just has no /models (or refused it)
         if not model:
             return res
@@ -146,7 +169,7 @@ async def probe(kind: str, base_url: str, api_key: str | None, model: str | None
         try:
             out = await client.chat(model, [ChatMessage("user", _PROBE_PROMPT)], [_PROBE_TOOL], max_output_tokens=512)
         except ModelError as e:
-            res.chat_error = str(e)
+            res.chat_error, res.refused = plain(e), e.status in (401, 402, 403)
             return res
         res.reachable = True
         res.latency_ms = int((time.perf_counter() - t0) * 1000)

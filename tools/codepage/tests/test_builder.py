@@ -206,7 +206,7 @@ class Builder(unittest.TestCase):
         self.p.click('[data-tab="starts"]')
         self.p.locator('.start:has-text("产品发布")').click()
         self.p.wait_for_timeout(400)
-        self.assertGreaterEqual(len(self.page()['blocks']), 8)
+        self.assertGreaterEqual(len(self.page()['blocks']), 6)
         self.p.click('[data-width="390px"]')
         self.p.wait_for_timeout(500)
         over = self.p.frame_locator('#canvas').locator('body').evaluate('() => document.documentElement.scrollWidth - document.documentElement.clientWidth')

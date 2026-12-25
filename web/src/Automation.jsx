@@ -298,14 +298,19 @@ export function Updates({ api, s, act, ask }) {
         <p><Icon name="refresh" size={15} /><span>{t('从 GitHub 上 Lumen 的正式发布检查新版本。只有你点了“下载”才会下载，下载后核对文件大小和 SHA256；新版本解压到程序文件夹旁边，重启时换过去，旧版本留一份可以退回。')}</span></p>
         <p><Icon name="lock" size={15} /><span>{t('你的项目、聊天、设置和记忆都在 {0}，不在程序文件夹里，更新不会动它们。', u.data_home)}</span></p>
       </div>
-      <div className="section-bar"><b>{t('现在的版本：{0}', u.current)}</b><span className="grow" /><span className="tag">{u.portable ? t('便携版') : t('源码运行')}</span></div>
+      <div className="section-bar"><b>{t('现在的版本：{0}', u.current)}</b><span className="grow" /><span className="tag">{u.portable ? t('便携版') : u.package ? t('安装包') : t('源码运行')}</span></div>
       <div className="panel">
-        <Switch on={u.auto_check} label={t('启动时检查新版本')} note={t('一天最多查一次，只提示，不自动下载')} onChange={(v) => act('update_auto', { on: v })} disabled={!u.portable} />
+        <Switch on={u.auto_check} label={t('启动时检查新版本')} note={t('一天最多查一次，只提示，不自动下载')} onChange={(v) => act('update_auto', { on: v })} disabled={!u.portable && !u.package} />
         <Field label={t('检查更新')} note={u.last_check ? t('上次检查：{0}', u.last_check) : ''}>
           <div className="row-btns"><button type="button" className="btn small" disabled={busy} onClick={check}>{t('现在检查')}</button></div>
           {res && <p className={`result ${res.busy ? 'busy' : res.ok ? 'good' : 'bad'}`}>{res.busy ? <span className="spin" /> : <Icon name={res.ok ? 'check' : 'warn'} size={14} />}<span>{res.text}</span></p>}
         </Field>
-        {!u.portable && <p className="muted pad">{t('这个 Lumen 是从源码运行的，不是便携版：用 git pull 更新。')}</p>}
+        {!u.portable && !u.package && <p className="muted pad">{t('这个 Lumen 是从源码运行的，不是便携版：用 git pull 更新。')}</p>}
+        {u.package && (
+          <Field label={info.newer ? t('新版本 {0}', info.latest) : t('更新')} note={t('这个 Lumen 是用安装包装的：下载新的安装包装上就更新了。')}>
+            {info.newer && info.page && <div className="row-btns"><button type="button" className="btn small primary" onClick={() => api.openLink(info.page)}><Icon name="download" size={14} />{t('打开下载页')}</button></div>}
+          </Field>
+        )}
         {info.newer && u.portable && !u.staged && (
           <Field label={t('新版本 {0}', info.latest)} note={[info.published, t('{0} MB', u.size_mb), info.sha256 ? t('有 SHA256') : t('发布里没有 SHA256，只核对大小')].filter(Boolean).join(' · ')}>
             {u.job.state === 'downloading' ? (

@@ -21,11 +21,13 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 KIT = ROOT / 'kit'
-STATE = Path(os.environ.get('CODE3D_STATE') or ROOT / 'state')
+# in the user's folder when Lumen was installed by a Linux package, or is a Mac app (signed as a whole: a file added inside breaks it)
+INSTALLED = not os.access(ROOT, os.W_OK) or any(p.suffix == '.app' for p in ROOT.parents)
+STATE = Path(os.environ.get('CODE3D_STATE') or (Path.home() / '.codedoctor' / 'tools' / 'code3d' if INSTALLED else ROOT / 'state'))
 SETTINGS = {'name': '', 'script': 'scene.py', 'width': 1280, 'height': 720, 'fps': 24, 'frame_start': 1, 'frame_end': 1,
             'samples': 96, 'engine': 'cycles', 'max_seconds': 300}
 VIEWS = ('camera', 'front', 'back', 'left', 'right', 'top', 'iso')
-FORMATS = {'glb': '.glb', 'fbx': '.fbx', 'obj': '.obj', 'stl': '.stl', 'usd': '.usdc', 'blend': '.blend'}
+FORMATS = {'glb': '.glb', 'fbx': '.fbx', 'obj': '.obj', 'stl': '.stl', 'usd': '.usdc', 'usdz': '.usdz', 'blend': '.blend'}
 STARTER = '''"""Everything in this file runs in Blender. Lengths are metres; c3d is the kit, bpy is all of Blender."""
 import c3d
 
@@ -117,7 +119,10 @@ def find_blender(refresh: bool = False) -> Path | None:
     for base in (os.environ.get('ProgramFiles'), os.environ.get('LOCALAPPDATA')):
         if base:
             candidates += sorted(Path(base).glob('Blender Foundation/*'), reverse=True)
-    candidates += [Path('/Applications/Blender.app'), Path.home() / 'Applications' / 'Blender.app', shutil.which('blender')]  # macOS, Linux
+    candidates += [Path('/Applications/Blender.app'), Path.home() / 'Applications' / 'Blender.app', shutil.which('blender'), Path('/snap/bin/blender')]  # macOS, Linux
+    if sys.platform.startswith('linux'):  # blender.org's download, unpacked where people put such things
+        for base in (Path('/opt'), Path.home(), Path.home() / 'Downloads', Path.home() / '下载', Path.home() / 'Applications', Path.home() / '.local' / 'opt'):
+            candidates += sorted(base.glob('blender*/blender'), reverse=True)
     for c in candidates:
         p = _usable(c)
         if p:
@@ -134,12 +139,12 @@ def remember_blender(path) -> None:
 def blender_or_stop() -> Path:
     b = find_blender()
     if b is None:
-        raise Stop('没有找到 Blender。装好后重试，或把 Blender 的路径（Windows 是 blender.exe，Mac 是 Blender.app）写进环境变量 CODE3D_BLENDER。')
+        raise Stop('没有找到 Blender。装好后重试，或把 Blender 的路径（Windows 是 blender.exe，Mac 是 Blender.app，Linux 是 blender）写进环境变量 CODE3D_BLENDER。')
     return b
 
 
 def tie_to_this_process(proc: subprocess.Popen) -> None:
-    """If this process is killed (Stop in the window, a cancelled task), Blender goes with it."""
+    """If this process is killed (Stop in the window, a cancelled task), Blender goes with it. Elsewhere the runner in Blender sees to it (kit/runner.py)."""
     if os.name != 'nt':
         return
     import ctypes
@@ -354,7 +359,7 @@ def cmd_animate(a) -> dict:
     res = blender({'action': 'animate', 'quality': a.quality}, folder, a.timeout)
     if not res.get('ok'):
         return res
-    ffmpeg = next((p for p in (ROOT.parent / 'codecut' / 'tools' / 'ffmpeg.exe', shutil.which('ffmpeg')) if p and Path(p).is_file()), None)
+    ffmpeg = next((p for p in (ROOT.parent / 'codecut' / 'tools' / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'), shutil.which('ffmpeg')) if p and Path(p).is_file()), None)
     if ffmpeg is None:
         return {**res, 'warnings': [*res.get('warnings', []), '没有 ffmpeg：画面在 frames 文件夹里，没有合成 MP4。']}
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -376,7 +381,7 @@ def cmd_export(a) -> dict:
     out = inside(folder, a.output or f'out/{load(folder)["name"]}{FORMATS[a.format]}')
     if out.exists() and not a.force:
         raise Stop(f'{out.name} 已经存在（要覆盖加 --force）')
-    return blender({'action': 'export', 'format': a.format, 'output': str(out)}, folder, a.timeout)
+    return blender({'action': 'export', 'format': a.format, 'output': str(out), 'only': 'things' if a.things else '', 'texture': a.texture}, folder, a.timeout)
 
 
 def cmd_open(a) -> dict:
@@ -428,7 +433,9 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument('-o', '--output')
     q.add_argument('--force', action='store_true')
     q = common('export', cmd_export, 'a model file')
-    q.add_argument('--format', default='glb')
+    q.add_argument('--format', default='glb', help=', '.join(FORMATS))
+    q.add_argument('--things', action='store_true', help='only the things: no room, no ground, no landscape')
+    q.add_argument('--texture', type=int, choices=(256, 512, 1024, 2048), default=1024, help='the largest picture painted for a material')
     q.add_argument('-o', '--output')
     q.add_argument('--force', action='store_true')
     common('open', cmd_open, "open the scene in Blender's own window", 10)

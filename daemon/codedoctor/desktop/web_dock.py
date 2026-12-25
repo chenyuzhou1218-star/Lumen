@@ -15,9 +15,10 @@ import json
 import os
 import time
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 
 KEEP = 400_000  # characters of the console's output kept, so that a terminal drawn again shows the same screen
+SILENT = 1500  # ms: a page that has not measured its terminal by then does not hold the shell up any longer
 
 
 class Console(QObject):
@@ -80,6 +81,7 @@ class WebDock(QObject):
         self.console: Console | None = None
         self.log = ""                  # what the console wrote so far, for a terminal drawn again
         self.size = (100, 30)          # columns and rows, as the page measured them
+        self.waiting: set[str] = set() # what the page has still to say about a terminal just opened, before its shell starts
         self.heard: list[tuple[str, str]] = []  # (who, command): what the team ran, listed above the terminal
 
     # --- what MainWindow asks ------------------------------------------------------------------------------------------
@@ -91,8 +93,9 @@ class WebDock(QObject):
         if key not in self.open:
             self.open.append(key)
         self.current = key
-        if key == "terminal" and self.console is None:
-            self._start()
+        if key == "terminal" and self.console is None and not self.waiting:
+            self.waiting = {"size", "state"}
+            QTimer.singleShot(SILENT, self._start_waiting)
         if key == "browser":
             self.browser.ensure()
         self._changed()
@@ -132,11 +135,27 @@ class WebDock(QObject):
         self.show_tab(key)
 
     def shutdown(self) -> None:
+        self.waiting = set()
         if self.console is not None:
             self.console.close()
             self.console = None
 
     # --- the terminal ---------------------------------------------------------------------------------------------------
+
+    def _said(self, what: str) -> None:
+        """The shell of a terminal just opened draws its first line for a width (zsh fills the line to its end), and that line
+        belongs into the page's terminal once: it starts when the page has told its size and has asked for what is there."""
+        if self.waiting:
+            self.waiting.discard(what)
+            if not self.waiting and self.console is None:
+                self._start()
+
+    def _start_waiting(self) -> None:
+        """The page said nothing for SILENT ms: the shell starts all the same."""
+        if self.waiting:
+            self.waiting = set()
+            if self.console is None:
+                self._start()
 
     def _start(self) -> None:
         try:
@@ -161,6 +180,7 @@ class WebDock(QObject):
         self.web.bridge.term.emit(json.dumps({"exit": True}))
 
     def term_state(self) -> dict:
+        self._said("state")
         return {"log": self.log, "alive": self.console is not None, "ran": [{"who": w, "command": c} for w, c in self.heard[-50:]]}
 
     def type(self, data: str) -> None:
@@ -175,6 +195,7 @@ class WebDock(QObject):
         self.size = (max(20, int(cols)), max(5, int(rows)))
         if self.console is not None:
             self.console.resize(*self.size)
+        self._said("size")
 
     def interrupt(self) -> None:
         if self.console is not None:

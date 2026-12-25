@@ -225,3 +225,18 @@ async def test_openai_client_uses_text_calls_only_when_enabled():
     assert r_off.tool_calls == [] and r_no_tools.tool_calls == []
     for c in (on, off):
         await c.aclose()
+
+
+def test_a_refusal_is_said_in_words_not_in_json():
+    """A first-time user with a mistyped key got eight lines of JSON, and "fill in a model name" after it (2026-12-23)."""
+    from codedoctor.models.base import ModelError
+
+    def said(status, body):
+        return providers.plain(ModelError(f"HTTP {status}: {body}", retryable=False, status=status))
+
+    body = '{\n  "error": {\n    "message": "Incorrect API key provided: abc.",\n    "code": "invalid_api_key"\n  }\n}'
+    assert said(401, body) == "密钥不对，或者没有权限（HTTP 401）"
+    assert said(404, '{"error":{"message":"The model \\"x\\" does not\\nexist"}}') == '地址不对，或者没有这个模型（HTTP 404）\nThe model "x" does not exist'
+    assert said(503, "<html>busy</html>") == "服务那边出错了，过一会儿再试（HTTP 503）"
+    assert said(400, '{"error":{"message":"cut off in the mid') == "服务没有接受这个请求（HTTP 400）\ncut off in the mid"
+    assert providers.plain(ModelError("ConnectError: no route", retryable=True, status=None)) == "ConnectError: no route"

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ask, Combo, Field, Modal, Segmented, Select, Switch } from './Controls.jsx';
 import { Icon } from './icons.jsx';
 import { Markdown } from './Markdown.jsx';
-import { chinese, t } from './i18n.js';
+import { chinese, keys, t } from './i18n.js';
 import { CodePerms, ComputerPerms } from './Pages.jsx';
 import { Mcp, Notify, Schedules, Updates } from './Automation.jsx';
 
@@ -812,7 +812,7 @@ export function Settings({ api, view }) {
           <button key={key} className={`nav${key === cur[0] ? ' on' : ''}`} onClick={() => go(key)}><Icon name={icon} /><span>{title}</span></button>
         ); })}
         <span className="grow" />
-        <button className={`nav quiet${cur[0] === 'book' ? ' on' : ''}`} onClick={() => go('book')}><Icon name="info" /><span>{t('功能手册')}</span><kbd>F1</kbd></button>
+        <button className={`nav quiet${cur[0] === 'book' ? ' on' : ''}`} onClick={() => go('book')}><Icon name="info" /><span>{t('功能手册')}</span><kbd>{keys('F1')}</kbd></button>
       </nav>
       <div className="page settings-page">
         <div className="page-inner settings-inner">

@@ -9,7 +9,9 @@ import { AIPanel } from './AIPanel.jsx';
    see what came out. CodeGame, CodeDeck, CodeData, CodeCAD, CodeLab and CodeFilm all draw this page; what differs comes
    from Python in boot (the tool's Config). */
 
-export function ProjectApp() {
+export function ProjectApp({ studio: Studio }) {
+  /* studio: the tool's own body for its main file (CodeDeck's slides, CodeFilm's shots): shown instead of the code until 代码 is pressed */
+  const [asCode, setAsCode] = useState(false);
   const [cfg, setCfg] = useState(null);
   const [st, setSt] = useState(null);
   const [text, setText] = useState('');
@@ -21,7 +23,7 @@ export function ProjectApp() {
 
   useEffect(() => {
     const offs = [
-      on('state', (ev) => setSt((s) => ({ ...s, ...ev }))),
+      on('state', (ev) => { setSt((s) => ({ ...s, ...ev })); if ('dirty' in ev) setDirty(!!ev.dirty); }),
       on('code', (ev) => { setText(ev.text); setDirty(false); }),
       on('close_ask', async () => {
         const v = await ask.confirm('保存改动吗？', '代码还没有保存。', [
@@ -67,6 +69,7 @@ export function ProjectApp() {
     }
     call('run', { index: i, values });
   };
+  const inStudio = !!(Studio && opened && st.file && (cfg.studio_files || []).includes(st.file) && !asCode);
   const newProject = async () => {
     let kind = 0;
     if (cfg.new_kinds.length) {
@@ -128,10 +131,12 @@ export function ProjectApp() {
       <ToolBar glyph={cfg.glyph} name={cfg.name} project={opened ? st.project : ''} where={st.where} dirty={dirty} running={st.running}
         examples={cfg.log_mode ? [] : (cfg.examples || []).map((e) => ({ label: e.name, act: () => call('example', { path: e.path }) }))}
         ghosts={ghosts} opens={opens}
+        extra={Studio && opened && (cfg.studio_files || []).includes(st.file) && <div className="seg small" role="tablist">
+          <button className={asCode ? '' : 'on'} onClick={() => setAsCode(false)}>编辑</button><button className={asCode ? 'on' : ''} onClick={() => setAsCode(true)}>代码</button></div>}
         actions={cfg.actions.map((a, i) => ({ key: `a${i}`, label: a.label, primary: a.primary, disabled: !!st.running, busy: st.running === a.label, act: () => run(i) }))} />
       <main className="body">
-        {size.h > 560 && cfg.blurb && <p className="blurb">{cfg.blurb}</p>}
-        {narrow
+        {size.h > 560 && cfg.blurb && !inStudio && <p className="blurb">{cfg.blurb}</p>}
+        {inStudio ? <Studio cfg={cfg} st={st} text={text} edit={edit} size={size} toCode={() => setAsCode(true)} /> : narrow
           /* thin (Lumen's tool area can be 420 wide): the picture takes the room, the code and the notes are one tap away */
           ? <div className="narrow">
               <div className="seg" role="tablist">

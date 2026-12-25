@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { language, t } from './i18n.js';
+import { command, language, t } from './i18n.js';
 import { Prefs } from './prefs.js';
 import { PersistToggle, ThinkSlider } from './ThinkSlider.jsx';
 import { GenMenu, GenTag } from './GenMenu.jsx';
@@ -144,7 +144,7 @@ export function Composer({ where, box, setBox, api, tools, placeholder, onSent, 
   const ctrlEnter = prefs.send_key === 'ctrl_enter';
   const key = (e) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-    if (ctrlEnter ? e.ctrlKey : !e.shiftKey && !e.ctrlKey) {
+    if (ctrlEnter ? command(e) : !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       send();
     }

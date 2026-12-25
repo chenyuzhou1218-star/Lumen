@@ -4,17 +4,19 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 import statistics
 import subprocess
+import sys
 import time
 import tomllib
 import urllib.error
 import urllib.request
 
-from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
+from kit import Action, Field, Plugin, Stop, done, need, number, path_of, read_text, within
 
 # --- API tests ---------------------------------------------------------------------------------------------------------
 
@@ -31,8 +33,8 @@ def _requests(text: str) -> list:
         GET https://api.example.com/me 200 "name"
           H Authorization: Bearer {{token}}
     """
-    out = []
-    for raw in text.splitlines():
+    out, wrong = [], []
+    for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith('#'):
             continue
@@ -42,7 +44,8 @@ def _requests(text: str) -> list:
                         'contains': [m.group(4)] if m.group(4) else [], 'headers': {}, 'body': None, 'json': [], 'save': [], 'ms': None})
             continue
         if not out:
-            raise Stop(f'第一行要是请求：GET 地址 …（现在是：{line}）')
+            wrong.append(f'第 {n} 行：最前面要是请求，像 GET https://… 200（现在是 {line[:50]}）')
+            continue
         kind, _, rest = line.partition(' ')
         r = out[-1]
         kind = kind.upper().rstrip(':')
@@ -59,9 +62,11 @@ def _requests(text: str) -> list:
             name, path = rest.split('=', 1)
             r['save'].append((name.strip(), path.strip()))
         elif kind == 'T':
-            r['ms'] = float(rest)
+            r['ms'] = float(re.sub(r'[^\d.]', '', rest) or 0) or None
         else:
-            raise Stop(f'看不懂这一行：{line}（H 请求头、B 请求体、E 要包含的字、J JSON 检查、S 存变量、T 最多毫秒）')
+            wrong.append(f'第 {n} 行：{line[:50]}')
+    if wrong:
+        raise Stop(f'有 {len(wrong)} 行看不懂：{"；".join(wrong[:6])}。一个请求是“GET 地址 状态码”，下面可以跟 H 请求头、B 请求体、E 要包含的字、J JSON 检查、S 存变量、T 最多毫秒')
     return out
 
 
@@ -198,6 +203,8 @@ def _server(o):
 # --- SQLite ------------------------------------------------------------------------------------------------------------
 
 def _ro(path: Path):
+    if not path.stat().st_size:
+        raise Stop(f'{path.name} 是空的，不是数据库')
     try:
         con = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)
         con.execute('SELECT name FROM sqlite_master LIMIT 1')
@@ -237,7 +244,7 @@ def db_query(a, out):
     try:
         cur = con.execute(sql)
     except sqlite3.Error as e:
-        raise Stop(f'查询有错：{e}') from e
+        raise Stop('这里只能查，不能改：数据库是只读打开的' if 'readonly' in str(e) else f'查询有错：{e}') from e
     head = [d[0] for d in cur.description or []]
     data = cur.fetchmany(limit)
     more = cur.fetchone() is not None
@@ -396,6 +403,9 @@ def _flags(a) -> int:
     return f
 
 
+SLOW = 5  # seconds a pattern may take
+
+
 def regex_try(a, out):
     """Every match with its position and groups (named ones by name), the text with the matches marked, and the replacement."""
     pattern, text = str(need(a, 'pattern', '正则')), str(a.get('text') or '')
@@ -403,25 +413,22 @@ def regex_try(a, out):
         rx = re.compile(pattern, _flags(a))
     except re.error as e:
         raise Stop(f'正则写错了，第 {e.pos} 个字符：{e.msg}') from e
-    names = {v: k for k, v in rx.groupindex.items()}
-    head = ['位置', '匹配'] + [names.get(i, f'第 {i} 组') for i in range(1, rx.groups + 1)]
-    rows = [head]
-    marked, last = [], 0
-    for m in rx.finditer(text):
-        rows.append([f'{m.start()}–{m.end()}', m.group(0)[:50], *[(g or '')[:40] for g in m.groups()]])
-        marked.append(text[last:m.start()] + '【' + m.group(0) + '】')
-        last = m.end()
-        if len(rows) > 500:
-            break
-    marked.append(text[last:])
-    extra = []
+    job = {'pattern': pattern, 'flags': _flags(a), 'text': text, 'replace': None if a.get('replace') in (None, '') else str(a['replace'])}
+    try:  # in a process of its own: a pattern that backtracks for ever cannot be stopped from inside
+        p = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(Path(__file__).resolve().parents[1] / 'regexwork.py')], input=json.dumps(job), capture_output=True, text=True, encoding='utf-8', timeout=SLOW)
+    except subprocess.TimeoutExpired as e:
+        raise Stop(f'这个正则在这段文字上 {SLOW} 秒都没算完，已经停下。多半是“重复里套重复”，比如 (a+)+ 或 (.*)*：文字一长，要试的走法成倍地涨，放到网站上会把服务器卡死。把里面那层重复去掉，或者改成更具体的写法') from e
+    try:
+        r = json.loads(p.stdout)
+    except ValueError as e:
+        raise Stop(f'没有算出来：{p.stderr[-200:]}') from e
+    if r.get('error'):
+        raise Stop(f'替换写错了：{r["error"]}（引用分组用 \\1 或 \\g<名字>）')
+    rows, extra = r['rows'], []
     if len(rows) > 1:
-        extra.append(f'标出来：{"".join(marked)[:400]}')
-    if a.get('replace') not in (None, ''):
-        try:
-            extra.append(f"替换后：{rx.sub(re.sub(r'[$](\d+)', r'\\\1', str(a['replace'])), text)[:400]}")
-        except (re.error, IndexError) as e:
-            raise Stop(f'替换写错了：{e}（引用分组用 \\1 或 \\g<名字>）') from e
+        extra.append(f'标出来：{r["marked"]}')
+    if job['replace'] is not None:
+        extra.append(f'替换后：{r["replaced"]}')
     lit = f"r'{pattern}'" if "'" not in pattern and not pattern.endswith('\\') else repr(pattern)  # as one would type it
     code = f're.findall({lit}, text' + (f', {"|".join("re." + n for n, b in (("I", re.I), ("M", re.M), ("S", re.S)) if _flags(a) & b)}' if _flags(a) else '') + ')'
     return done(f'{len(rows) - 1} 处匹配', *extra, f'Python：{code}', table=rows)
@@ -516,12 +523,18 @@ def _xlsx_rows(path: Path) -> list:
     from xml.etree import ElementTree as ET
 
     ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-    with zipfile.ZipFile(path) as z:
+    try:
+        z = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise Stop(f'{path.name} 不是能打开的 Excel 文件（.xls 要先另存成 .xlsx）') from e
+    with z:
+        if 'xl/workbook.xml' not in z.namelist():
+            raise Stop(f'{path.name} 里没有工作表，不是 Excel 文件')
         shared = []
         if 'xl/sharedStrings.xml' in z.namelist():
             for si in ET.fromstring(z.read('xl/sharedStrings.xml')).findall('m:si', ns):
                 shared.append(''.join(t.text or '' for t in si.iter('{%s}t' % ns['m'])))
-        sheets = sorted(n for n in z.namelist() if n.startswith('xl/worksheets/sheet'))
+        sheets = sorted((n for n in z.namelist() if re.match(r'xl/worksheets/[^/]+\.xml$', n)), key=lambda n: (len(n), n))
         root = ET.fromstring(z.read(sheets[0]))
     out = []
     for row in root.iter('{%s}row' % ns['m']):
@@ -556,7 +569,7 @@ def _parse(path: Path):
             return []
         head = [str(h) for h in rows[0]]
         return [dict(zip(head, r)) for r in rows[1:]]
-    text = path.read_text(encoding='utf-8-sig')
+    text = read_text(path)
     if kind == 'json':
         return json.loads(text)
     if kind == 'jsonl':
@@ -564,7 +577,14 @@ def _parse(path: Path):
     if kind == 'toml':
         return tomllib.loads(text)
     if kind in ('csv', 'tsv'):
-        return list(csv.DictReader(io.StringIO(text), delimiter='\t' if kind == 'tsv' else ','))
+        first = text.split('\n', 1)[0]
+        mark = '\t' if kind == 'tsv' else max(',;\t|', key=first.count)  # Excel in Europe writes ; and some systems tabs
+        rows = [r for r in csv.reader(io.StringIO(text, newline=''), delimiter=mark) if any(c.strip() for c in r)]
+        head = [h.strip() or f'列{i + 1}' for i, h in enumerate(rows[0])]
+        head = [h if h not in head[:i] else f'{h}_{i + 1}' for i, h in enumerate(head)]
+        wide = max(map(len, rows))
+        head += [f'列{i + 1}' for i in range(len(head), wide)]
+        return [dict(zip(head, r + [''] * (wide - len(r)))) for r in rows[1:]]
     raise Stop(f'不认识 .{kind}：能读 json、jsonl、csv、tsv、toml、xlsx')
 
 
@@ -619,12 +639,12 @@ def convert(a, out):
     elif to == 'toml':
         path.write_text(_toml(data), encoding='utf-8')
     elif to == 'xlsx':
-        from plugins.science import sheet
+        import xlsxout
         rows = _table_of(data)
         head = list(dict.fromkeys(k for r in rows for k in r))
-        text = '\n'.join(['|'.join(head)] + ['|'.join(str(r.get(k, '')).replace('|', '／') for k in head) for r in rows])
-        made = sheet({'text': text, 'name': source.stem[:30]}, out)
-        Path(made['files'][0]).replace(path)
+        if len(rows) > 1_048_575:
+            raise Stop(f'Excel 一张表最多 1048576 行，这里有 {len(rows)} 行')
+        xlsxout.write(path, [head] + [[json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v for v in (r.get(k) for k in head)] for r in rows])
     else:
         raise Stop('能转成 json、jsonl、csv、tsv、toml、xlsx')
     count = len(data) if isinstance(data, list) else 1
@@ -700,7 +720,7 @@ def bench(a, out):
     def once(c):
         start = time.perf_counter()
         try:
-            res = subprocess.run(c, shell=True, capture_output=True, timeout=limit, creationflags=0x08000000)
+            res = subprocess.run(c, shell=True, capture_output=True, timeout=limit, creationflags=0x08000000 if os.name == 'nt' else 0)
         except subprocess.TimeoutExpired as e:
             raise Stop(f'这条命令超过 {limit:g} 秒：{c}') from e
         if res.returncode:
@@ -791,7 +811,7 @@ PLUGINS = [
         Action('run', '开始', [Field('commands', '命令，一行一条', 'area', 'python -c "sum(range(10**6))"', hint='shell commands, one a line; each must exit with code 0'),
                               Field('rounds', '跑几次', 'number', 5, hint='timed runs per command after one warm-up, 1 to 100', low=1, high=100),
                               Field('timeout', '每次最多秒数', 'number', 600, unit='s', low=1, high=3600)], bench,
-               sample={'commands': 'cmd /c echo a\ncmd /c dir >nul', 'rounds': 2},
+               sample={'commands': 'cmd /c echo a\ncmd /c dir >nul' if os.name == 'nt' else 'echo a\nls >/dev/null', 'rounds': 2},
                help='Compares how fast commands run: one warm-up each, then rounds in turn; median, fastest, slowest, spread and how many times slower than the fastest, with a chart. Warns when results are too noisy to trust. Runs the commands for real.',
                example={'commands': 'python sort_a.py data.txt\npython sort_b.py data.txt', 'rounds': 10},
                output='a table per command, bench.png, warnings for noisy ones')],

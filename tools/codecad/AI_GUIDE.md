@@ -11,6 +11,10 @@ A project is a folder: `project.json`, `part.py`. Lengths are millimetres, Z is 
 
 A part is done when it measures right, is one solid (`open_edges` 0, `separate_pieces` 1), and sits on the bed. Say in your report what was measured, and that nothing has been printed: only a real print proves fit.
 
+Every part is written to `out/` as `.stl` and `.3mf` (slicers), `.step` (other CAD programs, a workshop), `-drawing.pdf` and `.svg` (three views in first-angle projection with overall sizes and hole diameters) and `-top/-front/-left.dxf` (full size, for a laser cutter). LOOK at the drawing picture too. In the STEP file, holes and bosses that run between two flat faces are true cylinders and cones; a curved face that something else cuts into, a fillet or a `rounded_plate` corner is a row of narrow flat faces. Say so to someone who will machine it.
+
+Put the sizes a person may want to change at the top, one a line, in capitals, with words and a range: `WIDTH = 70  # 宽度 [50..90]`. In the window they become sliders, and moving one builds the part again.
+
 ## Designing for printing
 
 - Parts that slide into each other need a gap: 0.2 to 0.3 mm per side. A 10 mm peg goes in a 10.5 mm hole.

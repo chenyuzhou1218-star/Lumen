@@ -1,0 +1,9 @@
+{
+  "name": "night_run",
+  "script": "game.js",
+  "title": "夜路",
+  "about": "一直往前跑，左右换道，跳过路障。",
+  "lang": "zh",
+  "author": "",
+  "id": "ex-night_run"
+}

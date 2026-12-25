@@ -116,6 +116,7 @@ class Composer(QFrame):
     stop = Signal()          # the stop button next to send (shown while the investigation runs)
     team = Signal()          # the way of working was clicked: open its settings (协作方式)
     turn_on_computer = Signal()  # 打开电脑操作 in the approval menu
+    picked = Signal()  # the user chose a model or a level in this box's own menus (the window remembers it)
     mentions_changed = Signal(list)  # the @ tools called in (the window shows the first one's own view above the chat)
 
     def __init__(self, modes: list[tuple[str, str, str]], placeholder: str | None = None):
@@ -288,6 +289,17 @@ class Composer(QFrame):
         pop.learn_more.connect(self._learn_approval)
         pop.open_above(self.approve_btn, align_right=False)
 
+    @property
+    def approval(self) -> str:
+        return self._approval
+
+    @approval.setter
+    def approval(self, key: str) -> None:
+        """What is sent is what the button says, whoever sets it (the light window showed 帮我审查 in a chat of 全部问我, 2026-12-23)."""
+        self._approval = key
+        if getattr(self, "approve_btn", None) is not None:
+            self.approve_btn.set_key(key)
+
     def _set_approval(self, key: str) -> None:
         if key == "full" and not self.full_confirmed:
             from PySide6.QtWidgets import QMessageBox
@@ -296,7 +308,6 @@ class Composer(QFrame):
                 return
             self.full_confirmed = True
         self.approval = key
-        self.approve_btn.set_key(key)
 
     def _learn_approval(self) -> None:
         from PySide6.QtCore import QUrl
@@ -328,7 +339,7 @@ class Composer(QFrame):
     def _open_thinking(self) -> None:
         keys, name = self._levels()
         pop = ThinkingPopover(self, self.level, self._model_name(), keys, name)
-        pop.level_chosen.connect(lambda k: self._set_level(k, ""))
+        pop.level_chosen.connect(lambda k: (self._set_level(k, ""), self.picked.emit()))
         pop.choose_model.connect(lambda: (pop.close(), self._open_models()))
         pop.open_above(self.model_btn)
 
@@ -342,7 +353,7 @@ class Composer(QFrame):
                     pass
             self.fetch_models(got)
         pop = model_list(self, self.choices, self.model_choice, self.more, ask if self.fetch_models else None)
-        pop.chosen.connect(lambda c: self._set_model(c, ""))
+        pop.chosen.connect(lambda c: (self._set_model(c, ""), self.picked.emit()))
         pop.open_above(self.model_btn)
 
     def _set_model(self, choice: dict | None, text: str) -> None:

@@ -49,14 +49,14 @@ ITEMS = [
     S('form-signup', '注册表单', 'form', looks=THREE,
       html="<section class='g g-fm-signup%K'><div class='g-w g-split'><div>" + head(center=False) + "</div><form class='g-card g-fs2' action='{{url}}' method='post'>"
            "<div class='g-fs2-r'><label>名字<input name='name' required></label><label>城市<input name='city'></label></div><label>邮箱<input name='email' type='email' required></label>"
-           "<label>你想做什么样的网页<select name='kind'>{{#kinds}}<option>{{1}}</option>{{/kinds}}</select></label><label class='g-fs2-c'><input type='checkbox' name='news'> {{check}}</label>"
+           "<label>{{kinds_title}}<select name='kind'>{{#kinds}}<option>{{1}}</option>{{/kinds}}</select></label><label class='g-fs2-c'><input type='checkbox' name='news'> {{check}}</label>"
            "<button class='g-b g-b1' type='submit'>{{button}}</button></form></div></section>",
       css=".g-fs2{display:flex;flex-direction:column;gap:14px;padding:32px}.g-fs2-r{display:grid;grid-template-columns:1fr 1fr;gap:12px}"
           ".g-fs2 label{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600}"
           ".g-fs2 input:not([type=checkbox]),.g-fs2 select{font:inherit;font-size:15px;font-weight:400;height:46px;padding:0 13px;border:1px solid var(--g-line);border-radius:var(--g-r);background:var(--g-bg);color:var(--g-ink);outline:none}"
           ".g-fs2 input:focus,.g-fs2 select:focus{border-color:var(--g-hl)}.g-fs2 .g-fs2-c{flex-direction:row;align-items:center;gap:9px;font-weight:400;color:var(--g-mute)}"
           ".g-fs2-c input{width:17px;height:17px;accent-color:var(--g-hl)}@media(max-width:480px){.g-fs2-r{grid-template-columns:1fr}}",
-      fields=head_fields('报名', '加入第一批用户', '名额有限，我们会按报名的顺序发邀请。') + [L('kinds', '下拉选项（一行一个）', '个人主页\n小店\n活动页\n公司官网\n还没想好'),
+      fields=head_fields('报名', '加入第一批用户', '名额有限，我们会按报名的顺序发邀请。') + [T('kinds_title', '选择题问什么', '想要哪一种'), L('kinds', '下拉选项（一行一个）', '个人主页\n小店\n活动页\n公司官网\n还没想好'),
                                                                                  T('check', '勾选框文字', '有新消息时发邮件告诉我'), T('button', '按钮', '报名'), T('url', '提交地址', '#')]),
     S('form-survey', '问卷单选', 'form', looks=THREE,
       html="<section class='g g-fm-survey%K'><div class='g-wn'>" + head() + "<form class='g-card g-sv' action='{{url}}' method='post'><p class='g-sv-q'>{{question}}</p><div class='g-sv-o'>{{#options}}"
@@ -75,9 +75,9 @@ ITEMS = [
            "<div class='g-bk-r'><label>日期<input name='date' type='date' required></label><label>时间<select name='time'>{{#times}}<option>{{1}}</option>{{/times}}</select></label></div>"
            "<div class='g-bk-r'><label>人数<input name='people' type='number' min='1' value='2'></label><label>电话<input name='phone' type='tel' required></label></div>"
            "<button class='g-b g-b1' type='submit'>{{button}}</button><small>{{note}}</small></form></div></section>",
-      css=".g-bk{display:flex;flex-direction:column;gap:14px;padding:32px}.g-bk-r{display:grid;grid-template-columns:1fr 1fr;gap:12px}"
+      css=".g-bk{display:flex;flex-direction:column;gap:14px;padding:32px}.g-bk-r{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}"
           ".g-bk label{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600}"
-          ".g-bk input,.g-bk select{font:inherit;font-size:15px;font-weight:400;height:46px;padding:0 13px;border:1px solid var(--g-line);border-radius:var(--g-r);background:var(--g-bg);color:var(--g-ink);outline:none;min-width:0}"
+          ".g-bk input,.g-bk select{font:inherit;font-size:15px;font-weight:400;height:46px;padding:0 13px;border:1px solid var(--g-line);border-radius:var(--g-r);background:var(--g-bg);color:var(--g-ink);outline:none;min-width:0;width:100%;box-sizing:border-box}"
           ".g-bk input:focus,.g-bk select:focus{border-color:var(--g-hl)}.g-bk small{font-size:13px;color:var(--g-faint);text-align:center}",
       fields=head_fields('订位', '给你留一张桌子', '周末人多，建议提前一天订。') + [L('times', '可选时间（一行一个）', '11:30\n12:30\n17:30\n18:30\n19:30'),
                                                                       T('button', '按钮', '订位'), T('url', '提交地址', '#'), T('note', '小字', '我们会打电话跟你确认。')]),

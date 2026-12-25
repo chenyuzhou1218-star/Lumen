@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal, Property
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, Signal, Property
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QTextFormat
-from PySide6.QtWidgets import QApplication, QGridLayout, QFrame, QHBoxLayout, QLabel, QSizePolicy, QTextBrowser, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QGridLayout, QFrame, QHBoxLayout, QLabel, QLayout, QSizePolicy, QTextBrowser, QVBoxLayout, QWidget
 
 from codedoctor.desktop.theme import C, FONT_FAMILY, MONO_FAMILY, ROLE_COLOR, STATUS_STYLE
 
@@ -415,6 +415,60 @@ class Markdown(QTextBrowser):
         h = int(self.document().size().height()) + 6
         if self.height() != h:
             self.setFixedHeight(h)
+
+
+class Wrap(QLayout):
+    """Things in a row, each at its own size; what does not fit goes on in the next row."""
+
+    def __init__(self, parent=None, spacing: int = 0):
+        super().__init__(parent)
+        self._items: list = []
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+
+    def addItem(self, item):  # noqa: N802 (Qt naming, as all below)
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i: int):  # noqa: N802
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i: int):  # noqa: N802
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._place(QRect(0, 0, width, 0), move=False)
+
+    def setGeometry(self, rect):  # noqa: N802
+        super().setGeometry(rect)
+        self._place(rect, move=True)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        sizes = [i.sizeHint() for i in self._items]
+        return QSize(sum(s.width() for s in sizes) + self.spacing() * max(0, len(sizes) - 1), max((s.height() for s in sizes), default=0))
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        sizes = [i.sizeHint() for i in self._items]
+        return QSize(max((s.width() for s in sizes), default=0), max((s.height() for s in sizes), default=0))
+
+    def _place(self, rect: QRect, move: bool) -> int:
+        x, y, row = rect.x(), rect.y(), 0
+        for item in self._items:
+            size = item.sizeHint()
+            if x > rect.x() and x + size.width() > rect.right() + 1:
+                x, y, row = rect.x(), y + row + self.spacing(), 0
+            if move:
+                item.setGeometry(QRect(QPoint(x, y), size))
+            x, row = x + size.width() + self.spacing(), max(row, size.height())
+        return y + row - rect.y()
 
 
 class Card(QFrame):

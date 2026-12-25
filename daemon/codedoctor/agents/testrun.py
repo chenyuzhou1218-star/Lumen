@@ -22,6 +22,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from codedoctor import programs
+
 _FAILED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.M)
 _PASSED = re.compile(r"^PASSED (\S+)", re.M)
 _SUMMARY = re.compile(r"^=*\s*((?:\d+ \w+(?:, )?)+) in [\d.]+s", re.M)
@@ -165,7 +167,8 @@ def _argv(cmd: str) -> list[str]:
     if argv and not os.path.isabs(argv[0]):
         # Windows keeps npm as npm.CMD, which only a shell finds by the bare name: the full path is what subprocess needs
         # (Haiku check item 13: "npm test" failed with WinError 2)
-        argv[0] = shutil.which(argv[0]) or argv[0]
+        # Debian and Ubuntu call Python python3 and nothing else
+        argv[0] = programs.which(argv[0]) or (programs.python() if argv[0] in ("python", "python3") and os.name != "nt" else None) or argv[0]
     if "pytest" in cmd and not any(a.startswith("-r") for a in argv):
         argv.append("-rA")  # name the passing tests too, so a regression can be told from a new failing test
     return argv

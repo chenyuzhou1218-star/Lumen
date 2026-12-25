@@ -11,7 +11,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QDialog, QFrame, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from codedoctor.agents import team
+from codedoctor.computer.gate import PLAIN
 from codedoctor.desktop.i18n import tr
+from codedoctor.desktop.locale import t
 from codedoctor.desktop.theme import C
 from codedoctor.desktop.widgets import Card, Chip, hbox, label, vbox
 
@@ -33,6 +36,8 @@ def describe_cn(rec: dict) -> str:
         return f"{what}（截图中的 {a['x']:g}, {a['y']:g}" + (f"，屏幕 {sp[0]}, {sp[1]}）" if sp else "）")
     if k in ("edit", "create"):
         return f"{'修改' if k == 'edit' else '新建'}文件 {a.get('path', '?')}"
+    if k == "outside":
+        return f"改动项目外的文件：{a.get('path', '?')}"
     if k == "delete":
         return f"删除：{a.get('path') or a.get('command', '?')}"
     if k == "command":
@@ -47,7 +52,7 @@ def describe_cn(rec: dict) -> str:
         return f"{'强制' if a.get('force') else ''}关闭进程 {a['pid']}"
     if k == "generate":
         return "\n".join(generate_lines(a))
-    return f"终端命令：{a['command'][:300]}"
+    return f"终端命令：{str(a.get('command', '?'))[:300]}"
 
 
 GENERATE_CN = {"video": "用 {0} 生成一段视频", "image": "用 {0} 生成一张图片", "audio": "用 {0} 生成一段音频"}
@@ -105,19 +110,23 @@ class Thumb(QLabel):
 
 class ApprovalCard(Card):
     def __init__(self, daemon, rec: dict, on_decided):
-        super().__init__(padding=12, spacing=6)
+        super().__init__(padding=16, spacing=6)
         self.setStyleSheet(f"#Card {{ border: 1px solid {C['amber']}; }}")
         gate = daemon.s.computer
         row = hbox(spacing=12)
         pm = _pixmap(daemon, rec.get("view"))
         if pm is not None:
             row.layout().addWidget(Thumb(pm), 0, Qt.AlignTop)
-        info = vbox(spacing=4)
+        info = vbox(spacing=6)
         il = info.layout()
-        il.addWidget(hbox(Chip(tr("ap_waiting"), C["amber"], C["amber_soft"]), label(tr("ap_wants", agent=rec["agent"]), bold=True, size=14), None))
+        who = team.member(rec["agent"])
+        chip = Chip(tr("ap_waiting"), C["amber"], C["amber_soft"])
+        chip.setToolTip(rec["id"])
+        il.addWidget(hbox(chip, label(tr("ap_wants", agent=who.name if who else rec["agent"]), bold=True, size=14), None))
         il.addWidget(label(describe_cn(rec), wrap=True, selectable=True, size=14))
-        il.addWidget(label(tr("ap_purpose", t=rec["intent"]), wrap=True, selectable=True, size=13))
-        il.addWidget(label(tr("ap_why", t=rec.get("user_reason") or "—"), wrap=True, size=13, color=C["amber"]))
+        if rec["kind"] not in PLAIN:  # there it only names the tool ("spark wants to use create_file")
+            il.addWidget(label(tr("ap_purpose", t=rec["intent"]), wrap=True, selectable=True, size=13))
+        il.addWidget(label(tr("ap_why", t=t(rec.get("user_reason") or "—")), wrap=True, size=13, color=C["amber"]))
         if rec.get("guardian_verdict"):
             il.addWidget(label(tr("ap_guardian", g=rec["guardian"], v=rec["guardian_verdict"], r=rec.get("guardian_reason", "")),
                                wrap=True, size=13, color=C["text2"]))
@@ -127,7 +136,7 @@ class ApprovalCard(Card):
         for b, ok in ((approve, True), (deny, False)):
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, ok=ok: self._decide(gate, rec["id"], ok, on_decided))
-        il.addWidget(hbox(approve, deny, None, label(rec["id"], "Faint", selectable=True)))
+        il.addWidget(hbox(approve, deny, None))
         row.layout().addWidget(info, 1)
         self.lay.addWidget(row)
 
@@ -165,6 +174,9 @@ class ComputerBar(QFrame):
         self.summary.setVisible(False)
         self.pending = vbox(spacing=8)
         lay.addWidget(self.pending)
+        self.asking = vbox(spacing=8)  # an agent's questions to the user (ask_card.py); the page drawn in React has its own panel
+        lay.addWidget(self.asking)
+        self.asks: dict = {}
         self.sig = None
         self.refresh()
 
@@ -178,12 +190,13 @@ class ComputerBar(QFrame):
 
     def refresh(self) -> None:
         gate = self.d.s.computer
-        if gate is None or getattr(self, "quiet", False):
+        if getattr(self, "quiet", False):
             self.setVisible(False)
             return
-        stopped = gate.stopped() if gate.available else None
-        mine = gate.actions(statuses=("pending_user",))
-        self.setVisible(bool(stopped or mine))
+        stopped = gate.stopped() if gate is not None and gate.available else None
+        mine = gate.actions(statuses=("pending_user",)) if gate is not None else []
+        self._questions()
+        self.setVisible(bool(stopped or mine or self.asks))
         self.status.setVisible(bool(stopped))
         self.stop_btn.setVisible(bool(stopped))
         if stopped:
@@ -196,9 +209,27 @@ class ComputerBar(QFrame):
         self.sig = sig
         lay = self.pending.layout()
         while lay.count():
-            lay.takeAt(0).widget().deleteLater()
+            w = lay.takeAt(0).widget()
+            w.hide()  # gone at once: a second click must not meet a card already decided
+            w.deleteLater()
         for rec in reversed(mine):  # oldest first
             lay.addWidget(ApprovalCard(self.d, rec, self.refresh))
+
+    def _questions(self) -> None:
+        """A card for each question; one that is being answered stays as it is while others come and go."""
+        from codedoctor.agents import ask_user
+
+        now = {q["id"]: q for q in ask_user.pending(self.d.s)}
+        for qid in [x for x in self.asks if x not in now]:
+            card = self.asks.pop(qid)
+            card.hide()
+            card.deleteLater()
+        for qid, q in now.items():
+            if qid not in self.asks:
+                from codedoctor.desktop.ask_card import AskCard
+
+                self.asks[qid] = AskCard(self.d, q, self.refresh)
+                self.asking.layout().addWidget(self.asks[qid])
 
 
 class ActionsPanel(Card):
@@ -211,6 +242,7 @@ class ActionsPanel(Card):
         self.lay.addWidget(self.body)
 
     def update_from(self, daemon, actions: list[dict]) -> bool:
+        actions = [a for a in actions if a["kind"] not in PLAIN]  # files and commands are in the steps
         self.setVisible(bool(actions))
         sig = [(a["id"], a["status"], a.get("after")) for a in actions]
         if sig == self.sig:

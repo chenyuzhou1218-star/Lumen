@@ -63,19 +63,19 @@ def shown(question: str) -> str:
 
 # what each of Lumen's tools is for, for the lead when the user named none (Daemon.submit_task)
 TOOL_KINDS = {
-    "codecut": "CodeCut - video editing: cut, join, titles, music, export",
+    "codecut": "CodeCut - video editing: cut, join, titles, music, export; subtitle files: shift, check, fix, time a script",
     "code3d": "Code3D - 3D models and scenes in the user's Blender, exported as GLB and pictures",
     "codesound": "CodeSound - music and sound effects",
     "codepage": "CodePage - web pages and sites",
     "codegame": "CodeGame - games",
     "codedeck": "CodeDeck - slides and documents",
-    "codedata": "CodeData - analysis of Excel or CSV data, a report whose every number has its source",
+    "codedata": "CodeData - analysis of Excel or CSV data, a report whose every number has its source; real Excel files with formulas from a table written as text",
     "codecad": "CodeCAD - printable parts in millimetres",
     "codelab": "CodeLab - watching a model's training: logs, progress, problems",
-    "codetools": "CodeTools - dozens of small tools: logos and posters, flowcharts, QR codes, e-books, subtitles, voice-over, "
-                 "batch photo editing, files, backups, search, API tests, databases, logs, calculation, circuits, maps",
-    "codefilm": "CodeFilm - a short film from one sentence",
-    "codepdf": "CodePDF - PDFs: pictures to PDF, merge, split, compress, rotate, pick pages",
+    "codetools": "CodeTools - dozens of small tools: logos and posters, flowcharts, QR codes, e-books, quizzes, "
+                 "batch photo editing, files, backups, search, API tests, databases, logs, schedules, calculation, circuits, maps",
+    "codefilm": "CodeFilm - a short film from one sentence; any text read aloud offline with this computer's voices, with subtitles timed to it",
+    "codepdf": "CodePDF - PDFs: pictures to PDF, merge, split, compress, rotate, pick pages, extract the text, pages as pictures",
 }
 
 

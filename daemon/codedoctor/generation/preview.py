@@ -4,7 +4,7 @@ Lumen's web view (Qt WebEngine as PySide6 ships it) has no H.264 and no AAC, so 
 play in it (tested 2026-11-28: canPlayType('avc1') is '', the element reports MEDIA_ERR_SRC_NOT_SUPPORTED). VP9 and Opus
 in WebM do. A generated video therefore gets a WebM copy and a poster frame in Lumen's data folder (previews/); the project
 keeps the original file. A picture shows as it is; audio in a format the view plays (mp3, wav, ogg, opus, flac, webm) too,
-anything else gets an Opus copy. The ffmpeg is CodeCut's own (tools/codecut/tools/ffmpeg.exe), else one on PATH.
+anything else gets an Opus copy. The ffmpeg is CodeCut's own (tools/codecut/tools/ffmpeg, on Windows ffmpeg.exe), else one on PATH.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ def ffmpeg() -> str | None:
     from codedoctor import video
 
     home = video.home()
-    for name in ("ffmpeg.exe", "ffmpeg"):
-        if home is not None and (home / "tools" / name).is_file():
-            return str(home / "tools" / name)
+    own = home / "tools" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg") if home is not None else None  # the source tree holds the one for Windows as well
+    if own is not None and own.is_file():
+        return str(own)
     return shutil.which("ffmpeg")
 
 

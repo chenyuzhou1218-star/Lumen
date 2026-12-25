@@ -1,0 +1,7 @@
+{
+"{0} 行 {1} 列的表格": "A table of {0} rows and {1} columns",
+"{0} 个公式已经算好值，打开就能看到": "{0} formulas already have their values, visible on opening",
+"{0} 个公式要 Excel 打开时再算": "{0} formulas are worked out when Excel opens the file",
+"一行一行写，列之间用 | 隔开": "Write row by row, with | between columns",
+"读不了 {0}：{1}": "Cannot read {0}: {1}"
+}

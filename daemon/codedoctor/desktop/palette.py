@@ -13,6 +13,7 @@ from PySide6.QtCore import QEvent, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QDialog, QFrame, QLineEdit, QListWidget, QListWidgetItem, QStyledItemDelegate, QStyle, QVBoxLayout
 
+from codedoctor.desktop import here
 from codedoctor.desktop.theme import C, FONT_FAMILY
 from codedoctor.desktop.widgets import shadow
 
@@ -68,15 +69,16 @@ class _Row(QStyledItemDelegate):
             p.setBrush(QColor(C["sidebar_hover"]))
             p.drawRoundedRect(r, 10, 10)
         fm = option.fontMetrics
-        right = fm.horizontalAdvance(item.hint) + 14 if item.hint else 0
+        hint = here.keys(item.hint)  # ⌘N on a Mac
+        right = fm.horizontalAdvance(hint) + 14 if hint else 0
         group_w = fm.horizontalAdvance(item.group) + 12
         p.setPen(QColor(C["ink"]))
         title = fm.elidedText(item.title, Qt.ElideRight, int(r.width() - right - group_w - 24))
         p.drawText(r.adjusted(14, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, title)
         p.setPen(QColor(C["text3"]))
         p.drawText(r.adjusted(14 + fm.horizontalAdvance(title) + 10, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, item.group)
-        if item.hint:
-            p.drawText(r.adjusted(0, 0, -14, 0), Qt.AlignVCenter | Qt.AlignRight, item.hint)
+        if hint:
+            p.drawText(r.adjusted(0, 0, -14, 0), Qt.AlignVCenter | Qt.AlignRight, hint)
         p.restore()
 
 

@@ -1,23 +1,28 @@
 # CodeLab
 
-**打开：** 双击 `D:\CodeDoctor\CodeLab.lnk`，或者本文件夹里的 `CodeLab.lnk`。
+**打开：** 在 Lumen 的插件页点它。
 
-看着模型训练：读日志，算进度，发现问题就说出来。
+看懂训练日志：进度、曲线、还要多久、哪里不对，并能出一份报告。**只读文件，不碰正在跑的训练。**
 
-- **只读不碰**：读日志完全不影响正在跑的训练。
-- **认识各种日志**：`loss: 0.31`、`epoch 3/10`、JSON 行、tqdm 进度条、CSV。
-- **能发现问题**：NaN、不再下降、变差、过拟合、显存不够、日志很久没更新。
-- **看曲线**：把各项指标画成图，也能比较几次训练的最好成绩。
-- **不动别人的任务**：`stop` 只能停 CodeLab 自己启动的任务，手动开的训练永远不会被它停掉。
+## 怎么用
 
-## 用法
+1. 点“打开日志”，选训练程序写的 `.log`、`.txt`、`.csv` 或 `.jsonl`。
+2. “看日志”说现在怎么样：过拟合、变成 NaN、停住不动、学习率太小都会说。
+3. “画曲线”：细线是每一步的原始值，粗线是趋势，圆圈是最好的地方；差别太大时自动用对数刻度。
+4. “出报告”：日志旁边多一个文件夹，里面有网页、PDF 和一份能用 Excel 打开的全部数字。
+
+认得的写法：`loss: 0.31`、`step=100`、`epoch 3/10`、`{"loss": 0.31}`、tqdm 进度条、有列名的 CSV。
+
+## 说清楚的几件事
+
+- 判断是按规则来的提醒，不是结论，最后你说了算。
+- 停止训练只对 CodeLab 自己启动的有用，别人启动的它会拒绝。
+- 做不到的：连服务器实时看、代替 TensorBoard 的直方图和图像、改训练参数。
 
 ```bash
-python codelab.py watch D:/ai1/train.log --name 主模型
-python codelab.py picture 主模型
-python codelab.py start D:/ai1/exp --name 试验一 -- python train.py
+python codelab.py watch 训练.log
+python codelab.py report 训练.log
+python -m unittest discover -s tests
 ```
 
-只用 Python 自带的库，画图用 Pillow。
-
-在 Lumen 里输入 `@CodeLab` 也可以。写法见 [AI_GUIDE.md](AI_GUIDE.md)。
+授权见 [授权说明.md](授权说明.md)。

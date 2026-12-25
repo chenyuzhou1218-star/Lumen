@@ -85,8 +85,9 @@ kbd { font: 11px/1 var(--mono); color: var(--ink3); border: 1px solid var(--edge
 
 /* --- the work area ----------------------------------------------------------------------------------------------------- */
 .work { flex: 1; display: flex; min-height: 0; }
-.rail { width: 60px; flex: none; border-right: 1px solid var(--rule); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; }
-.rail button { width: 46px; height: 50px; flex-direction: column; gap: 3px; padding: 0; color: var(--ink3); border-radius: 10px; font-size: 11px; }
+/* as wide as its longest word: 组件 fits into 60, Componentes does not (builder.js tells the drawer beside it, --rail) */
+.rail { min-width: 60px; flex: none; border-right: 1px solid var(--rule); display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 6px 10px 7px; }
+.rail button { min-width: 46px; height: 50px; flex-direction: column; gap: 3px; padding: 0; color: var(--ink3); border-radius: 10px; font-size: 11px; }
 .rail button svg { width: 18px; height: 18px; }
 .rail button:hover { color: var(--ink); background: var(--tint); }
 .rail button.on { color: var(--ink); background: var(--tint2); }
@@ -304,7 +305,7 @@ dialog.sheet pre { flex: 1; margin: 0; padding: 16px 20px; overflow: auto; font:
 @media (max-width: 1000px) {
   .only-thin { display: inline-flex; }
   .left, .right { display: none; position: absolute; top: 0; bottom: 0; z-index: 30; background: var(--paper); box-shadow: 0 0 0 1px var(--rule), 0 12px 40px rgba(17, 17, 19, .16); }
-  .left { left: 60px; width: min(300px, calc(100% - 60px)); }
+  .left { left: var(--rail, 60px); width: min(300px, calc(100% - var(--rail, 60px))); }
   .right { right: 0; width: min(320px, 100%); border-left: none; }
   body.open-left .left { display: flex; }
   body.open-right .right { display: block; }
@@ -315,8 +316,9 @@ dialog.sheet pre { flex: 1; margin: 0; padding: 16px 20px; overflow: auto; font:
   .bar .seg, .bar .rule { display: none; }
   #export span, #export + span { display: none; }
   #export { width: 30px; padding: 0; }
-  .rail { width: 52px; }
-  .rail button { width: 46px; font-size: 9.5px; }
-  .rail button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .left { left: 52px; width: min(300px, calc(100% - 52px)); }
+  .rail { min-width: 52px; padding: 10px 2px 10px 3px; }
+  .rail button { font-size: 9.5px; }
 }
+.pagePick { border: 1px solid transparent; background: transparent; border-radius: 8px; height: 30px; padding: 0 6px; color: var(--ink2); font: inherit; font-size: 12.5px; max-width: 170px; cursor: pointer; } .pagePick:hover { background: var(--tint2); color: var(--ink); } .pagePick[hidden] { display: none; }
+.launch { display: flex; flex-direction: column; gap: 2px; } .launchRow { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: 9px; background: transparent; text-align: left; font: inherit; color: var(--ink); line-height: 1.55; } button.launchRow { cursor: pointer; } button.launchRow:hover { background: var(--tint2); }
+.launchRow i { width: 6px; height: 6px; border-radius: 99px; background: #c98a12; flex: none; transform: translateY(-1px); } .launchRow span { flex: 1; min-width: 0; } .launchRow em { font-style: normal; font-size: 12px; color: var(--ink3); white-space: nowrap; }

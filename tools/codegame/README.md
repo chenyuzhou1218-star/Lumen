@@ -1,21 +1,39 @@
 # CodeGame
 
-**打开：** 双击 `D:\CodeDoctor\CodeGame.lnk`，或者本文件夹里的 `CodeGame.lnk`。
+做能玩的 3D 小游戏。成品是一个网页文件，双击就能玩，发给别人也能玩，电脑和手机都行。
 
-说一句话，做出能玩的 3D 小游戏。成品是一个网页文件，双击就能玩，也能发给别人。
+**打开：** 在 Lumen 的“插件”里点 CodeGame。
 
-- **自己的引擎**：不用下载任何东西，直接跑在浏览器的 WebGL 2 上，有光照、影子、雾、天空和地形，为弱显卡做过取舍。
-- **接得上别的工具**：读 Code3D 导出的 GLB 模型，播放 CodeSound 做的声音，素材都打包进一个文件。
-- **AI 能自己玩**：`play` 在本机的 Edge 或 Chrome 里开游戏、按键、截图，报告玩家走了多远、分数变了没有、有没有掉出地图、有没有报错。
+## 三步做一个
 
-## 用法
+1. 点“新建”，选一种开头：**收集**（找齐水晶）、**守塔**（打退一波波敌人）、**跳台**（云上跳石阶）、**跑酷**（夜路换道）。
+2. 左边改名字、数值、颜色、文字，右边马上就能玩；点“手机”看竖屏的样子。
+3. 点“在浏览器里玩”得到一个 `out/index.html`；点“打包”得到游戏网站要的 ZIP 和一张封面图。
+
+想要别的玩法，就点“让 AI 做”，或者在 Lumen 里输入 `@CodeGame`，用一句话说清玩家要做什么。
+
+## 每个游戏自带
+
+- 开始页、暂停、结束页、最好成绩、声音开关，7 种语言的按钮。
+- 手机上左手拖动走路、右手滑动转视角，每个动作一个按钮；手柄也能用。
+- 弱显卡自动降一点清晰度，保持顺畅；没有声音文件也有音效。
+- 一个文件，引擎和素材都在里面，不联网也能玩。没有水印，没有统计，不收集玩家任何信息。
+
+## 做不到的
+
+- 是网页小游戏，不是大型游戏：画面是简洁的低多边形风格，东西控制在几百个以内。
+- 不能联网对战，没有排行榜服务器（最好成绩存在玩家自己的浏览器里）。
+- 不能直接上微信小游戏和手机应用商店，那需要各家自己的格式和审核。放在网页、公众号文章的外链、itch.io 这类网站上没有问题。
+- “机器试玩”能发现报错、走不动、掉出地图，判断不了好不好玩。
+
+## 命令行
 
 ```bash
-python codegame.py init mygame
+python codegame.py init mygame --kind 收集
 python codegame.py build mygame
-python codegame.py play mygame
+python codegame.py play mygame            # 机器试玩；加 --phone 看竖屏
+python codegame.py pack mygame
+python -m unittest discover -s tests      # 测试
 ```
 
-成品是 `out/index.html`。`examples/crystal_valley` 是一个完整的小游戏：在天黑前找齐水晶，躲开石卫士。
-
-在 Lumen 里输入 `@CodeGame` 也可以。AI 的写法见 [AI_GUIDE.md](AI_GUIDE.md)。
+商用说明见 [授权说明.md](授权说明.md)，AI 的写法见 [AI_GUIDE.md](AI_GUIDE.md)。

@@ -523,6 +523,8 @@ def act(win, action: str, data: dict) -> dict:
                 from codedoctor.desktop import i18n
 
                 i18n.set_language(value)
+                if getattr(win, "mac_menu", None) is not None:
+                    win.mac_menu.retitle()
                 if getattr(win, "web", None) is not None:  # the page takes the new language at once: loaded again, same page
                     QTimer.singleShot(150, win.web.view.reload)
             return state(win)
@@ -540,6 +542,11 @@ def act(win, action: str, data: dict) -> dict:
                 if len(text) > limit:
                     raise Refused(t("太长了：最多 {0} 个字。").replace("{0}", str(limit)))
                 digest.write_text(files[part], text)
+            return state(win)
+        if action == "computer_leave":  # a Mac: 去允许, or (without "what") the page asks again how it stands
+            from codedoctor.desktop import macdesk
+
+            macdesk.ask_leave(str(data.get("what") or ""))
             return state(win)
         if action == "open_official":  # the maker's own page, in the user's browser: only these fixed addresses
             url = OFFICIAL.get(data.get("name"))
@@ -894,9 +901,9 @@ def probe(win, what: str, data: dict, done) -> None:
         if res.models:
             lines.append(t("连上了，{0} 毫秒，这个服务有 {1} 个模型").replace("{0}", str(ms)).replace("{1}", str(len(res.models))))
         elif res.models_error:
-            lines.append((t("服务有响应，但没有提供模型列表：") if res.reachable else t("连不上服务：")) + res.models_error[:300])
+            lines.append((t("服务有响应，但没有提供模型列表：") if res.reachable else t("连不上服务：")) + t(res.models_error)[:300])
         if res.chat_error:
-            lines.append(t("调用模型失败：") + res.chat_error[:400])
+            lines.append(t("调用模型失败：") + t(res.chat_error)[:400])
             ok = False
         elif res.tool_calls:
             lines.append(t("模型回复用时 {0} 秒；").replace("{0}", f"{res.latency_ms / 1000:.1f}") + t(TOOL_CN[res.tool_calls]))

@@ -49,6 +49,51 @@ GLYPHS = {  # the drawings each tool's window uses (look.py in the tools folder)
     "游戏": '<rect x="1.8" y="4.6" width="12.4" height="7.4" rx="3.6"/><path d="M5 7.4v2M4 8.4h2"/><circle cx="10.6" cy="7.8" r=".6"/><circle cx="11.8" cy="9.2" r=".6"/>',
     "search": '<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.3 3.3"/>',
 }
+# each small plugin's own drawing, by its id ('p:<id>'), so that a row of them tells apart at a glance; one CodeTools adds later
+# without a drawing here shows its group's
+PLUGIN_GLYPHS = {
+    # 创作
+    'p:logo': '<circle cx="6" cy="6.2" r="4"/><rect x="7.6" y="7.8" width="6.6" height="6.4" rx="1.2"/>',
+    'p:anim': '<circle cx="10.2" cy="8" r="3.6"/><path d="M1.8 5.4h3.4M1.2 8h3M1.8 10.6h3.4"/>',
+    'p:diagram': '<rect x="5.6" y="1.8" width="4.8" height="3.4" rx=".8"/><rect x="1.8" y="10.8" width="4.8" height="3.4" rx=".8"/><rect x="9.4" y="10.8" width="4.8" height="3.4" rx=".8"/><path d="M8 5.2V8M4.2 10.8V8h7.6v2.8"/>',
+    'p:icons': '<rect x="1.8" y="1.8" width="7" height="7" rx="1.8"/><rect x="10.6" y="1.8" width="3.6" height="3.6" rx="1"/><rect x="10.6" y="7.4" width="2.4" height="2.4" rx=".7"/><rect x="1.8" y="10.6" width="3.6" height="3.6" rx="1"/>',
+    'p:sprites': '<rect x="3" y="4.2" width="10" height="6.8" rx=".6"/><path d="M6 7.2h.01M10 7.2h.01M5.2 11v2.6M10.8 11v2.6M5.2 4.2V2.4M10.8 4.2V2.4"/>',
+    'p:texture': '<rect x="1.8" y="1.8" width="12.4" height="12.4" rx="1.2"/><path d="M1.8 6h12.4M1.8 10h12.4M7 1.8V6M4.4 6v4M10.4 6v4M7 10v4.2"/>',
+    'p:color': '<path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c1 0 1.4-.8 1-1.6-.5-1 .2-2 1.3-2h1.6c1.6 0 2.4-1 2.4-2.6 0-3.4-2.8-6.2-6.3-6.2Z"/><circle cx="5" cy="7.2" r=".7"/><circle cx="7.4" cy="4.6" r=".7"/><circle cx="10.6" cy="5.6" r=".7"/>',
+    'p:qr': '<rect x="1.8" y="1.8" width="4.6" height="4.6" rx=".6"/><rect x="9.6" y="1.8" width="4.6" height="4.6" rx=".6"/><rect x="1.8" y="9.6" width="4.6" height="4.6" rx=".6"/><path d="M9.6 9.6h1.8v1.8M14.2 9.6v4.6h-2.6M9.6 13.4v.8"/>',
+    # 开发
+    'p:apitest': '<path d="M2 5.2h10.4M9.8 2.6l2.6 2.6-2.6 2.6M14 10.8H3.6M6.2 8.2l-2.6 2.6 2.6 2.6"/>',
+    'p:sqlite': '<ellipse cx="8" cy="3.8" rx="5.4" ry="2"/><path d="M2.6 3.8v8.4c0 1.1 2.4 2 5.4 2s5.4-.9 5.4-2V3.8M2.6 8c0 1.1 2.4 2 5.4 2s5.4-.9 5.4-2"/>',
+    'p:logs': '<path d="M2 3.4h9M2 6.6h6.4M2 9.8h4"/><circle cx="10.6" cy="10.4" r="2.6"/><path d="m12.5 12.3 1.7 1.7"/>',
+    'p:regex': '<path d="M10.8 2.2v6.4M8 3.8l5.6 3.2M8 7l5.6-3.2"/><circle cx="4" cy="12" r="1.4"/>',
+    'p:dataconv': '<path d="M5 2.4c-1.4 0-2 .6-2 1.8v1.6c0 .9-.5 1.6-1.2 2.2.7.6 1.2 1.3 1.2 2.2v1.6c0 1.2.6 1.8 2 1.8M11 2.4c1.4 0 2 .6 2 1.8v1.6c0 .9.5 1.6 1.2 2.2-.7.6-1.2 1.3-1.2 2.2v1.6c0 1.2-.6 1.8-2 1.8"/><path d="M6 8h3.8M8.6 6.6 10 8 8.6 9.4"/>',
+    'p:bench': '<path d="M2.4 11.6a5.6 5.6 0 1 1 11.2 0"/><path d="m8 11.6 2.8-5"/><path d="M2 14h12"/>',
+    'p:plan': '<path d="M2 1.8v12.4h12.2"/><rect x="4.2" y="3.4" width="5" height="2.2" rx=".6"/><rect x="7" y="6.8" width="6" height="2.2" rx=".6"/><rect x="5.4" y="10.2" width="4.2" height="2.2" rx=".6"/>',
+    # 文件
+    'p:images': '<rect x="4.4" y="4.4" width="9.8" height="8.8" rx="1.2"/><path d="M1.8 11V3c0-.7.5-1.2 1.2-1.2h8.4"/><path d="m4.8 12.8 3-2.8 2 1.8 1.6-1.4 2.6 2.2"/>',
+    'p:tidy': '<path d="M1.8 4.4c0-.6.4-1 1-1h3.1l1.5 1.5h5.8c.6 0 1 .4 1 1v6.2c0 .6-.4 1-1 1H2.8c-.6 0-1-.4-1-1Z"/><path d="m5.6 9.2 1.8 1.8 3.4-3.4"/>',
+    'p:dupes': '<path d="M5.4 4.4V2.6c0-.4.4-.8.8-.8h5.2l2.8 2.8v7c0 .4-.4.8-.8.8h-1.8"/><rect x="2" y="4.4" width="8.2" height="9.8" rx=".8"/><path d="M4.4 8.6h3.4M4.4 10.8h3.4"/>',
+    'p:disk': '<path d="M7.2 2.6a5.8 5.8 0 1 0 6.2 6.2H7.2Z"/><path d="M9.6 1.6v5h5a5.4 5.4 0 0 0-5-5Z"/>',
+    'p:backup': '<path d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8"/><path d="M2.4 2.2v2.6H5"/><path d="M8 5v3.2l2.2 1.4"/>',
+    'p:compare': '<rect x="1.8" y="1.8" width="5.4" height="12.4" rx="1"/><rect x="8.8" y="1.8" width="5.4" height="12.4" rx="1"/><path d="M3.4 6h2.2M10.4 6h2.2M11.5 4.9v2.2M3.4 10h2.2M10.4 10h2.2"/>',
+    'p:finder': '<path d="M8.6 14.2H3.4c-.4 0-.8-.4-.8-.8V2.6c0-.4.4-.8.8-.8h5.2l2.8 2.8v1.8"/><circle cx="10.6" cy="10.2" r="2.4"/><path d="m12.4 12 1.8 1.8"/>',
+    # 科学
+    'p:calc': '<rect x="2.6" y="1.8" width="10.8" height="12.4" rx="1.4"/><path d="M5 4.8h6M5.2 8.4h1.6M9.2 8.4h1.6M5.2 11.4h1.6M9.2 11.4h1.6"/>',
+    'p:circuit': '<path d="M1.6 8h2.6l1-2.6 1.6 5.2 1.6-5.2 1.6 5.2 1-2.6h3.4"/>',
+    'p:logic': '<path d="M3.4 3h4a5 5 0 0 1 0 10h-4Z"/><path d="M1.4 6h2M1.4 10h2M12.4 8h2.2"/>',
+    'p:physics': '<path d="M2 12.8c2-7 6.6-9.4 11.4-4.2" stroke-dasharray="1.2 1.8"/><circle cx="12.6" cy="7.2" r="1.5"/><path d="M1.8 14.2h12.4"/>',
+    # 写作
+    'p:book': '<path d="M8 4c-1.6-1.4-3.8-1.8-6.2-1.6v10c2.4-.2 4.6.2 6.2 1.6 1.6-1.4 3.8-1.8 6.2-1.6v-10C11.8 2.2 9.6 2.6 8 4Z"/><path d="M8 4v10"/>',
+    'p:translate': '<path d="M1.8 3.6h6.4M5 2v1.6M3 3.6c.6 2.6 2.2 4.4 4.4 5.4M7 3.6C6.4 6.4 4.6 8.4 2.2 9.6"/><path d="m8.6 14 2.6-6.4 2.6 6.4M9.6 12h3.2"/>',
+    'p:learn': '<rect x="2" y="4.8" width="10" height="7.6" rx="1.2"/><path d="M4.4 2.6h8.4c.7 0 1.2.5 1.2 1.2v6.2"/><path d="M4.8 8.6h4.4"/>',
+    'p:cite': '<path d="M3 9.4c0-2.4 1-4 3-5M3 9.4h2.8v3.6H3ZM9.4 9.4c0-2.4 1-4 3-5M9.4 9.4h2.8v3.6H9.4Z"/>',
+    'p:notes': '<circle cx="4" cy="4.4" r="1.8"/><circle cx="12" cy="4" r="1.6"/><circle cx="8.6" cy="11.8" r="2"/><path d="m5 5.9 2.6 4.1M11.4 5.4l-2.1 4.5M5.8 4.3h4.6"/>',
+    # 游戏
+    'p:world': '<path d="M1.8 3.8 6 2.2l4 1.6 4.2-1.6v10l-4.2 1.6-4-1.6-4.2 1.6Z"/><path d="M6 2.2v10M10 3.8v10"/>',
+    'p:balance': '<path d="M8 2.2v11.4M4.6 13.8h6.8M2.8 4.4h10.4"/><path d="m2.8 4.4-1.6 4.2h3.2ZM13.2 4.4l-1.6 4.2h3.2Z"/>',
+    'p:film': '<rect x="1.8" y="6.4" width="12.4" height="7.8" rx="1"/><path d="m1.8 6.4 11.4-3.6.7 2.2-11.4 3.6M5.4 5.3l1.6 2.2M9.2 4.1l1.6 2.2"/>',
+}
+GLYPHS.update(PLUGIN_GLYPHS)
 INK, INK2, INK3, RULE, EDGE2 = "#111113", "#5f5f66", "#9a9aa2", "#ededee", "#d6d6db"
 CARD_WIDTH = 200
 TINT = {}  # kept for anything that still reads it; the cards are no longer coloured by tool
@@ -121,7 +166,9 @@ class Card(QFrame):
         f = QFont(FONT_FAMILY)
         if self.big:
             QSvgRenderer(_svg(self.glyph, "#ffffff", 1.5)).render(p, box.adjusted(7, 7, -7, -7))
-        else:  # a small plugin: its first character, so that a row of them tells apart at a glance
+        elif self.glyph.startswith("p:"):  # a small plugin with a drawing of its own
+            QSvgRenderer(_svg(self.glyph, INK, 1.4)).render(p, box.adjusted(7, 7, -7, -7))
+        else:  # a small plugin without one: its first character, so that a row of them tells apart at a glance
             f.setPixelSize(13)
             f.setWeight(QFont.DemiBold)
             p.setFont(f)
@@ -303,7 +350,8 @@ class PluginsPage(QWidget):
         groups: dict = {}
         for p in self.plugins or []:
             if not needle or needle in f"{p['id']} {p['name']} {p['blurb']}".lower():
-                groups.setdefault(p["group"], []).append((p["name"], p["blurb"], p["group"], lambda i=p["id"]: makers.open_app("codetools", i)))
+                own = f"p:{p['id']}" if f"p:{p['id']}" in GLYPHS else p["group"]  # its own drawing, else its group's
+                groups.setdefault(p["group"], []).append((p["name"], p["blurb"], own, lambda i=p["id"]: makers.open_app("codetools", i)))
         for group, entries in groups.items():
             section(locale.t(group), group, entries, False)
         if not shown:

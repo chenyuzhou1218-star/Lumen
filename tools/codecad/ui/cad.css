@@ -1,0 +1,3 @@
+.cad-form { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 16px; } .cad-form > .btn.primary { height: 38px; }
+.cad-facts { border-top: 1px solid var(--rule); margin: 0 -14px; } .cad-view { flex: 1; min-height: 0; width: 100%; height: 100%; cursor: grab; background: var(--well); touch-action: none; } .cad-view:active { cursor: grabbing; }
+.tick.small { font-size: 12.5px; color: var(--ink2); padding-right: 6px; } .cad-slim { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; } .cad-slim > .card { flex: none; height: auto; } .cad-slim > .card:first-child { height: 300px; }

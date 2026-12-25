@@ -174,7 +174,9 @@ def test_settings_keep_secrets_in_the_store_and_never_show_them(home):
 
     win = type("W", (), {"cfg": type("C", (), {"name": "site"})()})()
     assert "error" in web_notify.act(win, "notify_secret", {"channel": "telegram", "value": "not a token"})
-    assert web_notify.act(win, "notify_secret", {"channel": "telegram", "value": TOKEN}) == {"note": "已保存到 Windows 凭据管理器"}
+    from codedoctor.desktop import here
+
+    assert web_notify.act(win, "notify_secret", {"channel": "telegram", "value": TOKEN}) == {"note": here.words("已保存到 Windows 凭据管理器", "zh")}
     assert home["telegram"] == TOKEN
     assert "error" in web_notify.act(win, "notify_secret", {"channel": "wecom", "value": "http://x"})
     web_notify.act(win, "notify_code", {})

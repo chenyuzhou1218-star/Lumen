@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', 'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
-NUMBER = re.compile(r'^[-+]?[¥$€£]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*%?$')
+NUMBER = re.compile(r'^[-+]?[¥￥$€£]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*%?$')
 DATE = re.compile(r'^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$')
 MISSING = {'', 'na', 'n/a', 'null', 'none', 'nan', '-', '--', '无', '空'}
 
@@ -35,7 +35,7 @@ def _value(text):
     if s.lower() in MISSING:
         return None
     if NUMBER.match(s):
-        n = float(re.sub(r'[,¥$€£\s%]', '', s))
+        n = float(re.sub(r'[,，¥￥$€£\s%％]', '', s))
         n = n / 100 if s.endswith('%') else n
         return int(n) if n.is_integer() and '.' not in s and '%' not in s else n
     if DATE.match(s):
@@ -274,9 +274,19 @@ class Table:
         return Table(self.columns, [r[:i] + [mapping.get(r[i], r[i])] + r[i + 1:] for r in self.rows], self.source)
 
     def month(self, name: str, new: str = '月份') -> 'Table':
-        """A column of dates gets a column of 2026-03."""
+        """A column of dates gets a column of 2026-03. A cell that is not a date gets none."""
         i = self._at(name)
-        return Table(self.columns + [new], [r + [str(r[i])[:7] if r[i] is not None else None] for r in self.rows], self.source)
+        return Table(self.columns + [new], [r + [str(r[i])[:7] if isinstance(r[i], (date, datetime)) else None] for r in self.rows], self.source)
+
+    def period(self, name: str, new: str = '时间') -> 'Table':
+        """Dates as days, months or years, whichever gives a line worth looking at (up to about 60 points)."""
+        i = self._at(name)
+        days = [r[i] for r in self.rows if isinstance(r[i], (date, datetime))]
+        if not days:
+            raise DataError(f'{name} 里没有能认出来的日期')
+        span = (_plain_day(_biggest(days, key=_plain_day)) - _plain_day(_smallest(days, key=_plain_day))).days
+        cut = 10 if span <= 62 else 7 if span <= 366 * 6 else 4
+        return Table(self.columns + [new], [r + [str(r[i])[:cut] if isinstance(r[i], (date, datetime)) else None] for r in self.rows], self.source)
 
     def join(self, other: 'Table', on: str, other_on: str | None = None) -> 'Table':
         """Every row here, with the matching row of the other table; a row with no match keeps blanks."""
@@ -313,6 +323,10 @@ _smallest = min
 _sum = sum
 
 
+def _plain_day(d):
+    return d.date() if isinstance(d, datetime) else d
+
+
 def _tidy(v):
     return round(v, 10) if isinstance(v, float) else v
 
@@ -342,6 +356,8 @@ def read(path, sheet=None, header_row=0) -> Table:
         while text in names:
             text += '_2'
         names.append(text)
+    wide = max([len(names)] + [len(r) for r in rows])
+    names += [f'列{i + 1}' for i in range(len(names), wide)]   # rows longer than the header: their cells are kept, not cut off
     width = len(names)
     clean = [[_value(c) for c in (list(r) + [None] * width)[:width]] for r in rows]
     return Table(names, clean, path.name)
@@ -372,12 +388,12 @@ def profile(t: Table) -> dict:
             if text:
                 warnings.append(f'{name} 是数字列，但有 {len(text)} 个不是数字（如 {text[0]!r}）：它们不会被算进合计。')
             if len(nums) >= 12:
-                q = statistics.quantiles(nums, n=4)
+                q, middle = statistics.quantiles(nums, n=4), info['median']  # worked out once: per value it took minutes on 100,000 rows
                 spread = q[2] - q[0]
                 far = [v for v in nums if spread and (v < q[0] - 3 * spread or v > q[2] + 3 * spread)]
                 if far:
                     info['far_values'] = len(far)
-                    warnings.append(f'{name} 有 {len(far)} 个离群的值（最远 {_biggest(far, key=lambda v: abs(v - statistics.median(nums))):g}）：是真的，还是录错了？')
+                    warnings.append(f'{name} 有 {len(far)} 个离群的值（最远 {_biggest(far, key=lambda v: abs(v - middle)):g}）：是真的，还是录错了？')
         elif dates:
             info['kind'] = 'date'
             info.update(first=str(_smallest(dates)), last=str(_biggest(dates)))

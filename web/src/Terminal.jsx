@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Icon } from './icons.jsx';
-import { t } from './i18n.js';
+import { command, shell, t } from './i18n.js';
 
-/* The terminal on the right: PowerShell in a real console (desktop/conpty.py, run by web_dock.py), drawn by xterm.js -
+/* The terminal on the right: PowerShell in a real console (desktop/conpty.py, run by web_dock.py; on Linux and macOS the
+   user's own shell, desktop/posixpty.py), drawn by xterm.js -
    its own banner, prompt, colours, Tab completion and arrow keys, as in Windows Terminal. White in the light mode and
    black in the dark one, like every page; the size of its text is the user's (设置 → 外观). What the team ran is listed
    above it, apart from the user's own shell. */
@@ -19,7 +20,7 @@ const THEMES = {
     brightBlack: '#7f7f8a', brightRed: '#ff7b84', brightGreen: '#a5e075', brightYellow: '#f0d28c', brightBlue: '#7cc0ff', brightMagenta: '#d793ec',
     brightCyan: '#6fcfd8', brightWhite: '#ffffff' },
 };
-const FONT = '"Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace';
+const FONT = '"Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Microsoft YaHei UI", "Noto Sans Mono", "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace';
 
 export function Terminal({ api, prefs, close }) {
   const host = useRef(null);
@@ -36,6 +37,7 @@ export function Terminal({ api, prefs, close }) {
       theme: THEMES[mode], allowProposedApi: false, convertEol: false, rightClickSelectsWord: false, macOptionIsMeta: false });
     term.current = x;
     x.open(host.current);
+    let told = '';
     const fit = () => {
       const el = host.current;
       const cell = x._core && x._core._renderService && x._core._renderService.dimensions.css.cell;
@@ -45,22 +47,23 @@ export function Terminal({ api, prefs, close }) {
       const h = el.clientHeight - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom);
       const cols = Math.max(20, Math.floor(w / cell.width));
       const rows = Math.max(5, Math.floor(h / cell.height));
-      if (cols !== x.cols || rows !== x.rows) {
-        x.resize(cols, rows);
-        api.termResize(cols, rows);
-      }
+      if (told === `${cols} ${rows}`) return;
+      told = `${cols} ${rows}`;
+      if (cols !== x.cols || rows !== x.rows) x.resize(cols, rows);
+      api.termResize(cols, rows);
     };
     refit.current = fit;
     const ro = new ResizeObserver(() => fit());
     ro.observe(host.current);
     x.onData((data) => api.termInput(data));
     x.attachCustomKeyEventHandler((e) => {
-      // Ctrl+C copies when something is selected (as Windows Terminal does); Ctrl+V pastes
-      if (e.type === 'keydown' && e.ctrlKey && (e.key === 'c' || e.key === 'C') && x.hasSelection()) { api.copy(x.getSelection()); x.clearSelection(); return false; }
-      if (e.type === 'keydown' && e.ctrlKey && (e.key === 'v' || e.key === 'V')) return false; // the browser's own paste event types it
+      // Ctrl+C copies when something is selected (as Windows Terminal does); Ctrl+V pastes. On a Mac Command does, and Ctrl+C always stops
+      if (e.type === 'keydown' && command(e) && (e.key === 'c' || e.key === 'C') && x.hasSelection()) { api.copy(x.getSelection()); x.clearSelection(); return false; }
+      if (e.type === 'keydown' && command(e) && (e.key === 'v' || e.key === 'V')) return false; // the browser's own paste event types it
       return true;
     });
     let alive = true;
+    fit(); // told before termState, which starts the shell: zsh fills its first line to the end of the window
     api.termState().then((s) => {
       if (!alive || !s) return;
       if (s.log) x.write(s.log);
@@ -95,11 +98,15 @@ export function Terminal({ api, prefs, close }) {
     for (let i = Math.max(0, buf.length - 40); i < buf.length; i += 1) lines.push(buf.getLine(i).translateToString(true));
     return lines.join('\n').replace(/\n+$/, '');
   };
+  const clear = () => {
+    if (term.current) term.current.clear();
+    if (shell() === 'PowerShell') { api.termInput('\x1b'); api.termInput('cls\r'); } else api.termInput('\x0c'); // Ctrl+L: bash, zsh, fish
+  };
   const last = ran[ran.length - 1];
   return (
     <section className={`term ${mode}`}>
       <header className="term-head">
-        <Icon name="terminal" size={14} /><b>{t('终端')}</b><span>PowerShell</span>
+        <Icon name="terminal" size={14} /><b>{t('终端')}</b><span>{shell()}</span>
         <span className="grow" />
         {last && (
           <button className="ran" onClick={() => setShowRan(!showRan)} title={t('AI 运行过的命令')}>
@@ -107,7 +114,7 @@ export function Terminal({ api, prefs, close }) {
           </button>
         )}
         <button onClick={() => api.termToChat(picked())} title={t('把选中的（或最近的输出）发给 Lumen')} aria-label={t('发给 Lumen')}><Icon name="send" size={14} /></button>
-        <button onClick={() => { term.current && term.current.clear(); api.termInput('\x1b'); api.termInput('cls\r'); }} title={t('清屏')} aria-label={t('清屏')}><Icon name="archive" size={14} /></button>
+        <button onClick={clear} title={t('清屏')} aria-label={t('清屏')}><Icon name="archive" size={14} /></button>
         <button onClick={() => api.termInterrupt()} title={t('停止正在运行的命令') + ' · Ctrl+C'} aria-label={t('停止')}><Icon name="stop" size={13} /></button>
         <button onClick={close} title={t('关闭终端')} aria-label={t('关闭终端')}><Icon name="close" size={13} /></button>
       </header>

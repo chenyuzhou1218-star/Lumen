@@ -1,0 +1,10 @@
+#!/bin/sh
+# After Lumen's files are gone: its AppArmor rule. The user's projects, chats and settings (~/.codedoctor) are left alone.
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    if [ -e /etc/apparmor.d/lumen ]; then
+        [ -d /sys/kernel/security/apparmor ] && /usr/sbin/apparmor_parser -R /etc/apparmor.d/lumen 2>/dev/null || true
+        rm -f /etc/apparmor.d/lumen
+    fi
+fi
+exit 0

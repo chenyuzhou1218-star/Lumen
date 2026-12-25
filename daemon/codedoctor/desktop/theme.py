@@ -12,8 +12,9 @@ import re
 APP_NAME = "Lumen"  # the name the window shows (renamed from Code Doctor, 2026-11-03)
 import sys as _sys
 
-FONT_FAMILY = "PingFang SC" if _sys.platform == "darwin" else "Microsoft YaHei UI"  # Qt falls back to a CJK font elsewhere
-MONO_FAMILY = "Menlo, Monaco" if _sys.platform == "darwin" else "Cascadia Mono, Consolas"
+FONT_FAMILY = "PingFang SC" if _sys.platform == "darwin" else "Noto Sans CJK SC" if _sys.platform.startswith("linux") else "Microsoft YaHei UI"  # Qt falls back to a CJK font elsewhere
+MONO_FAMILY = "Menlo, Monaco" if _sys.platform == "darwin" else ("Noto Sans Mono, DejaVu Sans Mono, monospace"
+                                                                 if _sys.platform.startswith("linux") else "Cascadia Mono, Consolas")
 
 C = {
     "bg": "#ffffff",

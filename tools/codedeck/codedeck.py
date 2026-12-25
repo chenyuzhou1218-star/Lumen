@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import right_python
 
-right_python.use('playwright', 'PIL')
+right_python.use('PySide6', 'PIL')
 
 import argparse
-import base64
 from html import escape
 import json
-import mimetypes
 from pathlib import Path
 import re
 import sys
@@ -25,10 +23,14 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'kit'))
 
-import charts  # noqa: E402
+import deckcharts  # noqa: E402
+from deckpage import Stop, _data_uri, compose, deck_html, english, read_json, ready_picture  # noqa: E402
+import docx  # noqa: E402
 import layout  # noqa: E402
 import markdown  # noqa: E402
-import office  # noqa: E402
+import measure  # noqa: E402
+import pdfshots  # noqa: E402
+import pptx  # noqa: E402
 
 DECK = {'title': '演示标题', 'theme': '清爽', 'slides': [
     {'kind': 'title', 'title': '演示标题', 'subtitle': '一句话说明这次要讲什么'},
@@ -44,27 +46,20 @@ DECK_EN = {'title': 'Presentation title', 'theme': '清爽', 'slides': [  # the 
 DOC_EN = '# Document title\n\nA first paragraph saying what this document is for.\n\n## First part\n\n- Point one\n- Point two\n\n## Second part\n\n| Item | Note |\n|---|---|\n| A | First |\n| B | Second |\n'
 
 
-def english() -> bool:
-    """Whether what is written for the person (a new deck, the speaker notes) is in English: LUMEN_LANG, else the window's preference."""
-    try:
-        import i18n
-        return i18n.language() != 'zh'
-    except ImportError:
-        return False
-
-
-CHARTS = {'bar': charts.bar, 'hbar': charts.hbar, 'line': charts.line, 'donut': charts.donut}
 DOC_CSS = """
-@page{size:A4;margin:22mm 20mm}*{box-sizing:border-box}body{margin:0;font:11.5pt/1.7 'Microsoft YaHei',system-ui,sans-serif;color:#1c1f26}main{max-width:780px;margin:0 auto;padding:30px 20px}
-h1{font-size:26pt;line-height:1.25;margin:0 0 16px}h2{font-size:17pt;margin:28px 0 8px}h3{font-size:13.5pt;margin:20px 0 6px}p{margin:8px 0}table{border-collapse:collapse;width:100%;margin:12px 0}
-th,td{border:1px solid #bfc4ce;padding:6px 10px;text-align:left;vertical-align:top}th{background:#e9edf4}blockquote{margin:12px 0;padding:6px 16px;border-left:3px solid #2f6fed;font-style:italic}
-pre{background:#f2f2f2;padding:10px 12px;font:10pt/1.5 Consolas,monospace;white-space:pre-wrap}code{font-family:Consolas,monospace;background:#eee;padding:0 3px}img{max-width:100%;display:block;margin:0 auto}figure{margin:14px 0}.break{break-after:page}
+@page{size:A4;margin:22mm 20mm 20mm;@top-left{content:"%(head)s";font:8.5pt %(font)s;color:%(ink2)s;border-bottom:.6pt solid %(line)s;padding-bottom:5pt;margin-bottom:7mm;width:100%%;vertical-align:bottom}@bottom-center{content:counter(page) " / " counter(pages);font:8.5pt %(font)s;color:%(ink2)s}}
+@page cover{@top-left{content:none;border:0}@bottom-center{content:none}}
+*{box-sizing:border-box}body{margin:0;font:10.5pt/1.72 %(font)s;color:%(ink)s}main{max-width:760px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:26pt;line-height:1.28;margin:0 0 14pt}h2{font-size:17pt;line-height:1.35;margin:24pt 0 7pt}h3{font-size:13.5pt;margin:17pt 0 5pt}h4{font-size:11.5pt;margin:13pt 0 4pt}h5,h6{font-size:10.5pt;color:%(ink2)s;margin:11pt 0 3pt}h1,h2,h3,h4,h5,h6{break-after:avoid}
+p{margin:0 0 7pt;orphans:2;widows:2}.sub{font-size:14pt;color:%(ink2)s;margin:0 0 14pt}a{color:%(accent)s}ul,ol{margin:0 0 7pt;padding-left:1.7em}li{margin:0 0 3pt}li>ul,li>ol{margin:3pt 0 0}.task{list-style:none;margin-left:-1.35em}.box{margin-right:.45em}
+table{border-collapse:collapse;width:100%%;margin:10pt 0 14pt;font-size:10pt;line-height:1.5;border-top:1pt solid %(ink)s;border-bottom:1pt solid %(ink)s}thead{display:table-header-group}tr{break-inside:avoid}th,td{border-bottom:.6pt solid %(line)s;padding:5pt 8pt;text-align:left;vertical-align:middle}
+th{background:%(soft)s;font-weight:700}th.right,td.right{text-align:right}th.center,td.center{text-align:center}blockquote{margin:8pt 0 10pt;padding:1pt 0 1pt 12pt;border-left:2.4pt solid %(muted)s;color:%(ink2)s}
+pre{background:#f5f6f8;padding:8pt 10pt;border-radius:3pt;font:9.5pt/1.5 Consolas,Menlo,'Noto Sans Mono CJK SC',monospace;white-space:pre-wrap;overflow-wrap:anywhere}code{font-family:Consolas,monospace;font-size:.95em;background:#f1f2f4;padding:0 .25em;border-radius:2pt}hr{border:0;border-top:.6pt solid %(line)s;margin:14pt 0}
+figure{margin:10pt 0 12pt;text-align:center;break-inside:avoid}img{max-width:100%%;max-height:200mm}figcaption{font-size:9pt;color:%(ink2)s;margin-top:4pt}.missing{background:%(soft)s;color:%(ink2)s;padding:18pt}.break{break-after:page}
+.cover{page:cover;min-height:240mm;display:flex;flex-direction:column;justify-content:space-between;break-after:page;padding-top:52mm}.cover h1{font-size:32pt}.cover .note{color:%(ink2)s;font-size:12pt;line-height:1.9}
+.toc{break-after:page}.toc h2{margin-top:0}.toc a{display:flex;gap:6pt;color:inherit;text-decoration:none;padding:2.5pt 0}.toc a:before{content:"";order:1;flex:1;border-bottom:1.2pt dotted %(muted)s;transform:translateY(-5pt)}.toc a b{order:2;font-weight:400}.toc .l1{font-weight:700}.toc .l2{padding-left:1.6em}.toc .l3{padding-left:3.2em}
 @media print{main{max-width:none;padding:0}}
 """
-
-
-class Stop(Exception):
-    """An answer with ok:false."""
 
 
 def say(obj: dict) -> None:
@@ -89,77 +84,12 @@ def cmd_init(a) -> dict:
 
 
 def cmd_schema(_a) -> dict:
-    return {'ok': True, 'guide': (ROOT / 'AI_GUIDE.md').read_text(encoding='utf-8'), 'themes': list(layout.THEMES), 'slide_kinds': list(layout.KINDS), 'chart_types': list(CHARTS)}
-
-
-def chart_svg(spec: dict, width: int, height: int) -> str:
-    fn = CHARTS.get(spec.get('type', 'bar'))
-    if fn is None:
-        raise Stop(f'没有 {spec.get("type")} 这种图：有 {", ".join(CHARTS)}')
-    kw = {'title': spec.get('title', ''), 'width': width}
-    if spec.get('type') != 'hbar':
-        kw['height'] = height
-    return fn(spec.get('labels', []), spec.get('values', {}), **kw)
-
-
-def _data_uri(path: Path) -> str:
-    kind = mimetypes.guess_type(path.name)[0] or 'image/png'
-    return f'data:{kind};base64,{base64.b64encode(path.read_bytes()).decode("ascii")}'
-
-
-def _thing_html(t: dict, index: int, folder: Path) -> str:
-    box = f'left:{t["x"]}px;top:{t["y"]}px;width:{t["w"]}px;height:{t["h"]}px'
-    if t['kind'] == 'rect':
-        return f'<div style="{box};background:{t["fill"]};border-radius:{t.get("radius", 0)}px"></div>'
-    if t['kind'] == 'text':
-        paras = ''
-        for p in t['paras']:
-            if not p.get('text'):
-                continue
-            style = f'font-size:{p.get("size", 20)}px;color:{p.get("color", "#000")};text-align:{p.get("align", "left")};margin:0 0 {p.get("space", 0)}px;font-weight:{700 if p.get("bold") else 400}'
-            if p.get('bullet') or p.get('indent'):
-                style += ';padding-left:1.3em'
-            mark = '<span class="dot">•</span>' if p.get('bullet') else ''
-            paras += f'<p style="{style}">{mark}{escape(p["text"])}</p>'
-        align = {'middle': 'center', 'bottom': 'flex-end'}.get(t.get('valign'), 'flex-start')
-        return f'<div class="text" data-fit="{index}" style="{box};justify-content:{align}"><div class="inner">{paras}</div></div>'
-    if t['kind'] == 'image':
-        path = folder / t.get('path', '')
-        if not path.is_file():
-            return f'<div class="missing" style="{box}">缺图片：{escape(t.get("path", ""))}</div>'
-        t['file'] = str(path)
-        return f'<img style="{box};object-fit:cover;border-radius:{t.get("radius", 0)}px" src="{_data_uri(path)}" alt="">'
-    if t['kind'] == 'chart':
-        return f'<div class="chart" data-chart="{index}" style="{box}">{chart_svg(t["chart"], int(t["w"] / 1.45), int(t["h"] / 1.45))}</div>'  # drawn small and shown big: its words are read across a room
-    if t['kind'] == 'table':
-        th = t['theme']
-        rows = ''
-        for ri, row in enumerate(t['rows']):
-            bg = th['dark'] if ri == 0 else th['soft'] if ri % 2 == 0 else th['bg']
-            color = th['on_dark'] if ri == 0 else th['ink']
-            rows += '<tr>' + ''.join(f'<td style="background:{bg};color:{color};font-weight:{700 if ri == 0 else 400}">{escape(str(c))}</td>' for c in row) + '</tr>'
-        return f'<div class="text" data-fit="{index}" style="{box}"><table>{rows}</table></div>'
-    return ''
-
-
-def deck_html(slides: list, title: str, folder: Path) -> str:
-    pages = []
-    for bg, things in slides:
-        inner = ''.join(_thing_html(t, i, folder) for i, t in enumerate(things))
-        pages.append(f'<section class="slide" style="background:{bg}">{inner}</section>')
-    css = """
-    @page{size:1280px 720px;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#2a2c33}
-    body{font-family:'Microsoft YaHei','PingFang SC',system-ui,sans-serif;line-height:1.35}.slide{position:relative;width:1280px;height:720px;overflow:hidden;margin:0 auto 16px;break-after:page}
-    .slide>*{position:absolute}.text{display:flex;flex-direction:column;overflow:hidden}.inner{width:100%}.inner p{position:relative}.dot{position:absolute;left:.15em}
-    .slide table{border-collapse:collapse;width:100%;font-size:24px}.slide td{padding:13px 18px;line-height:1.3}.chart svg{width:100%;height:100%;max-width:none}.missing{background:#fde8e6;color:#a02c22;display:flex;align-items:center;justify-content:center}
-    @media print{body{background:none}.slide{margin:0}}
-    """
-    return f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>{escape(title)}</title><style>{css}</style></head><body>{"".join(pages)}</body></html>'
+    return {'ok': True, 'guide': (ROOT / 'AI_GUIDE.md').read_text(encoding='utf-8'), 'themes': list(layout.THEMES), 'fonts': list(measure.FONTS), 'slide_kinds': list(layout.KINDS), 'chart_types': list(deckcharts.TYPES)}
 
 
 FIT_JS = """() => [...document.querySelectorAll('.slide')].flatMap((slide, n) =>
-  [...slide.querySelectorAll('[data-fit]')].filter((b) => b.scrollHeight > b.clientHeight + 2 || b.scrollWidth > b.clientWidth + 2)
-    .map((b) => ({slide: n + 1, over: b.scrollHeight - b.clientHeight, text: b.textContent.slice(0, 30)})))"""
+  [...slide.querySelectorAll('[data-fit]')].map((b) => { const box = b.getBoundingClientRect(), kids = [...b.children].map((k) => k.getBoundingClientRect());
+    return {slide: n + 1, over: Math.round(Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) - box.height), text: b.textContent.slice(0, 24)}; }).filter((x) => x.over > 5))"""
 
 
 def _cached(html_path: Path, folder: Path, name: str, slides: list | None, width: int, height: int) -> dict | None:
@@ -178,14 +108,6 @@ def _cached(html_path: Path, folder: Path, name: str, slides: list | None, width
     files = [out / f'{name}.pdf', *[folder / p for p in info.get('pictures', [])]]
     if not all(p.is_file() for p in files):
         return None
-    if slides is not None:
-        for i, (_bg, things) in enumerate(slides):
-            for k, t in enumerate(things):
-                if t['kind'] == 'chart':
-                    pic = out / f'chart_{i + 1}_{k}.png'
-                    if not pic.is_file():
-                        return None
-                    t['file'] = str(pic)
     return {'pictures': info.get('pictures', []), 'warnings': info.get('warnings', [])}
 
 
@@ -202,121 +124,168 @@ def _browser_work(html_path: Path, folder: Path, name: str, slides: list | None,
             key = hashlib.sha1(f'{width}x{height}'.encode() + html_path.read_bytes()).hexdigest()
             (folder / 'out' / f'.{name}.shots').write_text(key + '\n' + json.dumps({'pictures': res['pictures'], 'warnings': res.get('warnings', [])}, ensure_ascii=False), encoding='utf-8')
         return res
-    except Exception as e:  # noqa: BLE001 (playwright raises its own kinds, not only RuntimeError)
+    except Exception as e:  # noqa: BLE001 (whatever goes wrong with it, the deck is made)
         return {'pictures': [], 'warnings': [f'PDF 和图片没有做成：{type(e).__name__}: {str(e)[:200]}'], 'failed': True}
 
 
 def _browser_run(html_path: Path, folder: Path, name: str, slides: list | None, width: int, height: int) -> dict:
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        return {'warnings': ['这个 Python 里没有 playwright：没有 PDF 和图片'], 'failed': True}
+    from pageshot import Page
+
     out = folder / 'out'
     answer: dict = {'pictures': [], 'warnings': []}
-    with sync_playwright() as pw:
-        browser = None
-        for channel in ('msedge', 'chrome', None):
-            try:
-                browser = pw.chromium.launch(channel=channel, headless=True) if channel else pw.chromium.launch(headless=True)
-                break
-            except Exception:  # noqa: BLE001 (not here: the next one)
-                continue
-        if browser is None:
-            return {'warnings': ['没有找到 Edge 或 Chrome：没有 PDF 和图片'], 'failed': True}
-        try:
-            page = browser.new_page(viewport={'width': width, 'height': height})
-            page.goto(html_path.as_uri())
-            page.wait_for_timeout(200)
-            if slides is not None:
-                page.pdf(path=str(out / f'{name}.pdf'), width='1280px', height='720px', print_background=True)
-                for over in page.evaluate(FIT_JS):
-                    answer['warnings'].append(f'第 {over["slide"]} 页放不下，多了 {over["over"]} 像素：{over["text"]}')
-                sections = page.query_selector_all('.slide')
-                for i, sec in enumerate(sections):
-                    say({'event': 'progress', 'at': f'第 {i + 1} / {len(sections)} 页'})
-                    shot = out / f'page_{i + 1:02d}.png'
-                    sec.screenshot(path=str(shot))
-                    answer['pictures'].append(f'out/page_{i + 1:02d}.png')
-                    for k, t in enumerate(slides[i][1]):
-                        if t['kind'] == 'chart':
-                            el = sec.query_selector(f'[data-chart="{k}"]')
-                            if el is not None:
-                                pic = out / f'chart_{i + 1}_{k}.png'
-                                el.screenshot(path=str(pic))
-                                t['file'] = str(pic)
-            else:
-                page.pdf(path=str(out / f'{name}.pdf'), format='A4', print_background=True)
-                count = page.evaluate('Math.ceil(document.documentElement.scrollHeight / 1000)')
-                for i in range(min(count, 6)):
-                    shot = out / f'page_{i + 1:02d}.png'
-                    page.evaluate(f'window.scrollTo(0, {i * 1000})')
-                    page.screenshot(path=str(shot), clip=None)
-                    answer['pictures'].append(f'out/page_{i + 1:02d}.png')
-        finally:
-            browser.close()
+    with Page(width, height, scale=1.5) as page:
+        page.goto(html_path)
+        if slides is None:
+            page.pdf(out / f'{name}.pdf', css=True)
+            return answer
+        page.pdf(out / f'{name}.pdf', width='1280px', height='720px')
+        for over in page.evaluate(FIT_JS):
+            answer['warnings'].append(f'第 {over["slide"]} 页放不下，多了 {over["over"]} 像素：{over["text"]}')
+        page.style('.play{display:none}.slide{box-shadow:none!important}')
+        say({'event': 'progress', 'at': f'{len(slides)} 页的图片'})
+        names = [f'page_{i + 1:02d}.png' for i in range(int(page.evaluate('document.querySelectorAll(".slide").length')))]
+        page.elements('.slide', [out / n for n in names])
+        answer['pictures'] = [f'out/{n}' for n in names]
     return answer
 
 
-def _notes_deck(data: dict, slides: list) -> list:
+def word_count(text: str) -> int:
+    return len(re.findall(r'[一-鿿]|[A-Za-z0-9]+', text))
+
+
+def _notes_deck(slides: list) -> list:
+    """What a second reader would say about the slides, in words."""
     out = []
-    for i, s in enumerate(data['slides'], 1):
-        words = office.word_count(json.dumps(s, ensure_ascii=False))
-        if words > 90:
+    for i, s in enumerate(slides, 1):
+        words = word_count(json.dumps({k: v for k, v in s.items() if k not in ('notes', 'kind', 'image')}, ensure_ascii=False))
+        if s.get('kind', 'points') in ('points', 'two', 'cards', 'image') and words > 170:
             out.append(f'第 {i} 页有 {words} 个字词，太满了：一页讲一件事。')
-        points = s.get('points') or []
+        points = layout.many(s.get('points'))
         if len(points) > 6:
             out.append(f'第 {i} 页有 {len(points)} 条，最多 6 条。')
-    if len(slides) > 2 and not any(s.get('kind') == 'title' for s in data['slides']):
+        if s.get('kind', 'points') not in ('title', 'end', 'big', 'quote', 'hero', 'agenda') and not layout.words(s.get('title')):
+            out.append(f'第 {i} 页没有标题。')
+    if len(slides) > 2 and not any(s.get('kind') == 'title' for s in slides):
         out.append('没有标题页。')
     return out
+
+
+def build_deck(folder: Path, out: Path) -> dict:
+    data = read_json(folder / 'deck.json')
+    made = compose(folder, data)
+    pages, title = made['pages'], layout.words(data.get('title')).replace('\n', ' ')
+    html_path = out / 'deck.html'
+    html_path.write_text(deck_html(made, title), encoding='utf-8')
+    book = pptx.Book(made['theme'], made['font'], title, layout.words(data.get('company')), layout.words(data.get('author')), english())
+    for i, p in enumerate(pages, 1):
+        book.add(i, p['slide'].get('kind', 'points'), p['bg'], p['things'], layout.words(p['slide'].get('notes')))
+    try:
+        book.save(out / 'deck.pptx', len(pages))
+    except PermissionError as e:
+        raise Stop('deck.pptx 正开着：先在 PowerPoint 或 WPS 里关掉它，再生成一次') from e
+    slides = [p['slide'] for p in pages]
+    res = _browser_work(html_path, folder, 'deck', slides, 1280, 720)
+    said = [f"## {'Slide ' + str(i) if english() else '第 ' + str(i) + ' 页'} {s.get('title', '')}\n\n{s['notes']}\n" for i, s in enumerate(slides, 1) if s.get('notes')]
+    if said:
+        (out / ('speaker-notes.md' if english() else '讲稿.md')).write_text('\n'.join(said), encoding='utf-8')
+    files = ['out/deck.pptx', 'out/deck.html'] + (['out/deck.pdf'] if (out / 'deck.pdf').is_file() and not res.get('failed') else [])
+    return {'ok': True, 'output': 'out/deck.pptx', 'files': files, 'pages': len(pages), 'pictures': res.get('pictures', []), 'warnings': _notes_deck(slides) + [f'第 {i} 页{w}' for i, p in enumerate(pages, 1) for w in p['warnings']] + res.get('warnings', [])}
+
+
+def heading_pages(pdf: Path) -> dict:
+    """{heading number: page} read from the PDF's bookmarks, for the table of contents. Empty when no reader for PDF is here."""
+    libs = ROOT.parent / 'codepdf' / 'libs'
+    if libs.is_dir() and str(libs) not in sys.path:
+        sys.path.append(str(libs))
+    try:
+        from pypdf import PdfReader
+        reader, out = PdfReader(str(pdf)), []
+
+        def walk(items):
+            for x in items:
+                walk(x) if isinstance(x, list) else out.append(reader.get_destination_page_number(x) + 1)
+        walk(reader.outline)
+        return dict(enumerate(out))
+    except Exception:  # noqa: BLE001 (the contents then have links and no page numbers)
+        return {}
+
+
+def build_doc(folder: Path, out: Path) -> dict:
+    try:
+        text = (folder / 'doc.md').read_text(encoding='utf-8-sig')
+    except UnicodeDecodeError as e:
+        raise Stop('doc.md 要存成 UTF-8 编码') from e
+    info, rest = markdown.front(text)
+    blocks = markdown.parse(rest)
+    if not blocks:
+        raise Stop('doc.md 还是空的')
+    theme = layout.THEMES.get(info.get('theme') or '清爽')
+    font = info.get('font') or '微软雅黑'
+    if theme is None or font not in measure.FONTS:
+        raise Stop(f'doc.md 开头的 theme 可以是 {", ".join(layout.THEMES)}；font 可以是 {", ".join(measure.FONTS)}')
+    if layout.on(theme['bg']) == '#ffffff':         # a dark theme is for a screen; paper is white
+        theme = {**theme, 'bg': '#ffffff', 'ink': '#1a1d24', 'ink2': '#5b6577', 'soft': '#f3f5f8', 'line': '#dfe4ec', 'muted': '#c3cad6'}
+    tops = [b for b in blocks if b['kind'] == 'heading']
+    title = info.get('title') or (markdown.plain(tops[0]['inline']) if tops else folder.name)
+    warnings, pictures = [], {}
+    for b in blocks:
+        if b['kind'] == 'image' and b['path'] not in pictures:
+            got, bad = ready_picture(folder, b['path'], 2000)
+            pictures[b['path']] = got
+            if bad:
+                warnings.append(bad)
+    heads = markdown.headings(blocks)
+    wants = markdown.yes(info.get('toc', ''))
+    cover = markdown.yes(info.get('cover', ''))
+    css = DOC_CSS % {**theme, 'font': measure.FONTS[font][1] + ',system-ui,sans-serif', 'head': (info.get('header') or ' · '.join(x for x in (info.get('company'), title) if x)).replace('\\', '').replace('"', '\\"')}
+
+    def page(numbers: dict) -> str:
+        rows = ''.join(f'<a class="l{lv}" href="#h{k}">{escape(t)}<b>{numbers.get(k, "")}</b></a>' for k, (_i, lv, t) in enumerate(heads) if lv <= 3)
+        toc = f'<nav class="toc"><h2>{"Contents" if english() else "目录"}</h2>{rows}</nav>' if rows else ''
+        shown = blocks[1:] if cover and blocks[0]['kind'] == 'heading' and blocks[0]['level'] == 1 and len([1 for b in blocks if b['kind'] == 'heading' and b['level'] == 1]) == 1 else blocks
+        note = ''.join(f'<div>{escape(info[k])}</div>' for k in ('company', 'author', 'version', 'date') if info.get(k))
+        sub = f'<p class="sub">{escape(info["subtitle"])}</p>' if info.get('subtitle') else ''
+        front = f'<section class="cover"><div><h1>{escape(title)}</h1>{sub}</div><div class="note">{note}</div></section>' if cover else ''
+        body = markdown.to_html(shown, lambda p: _data_uri(pictures[p][0]) if pictures.get(p) else '', toc)
+        if sub and not cover:
+            body = body.replace('</h1>', '</h1>' + sub, 1)
+        return f'<!doctype html><html lang="{"en" if english() else "zh-CN"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{escape(title)}</title><style>{css}</style></head><body><main>{front}{toc if wants else ""}{body}</main></body></html>'
+
+    html_path = out / 'doc.html'
+    html_path.write_text(page({}), encoding='utf-8')
+    res = _browser_work(html_path, folder, 'doc', None, 860, 1000)
+    made = (out / 'doc.pdf').is_file() and not res.get('failed')
+    numbers = heading_pages(out / 'doc.pdf') if made else {}
+    if cover and numbers and len(numbers) > len(heads):         # the cover's title and the contents' own heading are bookmarks too
+        numbers = {k: v for k, v in enumerate(list(numbers.values())[len(numbers) - len(heads):])}
+    elif len(numbers) > len(heads):
+        numbers = {k: v for k, v in enumerate(list(numbers.values())[len(numbers) - len(heads):])}
+    if made and numbers and (wants or any(b['kind'] == 'toc' for b in blocks)):
+        html_path.write_text(page(numbers), encoding='utf-8')
+        again = _browser_work(html_path, folder, 'doc', None, 860, 1000)
+        res = again if not again.get('failed') else res
+    shots = []
+    if made:
+        paths, count = pdfshots.shots(out / 'doc.pdf', out, 'page_', 1240, 40)
+        shots = [f'out/{p.name}' for p in paths]
+        res['pages'] = count
+    try:
+        docx.write_docx(out / 'doc.docx', blocks, title, theme, font, info, {k: v for k, v in pictures.items() if v}, numbers, english())
+    except PermissionError as e:
+        raise Stop('doc.docx 正开着：先在 Word 或 WPS 里关掉它，再生成一次') from e
+    return {'ok': True, 'output': 'out/doc.docx', 'files': ['out/doc.docx', 'out/doc.html'] + (['out/doc.pdf'] if made else []), 'words': word_count(rest), 'pages': res.get('pages', 0), 'pictures': shots, 'warnings': warnings + res.get('warnings', [])}
 
 
 def cmd_build(a) -> dict:
     folder = Path(a.folder).resolve()
     out = folder / 'out'
+    deck, doc = (folder / 'deck.json').is_file(), (folder / 'doc.md').is_file()
+    if not deck and not doc:
+        raise Stop(f'{folder} 里没有 deck.json 或 doc.md：先运行 init')
     out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob('page_*.png'):
+    for old in (*out.glob('page_*.png'), *out.glob('chart_*.png')):
         old.unlink()
-    if (folder / 'deck.json').is_file():
-        try:
-            data = json.loads((folder / 'deck.json').read_text(encoding='utf-8-sig'))
-        except ValueError as e:
-            raise Stop(f'deck.json 写错了：{e}') from e
-        theme = layout.THEMES.get(data.get('theme', '清爽'))
-        if theme is None:
-            raise Stop(f'没有 {data.get("theme")} 这个主题：有 {", ".join(layout.THEMES)}')
-        count = len(data.get('slides') or [])
-        slides = []
-        for i, s in enumerate(data.get('slides') or [], 1):
-            if s.get('kind', 'points') not in layout.KINDS:
-                raise Stop(f'第 {i} 页：没有 {s.get("kind")} 这种页面。有：{", ".join(layout.KINDS)}')
-            slides.append(layout.place(s, theme, i, count))
-        html_path = out / 'deck.html'
-        html_path.write_text(deck_html(slides, data.get('title', ''), folder), encoding='utf-8')
-        res = _browser_work(html_path, folder, 'deck', slides, 1280, 720)
-        said = [f"## {'Slide ' + str(i) if english() else '第 ' + str(i) + ' 页'} {s.get('title', '')}\n\n{s['notes']}\n" for i, s in enumerate(data.get('slides') or [], 1) if s.get('notes')]
-        if said:
-            (out / ('speaker-notes.md' if english() else '讲稿.md')).write_text('\n'.join(said), encoding='utf-8')
-        office.write_pptx(out / 'deck.pptx', slides, data.get('title', ''))
-        files = ['out/deck.pptx', 'out/deck.html']
-        if (out / 'deck.pdf').is_file():
-            files.append('out/deck.pdf')
-        return {'ok': True, 'output': 'out/deck.pptx', 'files': files, 'pages': count, 'pictures': res.get('pictures', []), 'warnings': _notes_deck(data, slides) + res.get('warnings', [])}
-    if (folder / 'doc.md').is_file():
-        text = (folder / 'doc.md').read_text(encoding='utf-8-sig')
-        blocks = markdown.parse(text)
-        title = next((re.sub(r'[*`]', '', ''.join(p['text'] for p in b['inline'])) for b in blocks if b['kind'] == 'heading'), folder.name)
-        html_path = out / 'doc.html'
-        html_path.write_text(f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>{escape(title)}</title><style>{DOC_CSS}</style></head><body><main>{markdown.to_html(blocks)}</main></body></html>', encoding='utf-8')
-        res = _browser_work(html_path, folder, 'doc', None, 860, 1000)
-        office.write_docx(out / 'doc.docx', blocks, title, folder)
-        missing = [b['path'] for b in blocks if b['kind'] == 'image' and not (folder / b['path']).is_file()]
-        notes = [f'缺图片：{m}' for m in missing]
-        files = ['out/doc.docx', 'out/doc.html']
-        if (out / 'doc.pdf').is_file():
-            files.append('out/doc.pdf')
-        return {'ok': True, 'output': 'out/doc.docx', 'files': files, 'words': office.word_count(text), 'pictures': res.get('pictures', []), 'warnings': notes + res.get('warnings', [])}
-    raise Stop(f'{folder} 里没有 deck.json 或 doc.md：先运行 init')
+    return build_deck(folder, out) if deck else build_doc(folder, out)
 
 
 def cmd_outline(a) -> dict:

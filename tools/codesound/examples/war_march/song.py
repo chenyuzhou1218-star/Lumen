@@ -2,6 +2,7 @@
 import cs
 
 cs.song(tempo=108, key='D yu', title='Banners at Dawn', reverb=.85)
+cs.master('标准', even=True)
 
 drums = cs.track('drums', vol=.8, reverb=.3)
 low = cs.track('cello', vol=.6, pan=-.1, reverb=.25, duck=.3)
@@ -34,7 +35,7 @@ with cs.section('call', 8):
     low.bass(PLAIN, style='root', octave=3)
     zheng.chords(PLAIN, style='arp_up', every=.5, octave=4)
     strings.chords(PLAIN, style='hold', octave=4, vel=.5)
-    erhu.tune("1':2 7:1 1':1 | 5:3 r:1 | 1':1 2':1 3':2 | 2':3 r:1 | 5':2 3':1 2':1 | 1':2 7:2 | 6:1 7:1 1':1 2':1 | 1':4", octave=4, vel=.75)
+    erhu.tune("1':2 7:1 1':1 | 5:3 r:1 | 1':1 2':1 3':2 | 4':3 r:1 | 5':2 3':1 2':1 | 1':2 7:2 | 6:1 7:1 1':1 2':1 | 1':4", octave=4, vel=.75)
 
 with cs.section('army', 8):
     drums.hit('crash', .9)
@@ -45,8 +46,8 @@ with cs.section('army', 8):
     strings.chords(LIFT, style='pulse', every=.5, octave=4, vel=.6)
     choir.chords(LIFT, style='hold', octave=4, vel=.55)
     horns.tune("3':2 2':1 1':1 | 5:3 r:1 | 1':1 2':1 3':2 | 5:3 r:1", octave=3, vel=.8)
-    horns.tune("6:2 1':1 2':1 | 3':3 5:1 | 4:2 2:2 | 5:4", octave=3, vel=.85)
-    brass.tune("3':2 2':1 1':1 | 5:3 r:1 | 1':1 2':1 3':2 | 5:3 r:1 | 6:2 1':1 2':1 | 3':3 5:1 | 4:2 2:2 | 5:4", octave=4, vel=.8)
+    horns.tune("6:2 1':1 2':1 | 3':3 5:1 | 3:2 1':2 | 5:4", octave=3, vel=.85)
+    brass.tune("3':2 2':1 1':1 | 5:3 r:1 | 1':1 2':1 3':2 | 5:3 r:1 | 6:2 1':1 2':1 | 3':3 5:1 | 3:2 1':2 | 5:4", octave=4, vel=.8)
 
 with cs.section('home', 4):
     drums.hit('gong', 1)

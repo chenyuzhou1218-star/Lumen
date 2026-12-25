@@ -2,6 +2,12 @@
 
 A project is a folder: `project.json`, `analysis.py`, and the data files. The user's numbers matter, and a wrong one presented well is the worst outcome.
 
+## The quick way
+
+`codedata auto <folder> [--file x.csv] [--value 金额] [--date 日期] [--by 城市 --by 商品]` writes `analysis.py` from the columns named (or the likely ones) and runs it: totals, the trend, a ranking for each `--by` with its own Excel file, the spread, and how the data was handled. `--value ""` counts records. Start from it when the question is general, then change the script for what the user really asked. A script written by hand is kept as `analysis_旧.py`. In Lumen: `maker_run tool=codedata action=run` runs the script; write the same kind of script yourself, or run the command.
+
+`run --pictures` also makes `out/report.pdf` (A4, page numbers) to send to people.
+
 ## The way of working
 
 1. `look` first, before any code. Read the columns, gaps, and warnings. Repeated rows, text in number columns, two spellings of one name and far-off values change totals.
@@ -30,11 +36,14 @@ t.add('单价', lambda r: r['销售额'] / r['数量'])
 by = t.group('地区', sum='销售额', count='订单号', mean=['折扣'], max='销售额', min='销售额')
 # gives columns 地区, 销售额（合计）, 订单号（数量）, 折扣（平均）, ...
 
-t.unique()   t.fill('折扣', 0)   t.rename('旧', '新')   t.replace('地区', {'华 东': '华东'})   t.month('日期')
+t.unique()   t.fill('折扣', 0)   t.rename('旧', '新')   t.replace('地区', {'华 东': '华东'})   t.month('日期')   t.period('日期')   # 2026-03; days, months or years by the length of time
 t.join(other, on='客户')   t.pivot('地区', '月份', '销售额')
 cd.correlate(xs, ys)['says']   cd.trend(values)['says']   cd.forecast(values, 3)['says']   cd.share(values)   cd.rank_outliers(values)
 cd.save_csv(t, '清理后')       # a new file in out/; the user's own stays as it was
+cd.save_xlsx(by, '各地区汇总')  # a real Excel file in out/: numbers stay numbers, dates stay dates
 
+cd.note('怎么处理的')          # collected in a box at the end
+cd.short(37540000)             # 3,754万 (37.54M in other languages)
 cd.title('标题')  cd.head('小标题')  cd.say('一句话', evidence=by)
 cd.stats({'总销售额': total, '订单数': len(t)})
 cd.table(by, most=30)
@@ -49,5 +58,15 @@ cd.chart(cd.histogram(values, '标题'))                   # how values spread
 Choose by the job: ranking `hbar`; over time `line`; parts of a whole `donut`; a single number is not a chart, use `stats`. Two measures of different size never share an axis: make two charts. A title says what the chart shows; say the finding in the sentence before it.
 
 Sources are named at the end of the report by themselves.
+
+## An Excel file from a table written as text
+
+When the user wants a spreadsheet made (a quote, a budget, a list with totals) rather than data analysed, no project is needed:
+`maker_run tool=codedata action=xlsx project=<folder for the file> args={"name": "报价单", "text": "..."}` (command line:
+`codedata xlsx <folder> --text-file table.txt --name 报价单`). One row a line, cells separated by `|`, the first row is the header.
+`12`, `1,200`, `¥12.5`, `$3`, `15%` and `2026-12-20` become real numbers, money, percentages and dates. `=B2*C2`, `=SUM(D2:D5)`
+stay formulas, and the simple ones (+ - * / ^, SUM AVERAGE MIN MAX COUNT ROUND ABS) already carry their value; a last row starting
+合计 / 总计 / Total is bold. The header is frozen with a filter. In analysis.py the same comes from `cd.save_xlsx(t_or_text, name)`.
+An existing file is never overwritten: a new name is taken.
 
 Write everything the person will read (titles, slide and page text, narration, labels) in the language they wrote to you in; use 中文 only when they did. The examples and theme names in this guide being 中文 is not a reason to answer in 中文.

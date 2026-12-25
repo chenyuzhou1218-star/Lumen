@@ -37,6 +37,15 @@ QPushButton#file {{ text-align: left; padding: 0 12px; border-color: {RULE}; }}
 """
 
 SIZES = [('A4', 'A4'), ('A3', 'A3'), ('A5', 'A5'), ('Letter', 'Letter')]
+# drawings of this window's own (look.py is shared by every tool): a T for text, two stacked frames for pages as pictures
+look.PATHS.setdefault('text', '<path d="M3.2 3.4h9.6M8 3.4v9.4M6 12.8h4"/>')
+look.PATHS.setdefault('pages', '<rect x="4.6" y="1.8" width="9.6" height="8.8" rx="1.2"/><path d="M1.8 5.2v8c0 .6.4 1 1 1h8.6"/><path d="m6.6 8.6 2-2 1.4 1.2 2.2-2"/>')
+
+look.PATHS.setdefault('eye', '<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>')
+look.PATHS.setdefault('seal', '<rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2"/><path d="M5.4 6h5.2M8 6v5M5.8 11h4.4"/>')
+look.PATHS.setdefault('hash', '<path d="M6 2.6 4.8 13.4M11.2 2.6 10 13.4M3 6h10.4M2.6 10H13"/>')
+look.PATHS.setdefault('lock', '<rect x="3.2" y="7" width="9.6" height="6.6" rx="1.4"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/>')
+look.PATHS.setdefault('unlock', '<rect x="3.2" y="7" width="9.6" height="6.6" rx="1.4"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.4-1"/>')
 
 # tool -> (glyph, title key, blurb key, fields). Field kinds: images / pdfs (a list), pdf (one file), combo, text, out
 SPECS = {
@@ -53,6 +62,31 @@ SPECS = {
     'compress': ('chart', 'compress.title', 'compress.blurb', [
         ('pdf', 'file', 'pick.pdf'),
         ('combo', 'level', 'compress.level', [('light', 'compress.light'), ('mid', 'compress.mid'), ('strong', 'compress.strong')], 1)]),
+    'ocr': ('eye', 'ocr.title', 'ocr.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('combo', 'lang', 'ocr.lang', [('zh', 'ocr.zh'), ('en', 'ocr.en'), ('ja', 'ocr.ja')]),
+        ('text', 'pages', 'pages.hint', '')]),
+    'stamp': ('seal', 'stamp.title', 'stamp.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('text', 'text', 'stamp.text.hint', ''),
+        ('image', 'image', 'stamp.image'),
+        ('combo', 'where', 'stamp.where', [('mid', 'where.mid'), ('tile', 'where.tile'), ('br', 'where.br'), ('bc', 'where.bc'), ('bl', 'where.bl'), ('tr', 'where.tr'), ('tc', 'where.tc'), ('tl', 'where.tl')]),
+        ('text', 'opacity', 'stamp.opacity.hint', ''),
+        ('text', 'size', 'stamp.size.hint', ''),
+        ('text', 'pages', 'pages.hint', '')]),
+    'number': ('hash', 'number.title', 'number.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('combo', 'style', 'number.style', [('of', 'number.of'), ('plain', 'number.plain'), ('page', 'number.page'), ('pageof', 'number.pageof'), ('dash', 'number.dash'), ('en', 'number.en')]),
+        ('combo', 'where', 'stamp.where', [('bc', 'where.bc'), ('br', 'where.br'), ('bl', 'where.bl'), ('tc', 'where.tc'), ('tr', 'where.tr'), ('tl', 'where.tl')]),
+        ('combo', 'skip', 'number.skip', [('0', 'number.skip0'), ('1', 'number.skip1')]),
+        ('text', 'start', 'number.start', '1')]),
+    'lock': ('lock', 'lock.title', 'lock.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('password', 'password', 'lock.password.hint', ''),
+        ('combo', 'allow', 'lock.allow', [('all', 'lock.all'), ('read', 'lock.read')])]),
+    'unlock': ('unlock', 'unlock.title', 'unlock.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('password', 'password', 'unlock.password.hint', '')]),
     'size': ('page', 'size.title', 'size.blurb', [
         ('pdf', 'file', 'pick.pdf'),
         ('combo', 'to', 'size.to', SIZES)]),
@@ -64,7 +98,16 @@ SPECS = {
         ('pdf', 'file', 'pick.pdf'),
         ('combo', 'do', 'pick.do', [('keep', 'pick.keep'), ('drop', 'pick.drop')]),
         ('text', 'pages', 'pages.hint', '')]),
+    'text': ('text', 'text.title', 'text.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('text', 'pages', 'pages.hint', '')]),
+    'pictures': ('pages', 'pics.title', 'pics.blurb', [
+        ('pdf', 'file', 'pick.pdf'),
+        ('text', 'dpi', 'pics.dpi.hint', '150'),
+        ('combo', 'format', 'pics.format', [('png', 'PNG'), ('jpg', 'JPG')]),
+        ('text', 'pages', 'pages.hint', '')]),
 }
+TEXT_LABELS = {'n': 'split.n', 'ranges': 'split.ranges', 'dpi': 'pics.dpi', 'text': 'stamp.text', 'opacity': 'stamp.opacity', 'size': 'stamp.size', 'start': 'number.start', 'password': 'lock.password'}  # a text field's label; any other is the pages
 
 
 class Worker(QThread):
@@ -84,16 +127,28 @@ class Worker(QThread):
         self.finished_with.emit(answer)
 
 
-class Picker(QWidget):
-    """One path (a PDF, or a folder) and a button that looks for it."""
+def dropped(e, kind: str) -> list:
+    """The paths in a drag that fit here: PDFs, pictures (a folder of them counts) or a folder."""
+    out = []
+    for u in e.mimeData().urls():
+        p = Path(u.toLocalFile())
+        if p.is_dir() and kind in ('folder', 'images') or p.is_file() and (p.suffix.lower() == '.pdf' if kind == 'pdf' else kind != 'folder' and p.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff')):
+            out.append(str(p))
+    return out
 
-    def __init__(self, hint: str, folder: bool = False):
+
+class Picker(QWidget):
+    """One path (a PDF, a picture or a folder) and a button that looks for it. A file dropped on it is taken too."""
+
+    def __init__(self, hint: str, folder: bool = False, image: bool = False):
         super().__init__()
-        self.folder = folder
+        self.folder, self.image = folder, image
+        self.setAcceptDrops(True)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         self.edit = QLineEdit()
+        self.edit.setAcceptDrops(False)  # the drop is this widget's, not the text box's
         self.edit.setPlaceholderText(hint)
         lay.addWidget(self.edit, 1)
         lay.addWidget(look.button(t('pick'), self.pick, '', 'folder'))
@@ -102,9 +157,19 @@ class Picker(QWidget):
         if self.folder:
             path = QFileDialog.getExistingDirectory(self, t('pick.folder'))
         else:
-            path = QFileDialog.getOpenFileName(self, t('pick.pdf'), '', t('filter.pdf'))[0]
+            path = QFileDialog.getOpenFileName(self, t('stamp.image' if self.image else 'pick.pdf'), '', t('filter.img' if self.image else 'filter.pdf'))[0]
         if path:
             self.edit.setText(path)
+
+    def dragEnterEvent(self, e) -> None:
+        if dropped(e, 'folder' if self.folder else 'image' if self.image else 'pdf'):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e) -> None:
+        paths = dropped(e, 'folder' if self.folder else 'image' if self.image else 'pdf')
+        if paths:
+            self.edit.setText(paths[0])
+            e.acceptProposedAction()
 
     def value(self) -> str:
         return self.edit.text().strip()
@@ -116,6 +181,7 @@ class FileList(QWidget):
     def __init__(self, images: bool):
         super().__init__()
         self.images = images
+        self.setAcceptDrops(True)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
@@ -124,6 +190,11 @@ class FileList(QWidget):
         self.list.setMinimumHeight(120)
         self.list.setMaximumHeight(200)
         self.list.setSelectionMode(QListWidget.ExtendedSelection)
+        self.hint = QLabel(t('drop'), self.list.viewport())
+        self.hint.setObjectName('faint')
+        self.hint.setAlignment(Qt.AlignCenter)
+        self.list.model().rowsInserted.connect(self.count)
+        self.list.model().rowsRemoved.connect(self.count)
         lay.addWidget(self.list)
         row = QHBoxLayout()
         row.setSpacing(6)
@@ -136,6 +207,28 @@ class FileList(QWidget):
 
     def add(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, t('add'), '', t('filter.img' if self.images else 'filter.pdf'))
+        self.take(paths)
+
+    def count(self, *_a) -> None:
+        self.hint.setVisible(self.list.count() == 0)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self.hint.setGeometry(self.list.viewport().rect())
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        self.hint.setGeometry(self.list.viewport().rect())
+
+    def dragEnterEvent(self, e) -> None:
+        if dropped(e, 'images' if self.images else 'pdf'):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e) -> None:
+        self.take(dropped(e, 'images' if self.images else 'pdf'))
+        e.acceptProposedAction()
+
+    def take(self, paths: list) -> None:
         for p in paths:
             item = QListWidgetItem(Path(p).name)
             item.setData(Qt.UserRole, p)
@@ -320,11 +413,12 @@ class Window(QMainWindow):
         while self.form.count():
             w = self.form.takeAt(0).widget()
             if w:
+                w.hide()
                 w.deleteLater()
         self.widgets = {}
         for spec in fields:
             kind, key = spec[0], spec[1]
-            label = QLabel(t(spec[2]) if kind != 'text' else t('pages') if key == 'pages' else t(spec[2]))
+            label = QLabel(t(spec[2]) if kind not in ('text', 'password') else t('pages') if key == 'pages' else t(spec[2]))
             label.setObjectName('fieldLabel')
             label.setWordWrap(True)
             if kind in ('images', 'pdfs'):
@@ -332,6 +426,8 @@ class Window(QMainWindow):
             elif kind == 'pdf':
                 w = Picker(t('pick.pdf'))
                 label = None
+            elif kind == 'image':
+                w = Picker('', image=True)
             elif kind == 'combo':
                 w = QComboBox()
                 for value, text in spec[3]:
@@ -339,8 +435,10 @@ class Window(QMainWindow):
                 w.setCurrentIndex(spec[4] if len(spec) > 4 else 0)
             else:
                 w = QLineEdit(spec[3])
+                if kind == 'password':
+                    w.setEchoMode(QLineEdit.PasswordEchoOnEdit)
                 w.setPlaceholderText(t(spec[2]))
-                label = QLabel(t('split.n') if key == 'n' else t('split.ranges') if key == 'ranges' else t('pages'))
+                label = QLabel(t(TEXT_LABELS.get(key, 'pages')))
                 label.setObjectName('fieldLabel')
             if label is not None:
                 self.form.addWidget(label)
@@ -357,7 +455,7 @@ class Window(QMainWindow):
             self.split_mode()
         self.form_card.set_chip(t('items', len(self.widgets)))
         self.clear_results()
-        if self.tool != 'images' and not core.has_pypdf():
+        if self.tool not in ('images', 'text', 'pictures') and not core.has_pypdf():
             self.say(t('err.lib'), 'error')
 
     def split_mode(self) -> None:
@@ -402,6 +500,11 @@ class Window(QMainWindow):
             w.setWordWrap(True)
             w.setTextInteractionFlags(Qt.TextSelectableByMouse)
             self.add(w)
+        for line in answer.get('warnings', []):
+            w = QLabel(line)
+            w.setWordWrap(True)
+            w.setStyleSheet(f'color:{AMBER};')
+            self.add(w)
         files = answer.get('files', [])
         for path in files:
             b = look.button(Path(path).name, lambda _=False, p=path: QDesktopServices.openUrl(QUrl.fromLocalFile(p)), 'file', 'file', str(path))
@@ -430,6 +533,7 @@ class Window(QMainWindow):
 
     def add(self, w: QWidget) -> None:
         if getattr(self, '_empty', None) is not None:
+            self._empty.hide()
             self._empty.deleteLater()
             self._empty = None
         self.rl.addWidget(w)
@@ -439,6 +543,7 @@ class Window(QMainWindow):
         while self.rl.count():
             item = self.rl.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
         if not keep_status:
             self._empty = Empty('play', t('empty'), t('empty.hint', t('run')))

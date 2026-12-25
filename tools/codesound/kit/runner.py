@@ -21,8 +21,8 @@ def write_wav(path: Path, left: list, right: list, sr: int) -> None:
     scale = 32767
     for i in range(len(left)):
         a, b = left[i], right[i]
-        data[2 * i] = int(scale * (1.0 if a > 1 else -1.0 if a < -1 else a))
-        data[2 * i + 1] = int(scale * (1.0 if b > 1 else -1.0 if b < -1 else b))
+        data[2 * i] = round(scale * (1.0 if a > 1 else -1.0 if a < -1 else a))
+        data[2 * i + 1] = round(scale * (1.0 if b > 1 else -1.0 if b < -1 else b))
     if sys.byteorder == 'big':
         data.byteswap()
     with wave.open(str(path), 'wb') as f:
@@ -48,7 +48,7 @@ def main() -> int:
     sr = job['sr']
     cs.SETTINGS.update(sr=sr, stems=job.get('stems', False), seed=job.get('seed', 7))
     cs.S.rnd.seed(cs.SETTINGS['seed'])
-    guard.install(folder, [str(KIT), str(Path(os.__file__).parent), str(Path(sys.executable).parent), sys.base_prefix, str(Path(PIL.__file__).parent), os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts')], str(script))
+    guard.install(folder, [str(KIT), str(Path(os.__file__).parent), str(Path(sys.executable).parent), sys.base_prefix, str(Path(PIL.__file__).parent), os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts'), '/usr/share/fonts', '/System/Library/Fonts', '/Library/Fonts'], str(script))
     try:
         os.chdir(folder)
         sys.path.insert(0, str(folder))
@@ -59,6 +59,7 @@ def main() -> int:
     except Exception as e:
         answer_at.write_text(json.dumps({'ok': False, 'error': f'{type(e).__name__}: {e}', **_where(script), 'trace': traceback.format_exc()[-1500:]}, ensure_ascii=False), encoding='utf-8')
         return 1
+    _mixed(folder / 'mix.json', cs.S.tracks)
     score = cs.score()
     (out / 'score.json').write_text(json.dumps(score, ensure_ascii=False), encoding='utf-8')
     if job['action'] == 'score':
@@ -67,8 +68,8 @@ def main() -> int:
                                          'sections': score['sections'], 'warnings': notes}, ensure_ascii=False), encoding='utf-8')
         return 0
 
-    def progress(what: str) -> None:
-        print(json.dumps({'event': 'progress', 'at': what}, ensure_ascii=False), flush=True)
+    def progress(what: str, part: float = .95) -> None:
+        print(json.dumps({'event': 'progress', 'at': what, 'part': round(part, 2)}, ensure_ascii=False), flush=True)
 
     files = []
     measured: dict = {}
@@ -85,7 +86,8 @@ def main() -> int:
             files.append(f'out/stems/{stem}.wav')
         progress('听一遍')
         measured = listen.measure(mix['left'], mix['right'], sr)
-        warnings += listen.sound_notes(measured)
+        measured['mastered'] = cs.S.mastered
+        warnings += listen.sound_notes(measured, any(t.instrument == 'drums' for t in cs.S.tracks))
         listen.picture(out / 'latest.png', score, mix['left'], sr, measured)
     sounds = []
     if cs.S.saved:
@@ -104,6 +106,18 @@ def main() -> int:
     answer_at.write_text(json.dumps({'ok': True, 'output': files[0], 'files': files[:60], 'sr': sr, 'measured': measured, 'sounds': sounds[:60], 'warnings': warnings,
                                      'picture': 'out/latest.png' if cs.S.tracks else ''}, ensure_ascii=False), encoding='utf-8')
     return 0
+
+
+def _mixed(path: Path, tracks: list) -> None:
+    """What was set with the sliders of 混音: {"鼓": {"vol": 0.6}, "铺底": {"mute": true}}, on top of what the song says."""
+    try:
+        mix = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return
+    for t in tracks:
+        at = mix.get(t.name) if isinstance(mix, dict) else None
+        if isinstance(at, dict):
+            t.vol *= 0.0 if at.get('mute') else max(0.0, min(4.0, float(at.get('vol', 1) or 0)))
 
 
 def _average(curve: list, start: float, end: float):

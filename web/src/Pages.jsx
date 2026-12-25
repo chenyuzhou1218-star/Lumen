@@ -34,6 +34,7 @@ export function CodePerms({ s, act }) {
 
 export function ComputerPerms({ s, act }) {
   const c = s.computer;
+  const mac = c.leave && c.leave.length > 0;
   return (
     <>
       <p className="muted">{t('电脑操作一开始就能用：截屏、鼠标、键盘、开关程序、终端，所有窗口都能用。要不要先问你，在输入框下面的“批准方式”里选。紧急停止：Ctrl+Alt+End，或把鼠标推到屏幕左上角。')}</p>
@@ -44,7 +45,23 @@ export function ComputerPerms({ s, act }) {
             options={[{ value: true, label: t('在后台，不占用我的鼠标键盘') }, { value: false, label: t('在前台，用我的鼠标键盘') }]} />
         </Field>
         <Field label={t('截图的数据级别')}><Select value={c.data_class} options={c.data_classes} onChange={(v) => act('computer', { data_class: v })} /></Field>
+        {mac && <MacLeave rows={c.leave} act={act} />}
       </div>
+      {mac && <p className="muted-inline">{t('这两项由 macOS 管：在“系统设置 → 隐私与安全”里打开 Lumen，只用做一次。“看屏幕”打开以后，退出 Lumen 再打开才生效。')}</p>}
     </>
   );
+}
+
+/* A Mac asks its user, once, before a program may see the screen or work in others (desktop/macdesk.py leave). */
+function MacLeave({ rows, act }) {
+  useEffect(() => { // back from System Settings: what was allowed there shows at once
+    const look = () => act('computer_leave', {}, true);
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return rows.map((r) => (
+    <Field key={r.key} label={r.label} note={r.note}>
+      {r.ok ? <span className="muted-inline">{t('macOS 已允许')}</span> : <button className="btn small" onClick={() => act('computer_leave', { what: r.key })}>{t('去允许')}</button>}
+    </Field>
+  ));
 }

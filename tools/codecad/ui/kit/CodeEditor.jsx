@@ -137,7 +137,7 @@ export function CodeEditor({ value, onChange, readOnly, language = '', placehold
       const next = e.shiftKey ? block.replace(/^ {1,4}/gm, '') : block.replace(/^/gm, '    ');
       edit(next, from, to);
       el.setSelectionRange(from, from + next.length);
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+    } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       const from = v.lastIndexOf('\n', s - 1) + 1;
       const indent = /^[ \t]*/.exec(v.slice(from, s))[0];

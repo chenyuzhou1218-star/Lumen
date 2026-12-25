@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts Lumen with the Python inside this folder. The folder needs nothing else; it can be moved or deleted as a whole.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/python/bin/python3" -E -s -P -m codedoctor.desktop.app "$@"

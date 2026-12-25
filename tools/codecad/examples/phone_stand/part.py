@@ -1,10 +1,10 @@
 """A phone stand. Change PHONE to the thickness of your phone with its case."""
 import cad
 
-PHONE = 11.0     # the phone with its case
-GAP = .6         # room to slide in
-TILT = 15        # degrees back
-WIDTH = 70
+PHONE = 11.0     # 手机厚度，带壳量 [7..18]
+GAP = 0.6        # 放进去的余量 [0.3..1.5]
+TILT = 15        # 往后仰多少度 [5..30]
+WIDTH = 70       # 靠背的宽度 [50..78]
 
 base = cad.rounded_plate(80, 62, 5, 6).at(0, 0, 2.5)
 back = cad.box(WIDTH, 7, 58).turn(x=-TILT).at(0, 16, 31)

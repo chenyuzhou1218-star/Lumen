@@ -6,15 +6,15 @@
   --accent: #2f6bff; --accent-soft: #e8efff;
   --rk: 1; --r: calc(10px * var(--rk)); --r-l: calc(16px * var(--rk)); --r-xl: calc(26px * var(--rk));
   --column: 780px;
-  --ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace;
+  --ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Microsoft YaHei UI", "Noto Sans Mono", "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace;
   --shadow: 0 1px 2px rgba(13,13,15,.04), 0 8px 28px rgba(13,13,15,.07);
   --pop-shadow: 0 2px 6px rgba(13,13,15,.05), 0 18px 48px rgba(13,13,15,.14);
   --ease: cubic-bezier(.2,.7,.2,1);
   color-scheme: light;
 }
 :root {
-  --ink-soft: #2a2a2f; --on-ink: #ffffff; --paper-0: rgba(255,255,255,0); --sel: #dfe6ff; --thumb: #e0e0e4; --thumb-hover: #c9c9cf;
+  --ink-soft: #2a2a2f; --on-ink: #ffffff; --on-accent: #ffffff; --paper-0: rgba(255,255,255,0); --sel: #dfe6ff; --thumb: #e0e0e4; --thumb-hover: #c9c9cf;
   --spin-track: #dfe3f0; --warn-ink: #7a4b06; --warn-bg: #fff8eb; --warn-edge: #f3e0b8; --slot-bg: #fafafa; --grip: #d9d9de; --grip-hover: #afafb7;
   --tool-bg: #eef2ff; --tool-ink: #3b4fd8; --send-off: #d8d8dc; --busy-edge: #d7def8; --live-bg: #eaf0ff; --done-bg: #eaf7ef; --code-bg: #f8f8fa;
 }
@@ -160,8 +160,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .home { height: 100%; display: flex; flex-direction: column; }
 .home-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 28px 22px; }
 .hello { display: flex; flex-direction: column; align-items: center; margin-bottom: 26px; animation: rise .6s var(--ease) both; }
-.hello-mark { width: 96px; height: 96px; filter: drop-shadow(0 14px 22px rgba(245,165,36,.22)); }
-.hello-mark.letter { display: flex; align-items: center; justify-content: center; border-radius: 99px; background: #f5a524; color: #fff; font-size: 2.5rem; font-weight: 700; }
+/* its glow is painted behind it once: as a filter it was worked out anew for every step the figure floats */
+.hello-mark { box-sizing: content-box; width: 96px; height: 96px; padding: 0 30px 42px; margin: 0 -30px -42px;
+  background: radial-gradient(ellipse 41% 48% at 50% 48%, rgba(245,165,36,.09), rgba(245,165,36,.055) 45%, rgba(245,165,36,.014) 80%, transparent) no-repeat; }
+.hello-mark.letter { display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; border-radius: 99px; background: #f5a524; color: #fff;
+  font-size: 2.5rem; font-weight: 700; box-shadow: 0 14px 30px rgba(245,165,36,.22); }
 .hello h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -.02em; margin: 12px 0 0; text-align: center; }
 .home .composer { width: min(var(--column), 100%); }
 .foot { font-size: 0.75rem; color: var(--ink3); margin: 14px 0 0; text-align: center; }

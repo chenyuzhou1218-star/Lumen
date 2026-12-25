@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from PySide6.QtCore import Qt, Signal, QThread, QTimer, QMimeData, QProcess, QUrl, QSize, QRectF, QTranslator, QLibraryInfo
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QIcon, QDrag, QKeySequence, QAction, QFont, QImage, QDesktopServices
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QIcon, QDrag, QKeySequence, QAction, QImage, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QMainWindow, QMenu, QWidget, QVBoxLayout, QHBoxLayout,
     QSplitter, QLabel, QPushButton, QToolButton, QListWidget, QListWidgetItem, QAbstractItemView,
     QScrollArea, QFrame, QFormLayout, QDoubleSpinBox, QSpinBox, QLineEdit, QTextEdit,
@@ -24,9 +24,13 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QMenu, QWidget, QVBoxL
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 
 import codecut as cut
+from i18n import localize as tr
+import look
 from editor_model import EditorModel
 
-CACHE = cut.ROOT/'state'/'cache'
+EditorModel.HOME = look.projects('CodeCut')
+
+CACHE = cut.STATE/'cache'
 CACHE.mkdir(parents=True,exist_ok=True)
 COLORS = {0:'#405f92',1:'#7555a2',2:'#9b7040',3:'#287c70'}
 KIND = {'video':'视频','image':'图片','audio':'音频','code':'代码画面','text':'文字'}
@@ -55,7 +59,7 @@ class Task(QThread):
         try:
             self.success.emit(self.fn())
         except Exception as e:
-            self.failure.emit(str(e))
+            self.failure.emit(cut.in_chinese(str(e)))
 
 
 class MediaBin(QListWidget):
@@ -133,7 +137,7 @@ class PreviewDecoder(QThread):
                 self.frameReady.emit(image,self.start_time+index/self.fps)
                 index+=1
         except Exception as e:
-            if not self.stopping:self.failed.emit(str(e))
+            if not self.stopping:self.failed.emit(cut.in_chinese(str(e)))
         finally:
             if self.process:
                 if self.process.poll() is None:self.process.kill()
@@ -297,10 +301,10 @@ class Inspector(QWidget):
             stat=lambda value,name:(f"<td style='padding:0 22px 12px 0'><div style='font-size:19px;font-weight:600;color:#111113'>{value}</div>"
                                     f"<div style='font-size:11px;color:#9a9aa2'>{name}</div></td>")
             self.hint.setTextFormat(Qt.RichText)
-            self.hint.setText("<table>"
-                              f"<tr>{stat(f'{model.total:.1f}s','总时长')}{stat(clips,'片段')}</tr>"
-                              f"<tr>{stat(str(data['width'])+'×'+str(data['height']),'画面')}{stat(data['fps'],'帧 / 秒')}</tr>"
-                              "</table><div style='color:#9a9aa2;font-size:12px'>在时间线上选中一个片段，<br>就可以调整画面、文字与声音。</div>")
+            self.hint.setText("<table>"  # its words one by one: a line put together like this is in no table
+                              f"<tr>{stat(f'{model.total:.1f}s',tr('总时长'))}{stat(clips,tr('片段'))}</tr>"
+                              f"<tr>{stat(str(data['width'])+'×'+str(data['height']),tr('画面'))}{stat(data['fps'],tr('帧 / 秒'))}</tr>"
+                              f"</table><div style='color:#9a9aa2;font-size:12px'>{tr('在时间线上选中一个片段，就可以调整画面、文字与声音。')}</div>")
             return
         text=track=='texts'
         self.heading.setText('文字' if text else KIND.get(item['kind'],'片段'))
@@ -343,6 +347,11 @@ class Inspector(QWidget):
                 rotation.addItems(['不旋转','90°','180°','270°'])
                 rotation.setCurrentIndex(item.get('rotate',0)//90)
                 self.fields['rotate']=rotation
+                fitting=QComboBox()
+                for label,value in (('完整显示，空的地方留黑','contain'),('完整显示，空的地方用模糊的画面','blur'),('铺满画面，多出来的裁掉','cover')):fitting.addItem(label,value)
+                fitting.setCurrentIndex(max(0,fitting.findData(item.get('fit','contain'))))
+                self.fields['fit']=fitting
+                self.form.addRow('画面大小不合时',fitting)
                 self.form.addRow('旋转',rotation)
                 mirror=QCheckBox('水平镜像')
                 mirror.setChecked(item.get('mirror',False))
@@ -374,7 +383,7 @@ class Inspector(QWidget):
             if isinstance(w,QDoubleSpinBox):values[key]=w.value()
             elif isinstance(w,QCheckBox):values[key]=w.isChecked()
             elif isinstance(w,QTextEdit):values[key]=w.toPlainText()
-            elif isinstance(w,QComboBox):values[key]=w.currentIndex()*90
+            elif isinstance(w,QComboBox):values[key]=w.currentIndex()*90 if key=='rotate' else w.currentData()
             else:values[key]=w.text()
         if 'crop0' in values:values['crop']=[values.pop('crop'+str(i))/100 for i in range(4)]
         for key in ['width','height']:
@@ -398,7 +407,7 @@ def newest_project(folder,depth=2):
         for e in entries:
             if e.is_dir(follow_symlinks=False):
                 if level<depth and e.name not in SKIP_DIRS and not e.name.startswith('.'):todo.append((Path(e.path),level+1))
-            elif e.name.lower().endswith('.json'):
+            elif e.name.lower().endswith('.json') and not e.name.endswith('-我的改动.json'):  # that one is a copy kept for the person (autosave_project)
                 try:st=e.stat()
                 except OSError:continue
                 if st.st_size<2_000_000:found.append((st.st_mtime,Path(e.path)))
@@ -467,7 +476,7 @@ class EditorWindow(QMainWindow):
             self.follow_timer.timeout.connect(self.follow_tick)
             self.follow_timer.start()
         self.setWindowTitle('CodeCut · AI 剪辑中')
-        self.statusBar().showMessage('正在跟随 AI 剪辑：'+str(self.follow_folder))
+        self.statusBar().showMessage(tr('正在跟随 AI 剪辑：'+str(self.follow_folder)))
         self.follow_tick()
 
     def follow_tick(self):
@@ -615,10 +624,15 @@ class EditorWindow(QMainWindow):
         for b in self.editButtons:b.setEnabled(True)
         self.guarded(lambda:self.inspector.show_item(self.model.locate(ident)[1],self.model.locate(ident)[3],self.model))
 
+    def show_time(self):
+        """Where the playhead is, and the whole length where there is room for both."""
+        now=clock(self.position)
+        self.timeLabel.setText(now if getattr(self,'short_time',False) else now+' / '+clock(self.model.total))
+
     def update_time(self):
         self.timeline.position=self.position
         self.timeline.update()
-        self.timeLabel.setText(clock(self.position)+' / '+clock(self.model.total))
+        self.show_time()
         if not self.seekSlider.isSliderDown():self.seekSlider.setValue(int(self.position*1000))
 
     def seek(self,seconds):
@@ -785,7 +799,7 @@ class EditorWindow(QMainWindow):
         def clone():
             url,ok=QInputDialog.getText(d,'下载 Git 仓库','Git 仓库地址（HTTPS、SSH 或本地路径）：')
             if not ok or not url:return
-            dest=QFileDialog.getSaveFileName(d,'选择新的仓库文件夹名称',str(cut.ROOT/'repos'/'my-repo'),'文件夹名称 (*)')[0]
+            dest=QFileDialog.getSaveFileName(d,'选择新的仓库文件夹名称',str(self.own_place()/'my-repo'),'文件夹名称 (*)')[0]
             if not dest:return
             def finished(result):
                 directory=Path(result['directory'])
@@ -885,8 +899,15 @@ class EditorWindow(QMainWindow):
         filename,_=QFileDialog.getOpenFileName(self,'打开 CodeCut 项目','','CodeCut 项目 (*.json)')
         if filename:self.open_path(Path(filename))
 
+    def own_place(self):
+        """Documents/Lumen/CodeCut, there from now on: a file dialog opens only in a folder that exists."""
+        place=look.projects('CodeCut')
+        try:place.mkdir(parents=True,exist_ok=True)
+        except OSError:pass
+        return place
+
     def open_demo(self):
-        if self.confirm_unsaved():self.open_path(cut.ROOT/'demo'/'project.json')
+        if self.confirm_unsaved():self.open_path(look.own_copy(cut.ROOT/'demo',cut.ROOT,'CodeCut')/'project.json')
 
     def open_path(self,path):
         def load():
@@ -910,7 +931,8 @@ class EditorWindow(QMainWindow):
 
     def save_project(self,as_new=False):
         filename=self.model.path
-        if as_new or not filename.exists():
+        if as_new or not filename.exists() or not self.model.placed:
+            if filename==EditorModel().path:self.own_place()
             name,_=QFileDialog.getSaveFileName(self,'保存剪辑项目',str(filename),'CodeCut 项目 (*.json)')
             if not name:return False
             filename=Path(name)
@@ -945,6 +967,13 @@ class EditorWindow(QMainWindow):
                 target.parent.mkdir(parents=True,exist_ok=True)
                 self.model.path=target
                 self.follow_file=None
+            seen=getattr(self,'follow_seen',None)
+            here=Path(self.model.path) if self.model.path else None
+            if seen is not None and here is not None and here.is_file() and Path(seen[0])==here.resolve() and here.stat().st_mtime!=seen[1]:
+                # the AI wrote the file since it was read: saving over it would wipe its work out without a word. Both are kept: its version in the file, this one here and in a copy
+                cut.save(here.with_name(here.stem+'-我的改动.json'),self.model.data)
+                self.statusBar().showMessage(f'AI 刚改了这个项目，没有盖掉它的。你的改动另存在 {here.stem}-我的改动.json；按 Ctrl+S 用你的，撤销就载入 AI 的。')
+                return
             if self.model.path and Path(self.model.path).stem!='untitled' and (Path(self.model.path).is_file() or folder is not None):
                 self.model.save(self.model.path)
                 self.saved_revision=self.model.revision
@@ -954,19 +983,19 @@ class EditorWindow(QMainWindow):
                 self.clear_recovery()
                 self.say_current()
             elif self.model.dirty:
-                cut.save(cut.ROOT/'state'/'recovery.json',{'version':1,'base':str(self.model.path),'project':self.model.data})
+                cut.save(cut.STATE/'recovery.json',{'version':1,'base':str(self.model.path),'project':self.model.data})
         except OSError:pass
 
     def say_current(self):
         """state/current.json: the project on this window's screen, for Lumen to tell its AI which file it is looking at."""
         try:
-            cut.save(cut.ROOT/'state'/'current.json',{'project':str(Path(self.model.path).resolve()),'folder':str(getattr(self,'follow_folder','') or ''),
+            cut.save(cut.STATE/'current.json',{'project':str(Path(self.model.path).resolve()),'folder':str(getattr(self,'follow_folder','') or ''),
                                                     'pid':os.getpid(),'at':time.time()})
         except OSError:pass
 
     def offer_recovery(self):
         """What was not saved last time comes back by itself, without asking (no 恢复上次剪辑 question any more)."""
-        path=cut.ROOT/'state'/'recovery.json'
+        path=cut.STATE/'recovery.json'
         if not path.exists():return
         try:
             saved=json.loads(path.read_text(encoding='utf-8'))
@@ -976,11 +1005,11 @@ class EditorWindow(QMainWindow):
                 self.model.dirty=True
                 self.model.revision+=1
                 self.refresh(True)
-                self.statusBar().showMessage('已恢复上次没保存的修改',6000)
-        except Exception as e:self.statusBar().showMessage('自动保存未能恢复：'+str(e))
+                self.statusBar().showMessage(tr('已恢复上次没保存的修改'),6000)
+        except Exception as e:self.statusBar().showMessage(tr('自动保存未能恢复：'+str(e)))
 
     def clear_recovery(self):
-        path=cut.ROOT/'state'/'recovery.json'
+        path=cut.STATE/'recovery.json'
         try:
             saved=json.loads(path.read_text(encoding='utf-8'))
             if saved.get('project')==self.model.data:path.unlink()
@@ -1168,11 +1197,13 @@ class EditorWindow(QMainWindow):
             pid=self.proc.processId()
             if os.name=='nt' and pid:
                 subprocess.run(['taskkill','/PID',str(pid),'/T','/F'],capture_output=True,creationflags=cut.CREATE_NO_WINDOW,timeout=10)
-            else:self.proc.kill()
+            else:
+                if pid:subprocess.run(['pkill','-TERM','-P',str(pid)],capture_output=True,timeout=10)  # the ffmpeg it started
+                self.proc.kill()
             self.proc.waitForFinished(3000)
 
     def help_dialog(self):
-        QMessageBox.information(self,'第一次怎么剪？','1. 点素材区右上方「导入」，选视频、音乐或图片。\n2. 双击素材，把它放到下方时间线。\n3. 点击时间线上的标尺，把播放头放到要剪的位置。\n4. 选中片段后点「分割」，两段就可以分别处理。\n5. 拖片段左右边缘可裁剪，拖中间可调整顺序。\n6. 点「＋ 文字」添加标题；音乐放在声音轨。\n7. 点「更新预览」查看合成效果，再点右上角「导出视频」。\n\nCtrl+S 保存项目，Ctrl+Z 撤销。源素材不会被修改。')
+        QMessageBox.information(self,'第一次怎么剪？','1. 点素材区右上方「导入」，选视频、音乐或图片。\n2. 双击素材，把它放到下方时间线。\n3. 点击时间线上的标尺，把播放头放到要剪的位置。\n4. 选中片段后点「分割」，两段就可以分别处理。\n5. 拖片段左右边缘可裁剪，拖中间可调整顺序。\n6. 点「文字」添加标题；音乐放在声音轨。\n7. 点「更新预览」查看合成效果，再点右上角「导出视频」。\n\nCtrl+S 保存项目，Ctrl+Z 撤销。源素材不会被修改。')
 
     def dragEnterEvent(self,e):
         if e.mimeData().hasUrls():e.acceptProposedAction()
@@ -1212,7 +1243,7 @@ def main():
         app.installTranslator(translator)
     app.setApplicationName('CodeCut')
     app.setOrganizationName('CodeCut')
-    app.setFont(QFont('Microsoft YaHei UI',9))
+    app.setFont(look.font('Microsoft YaHei UI',9))
     window=EditorWindow(args.project)
     if args.compact:window.resize(1180,760)
     if args.follow:window.follow(args.follow)

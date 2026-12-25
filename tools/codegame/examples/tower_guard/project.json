@@ -1,5 +1,9 @@
 {
   "name": "tower_guard",
   "script": "game.js",
-  "title": "守塔"
+  "title": "守塔",
+  "about": "敌人一波一波来拆塔，把他们打退。",
+  "lang": "zh",
+  "author": "",
+  "id": "ex-tower_guard"
 }

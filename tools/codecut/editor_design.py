@@ -4,13 +4,14 @@ from copy import deepcopy
 import hashlib
 import math
 from PySide6.QtCore import Qt,QRectF,QSize
-from PySide6.QtGui import QColor,QPainter,QPen,QPixmap,QIcon,QFont,QPainterPath,QLinearGradient
+from PySide6.QtGui import QColor,QPainter,QPen,QPixmap,QIcon,QFont,QFontMetricsF,QPainterPath,QLinearGradient
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QWidget,QFrame,QLabel,QPushButton,QToolButton,QVBoxLayout,QHBoxLayout,
     QSplitter,QScrollArea,QStackedWidget,QSlider,QCheckBox,QLineEdit,QButtonGroup,QStyledItemDelegate,
     QStyle,QSizePolicy,QProgressBar,QApplication)
 from glass_material import GlassCanvas,GlassPanel,GlassButton,GLASS_THEME
 import look
+from i18n import localize as tr
 
 THEME='''
 QPushButton#textPreset { text-align:left; padding:18px 14px; font-size:18px; min-height:28px; }
@@ -128,11 +129,11 @@ class AssetDelegate(QStyledItemDelegate):
             icon(k,'#9a9aa2',30).paint(p,int(thumb.center().x()-16),int(thumb.center().y()-16),32,32)
         p.setClipping(False)
         p.setPen(QColor('#111113'))
-        p.setFont(QFont('Microsoft YaHei UI',9))
+        p.setFont(look.font('Microsoft YaHei UI',9))
         name=data.get('name',Path(data.get('source','')).name)
         label=p.fontMetrics().elidedText(name,Qt.ElideMiddle,int(r.width()-14))
         p.drawText(r.adjusted(8,r.height()-37,-7,-18),Qt.AlignVCenter,label)
-        p.setFont(QFont('Segoe UI',8))
+        p.setFont(look.font('Segoe UI',8))
         p.setPen(QColor('#9a9aa2'))
         kind={'video':'视频','image':'图片','code':'代码画面','audio':'音频'}.get(data.get('kind'),'素材')
         p.drawText(r.adjusted(8,r.height()-19,-7,-2),Qt.AlignVCenter,kind)
@@ -174,7 +175,6 @@ def build(w,MediaBin,Timeline,Inspector,VideoCanvas,button):
     ai=button('AI 剪辑',w.open_ai,'subtle')
     ai.setIcon(icon('spark','#5f5f66',16))
     ai.setIconSize(QSize(16,16))
-    ai.setFixedWidth(104)
     ai.setToolTip('让 Lumen 的智能体帮你剪这个项目')
     w.aiButton=ai
     ai.setProperty('wide_text','AI 剪辑')
@@ -183,7 +183,6 @@ def build(w,MediaBin,Timeline,Inspector,VideoCanvas,button):
     export=button('导出视频',w.export_dialog,'exportVideo',True)
     export.setIcon(icon('export','#ffffff',16))
     export.setIconSize(QSize(16,16))
-    export.setFixedWidth(120)
     w.exportButton=export
     export.setProperty('wide_text','导出视频')
     export.setToolTip('导出视频')
@@ -439,13 +438,11 @@ def build(w,MediaBin,Timeline,Inspector,VideoCanvas,button):
     controls.addWidget(w.prevButton)
     w.playButton=button('播放',w.toggle_play,'subtle')
     w.playButton.setIcon(icon('play','#111113',14))
-    w.playButton.setFixedWidth(76)
     controls.addWidget(w.playButton)
     w.nextButton=tool('next','下一帧',lambda:w.seek(w.position+w.model.frame))
     controls.addWidget(w.nextButton)
     controls.addStretch()
     w.previewButton=button('更新预览',w.start_preview,'subtle')
-    w.previewButton.setFixedWidth(88)
     w.previewButton.setProperty('wide_text','更新预览')
     controls.addWidget(w.previewButton)
     centerl.addLayout(controls)
@@ -559,7 +556,7 @@ def build(w,MediaBin,Timeline,Inspector,VideoCanvas,button):
     w.toolbarSeparators=[x for x in tools.findChildren(QFrame) if x.frameShape()==QFrame.VLine] if 'QFrame' in globals() else []
     bl.addWidget(tools)
     w.timeline=Timeline(w.model)
-    w.timeline.left=116
+    w.timeline.left=track_room()
     w.timeline.row=48
     w.timeline.setMinimumHeight(232)
     w.timeline.visuals={}
@@ -608,6 +605,13 @@ def relayout(w):
         w._relaying=False
 
 
+def fit(b,least,low=False):
+    """A button as wide as its words in any language, never narrower than drawn (a fixed width cut the longer words)."""
+    b.setMinimumWidth(0)
+    b.setMaximumWidth(16777215)
+    b.setStyleSheet(f'QPushButton{{min-width:{least-20}px;padding-left:9px;padding-right:9px;'+('padding-top:3px;padding-bottom:3px;' if low else '')+'}')
+
+
 def _relayout(w):
     """The window's parts for the room it has. Wide: everything beside each other. Mid: the player in the middle, the library and the clip
     settings one at a time beside it. Narrow (Lumen's tool area can be as thin as 420): the player takes the whole width, and the library
@@ -622,12 +626,13 @@ def _relayout(w):
     # the top bar: words go before the buttons do
     w.brand.setVisible(not narrow)
     w.projectLabel.setVisible(not narrow)
-    squeeze='QPushButton{min-width:0;padding:0;}'  # the buttons' own style gives them a minimum width: icon-only ones must not keep it
-    for b in (w.aiButton,w.exportButton):
-        base=b.property('wide_text')
-        b.setText(base if not narrow else '')
-        b.setFixedWidth((104 if b is w.aiButton else 120) if not narrow else 36)
-        b.setStyleSheet(squeeze if narrow else '')
+    square='QPushButton{min-width:30px;max-width:30px;min-height:28px;padding:0;}'  # a button with only its picture: as large as the ones beside it
+    for b,least in ((w.aiButton,104),(w.exportButton,120)):
+        b.setText(b.property('wide_text') if not narrow else '')
+        if narrow:
+            b.setStyleSheet(square)
+        else:
+            fit(b,least)
     w.canvasInfo.setVisible(wide)
     # the library (rail + page)
     lib_open=wide or drawer=='library'
@@ -661,10 +666,13 @@ def _relayout(w):
     w.nextButton.setVisible(not narrow)
     w.timeLabel.setVisible(True)
     w.previewButton.setText(w.previewButton.property('wide_text') if not narrow else '预览')
-    w.previewButton.setFixedWidth(88 if not narrow else 60)
-    w.playButton.setFixedWidth(76 if not narrow else 64)
-    for b in (w.previewButton,w.playButton,w.splitButton,w.titleButton):
-        b.setStyleSheet(squeeze if narrow else '')
+    fit(w.previewButton,60 if narrow else 88,low=narrow)
+    fit(w.playButton,64 if narrow else 76,low=narrow)
+    w.short_time=width<500  # no room for both times beside the buttons; the whole length is said above
+    w.show_time()
+    for b in (w.splitButton,w.titleButton):
+        b.setMaximumWidth(16777215)
+        b.setStyleSheet(square if narrow else '')
     # the timeline's tool strip
     w.splitButton.setText(w.splitButton.property('wide_text') if not narrow else '')
     w.titleButton.setText(w.titleButton.property('wide_text') if not narrow else '')
@@ -685,14 +693,22 @@ def update_overview(w):
     w.overviewLine.setText(f"{clips} 个片段 · 总时长 {w.model.total:.1f}s · {data['width']} × {data['height']} · {data['fps']} fps")
 
 
+TRACKS=[('film','主画面','#7d97ff'),('media','画中画','#b18cff'),('text','文字','#f0b453'),('audio','声音','#3fc7a3')]
+
+
+def track_room():
+    """The column with the tracks' names is as wide as the longest of them in this language."""
+    m=QFontMetricsF(look.font('Microsoft YaHei UI',9))
+    return int(max(116,37+max(m.horizontalAdvance(tr(name)) for _,name,_ in TRACKS)+12))
+
+
 def paint_timeline(w,event):
     p=QPainter(w)
     p.setRenderHint(QPainter.Antialiasing)
     p.fillRect(w.rect(),QColor('#ffffff'))
     top=34
-    labels=[('film','主画面','#7d97ff'),('media','画中画','#b18cff'),('text','文字','#f0b453'),('audio','声音','#3fc7a3')]
     step=1 if w.pps>=65 else 2 if w.pps>=28 else 5
-    for row,(glyph,label,color) in enumerate(labels):
+    for row,(glyph,label,color) in enumerate(TRACKS):
         y=top+row*w.row
         p.fillRect(0,y,w.width(),w.row-1,QColor(0,0,0,6 if row%2==0 else 2))
     for sec in range(0,int((w.width()-w.left)/w.pps)+2,step):
@@ -701,7 +717,7 @@ def paint_timeline(w,event):
         p.drawLine(int(x),top,int(x),w.height())
         p.setPen(QColor('#b6b6bc'))
         p.drawLine(int(x),top-7,int(x),top-1)
-        p.setFont(QFont('Consolas',8))
+        p.setFont(look.font('Consolas',8))
         p.drawText(int(x)+5,21,f'{sec//60:02d}:{sec%60:02d}')
         for j in range(1,4):
             xx=x+j*step*w.pps/4
@@ -711,15 +727,15 @@ def paint_timeline(w,event):
     p.setPen(QColor('#ededee'))
     p.drawLine(w.left-1,0,w.left-1,w.height())
     p.setPen(QColor('#9a9aa2'))
-    p.setFont(QFont('Microsoft YaHei UI',8))
+    p.setFont(look.font('Microsoft YaHei UI',8))
     p.drawText(13,22,'轨道')
     spans=w.model.spans()
-    for row,(glyph,label,color) in enumerate(labels):
+    for row,(glyph,label,color) in enumerate(TRACKS):
         y=top+row*w.row
         icon(glyph,color,16).paint(p,12,y+15,16,16)
-        p.setFont(QFont('Microsoft YaHei UI',9))
+        p.setFont(look.font('Microsoft YaHei UI',9))
         p.setPen(QColor('#5f5f66'))
-        p.drawText(QRectF(37,y,70,w.row),Qt.AlignVCenter,label)
+        p.drawText(QRectF(37,y,w.left-40,w.row),Qt.AlignVCenter,label)
         p.setPen(QColor('#ededee'))
         p.drawLine(0,y+w.row-1,w.left,y+w.row-1)
     w.boxes=[]
@@ -757,11 +773,11 @@ def paint_timeline(w,event):
             p.setOpacity(1)
             p.fillRect(QRectF(r.x(),r.y(),r.width(),20),QColor(6,30,24,190))
         name=item.get('text','') if row==2 else item.get('name',Path(item.get('source','')).name)
-        p.setFont(QFont('Microsoft YaHei UI',8))
+        p.setFont(look.font('Microsoft YaHei UI',8))
         p.setPen(QColor('#ffffff'))
         p.drawText(r.adjusted(9,2,-8,-18),Qt.AlignVCenter,p.fontMetrics().elidedText(name.replace('\n',' '),Qt.ElideRight,max(1,int(r.width()-18))))
         p.setPen(QColor(255,255,255,170))
-        p.setFont(QFont('Consolas',8))
+        p.setFont(look.font('Consolas',8))
         p.drawText(r.adjusted(9,21,-8,-2),Qt.AlignVCenter,f'{item["duration"]:.2f}s')
         p.restore()
         chosen=item['id']==w.selection
@@ -778,8 +794,11 @@ def paint_timeline(w,event):
             for x in [r.left()+4,r.right()-4]:p.drawLine(int(x),int(r.top()+12),int(x),int(r.bottom()-12))
     if not spans:
         p.setPen(QColor('#9a9aa2'))
-        p.setFont(QFont('Microsoft YaHei UI',10))
-        p.drawText(QRectF(w.left+25,top,500,w.row),Qt.AlignVCenter,'把素材拖到这里，开始剪辑')
+        say=tr('把素材拖到这里，开始剪辑')
+        room=w.visibleRegion().boundingRect().right()-w.left-34  # what is seen of the timeline: a longer line goes on below, smaller
+        whole=QFontMetricsF(look.font('Microsoft YaHei UI',10)).horizontalAdvance(say)<=room
+        p.setFont(look.font('Microsoft YaHei UI',10 if whole else 8))
+        p.drawText(QRectF(w.left+25,top,500 if whole else max(60,room),w.row),int(Qt.AlignVCenter|Qt.TextWordWrap),say)
     x=w.left+w.position*w.pps
     p.setPen(QPen(QColor('#ff5d5d'),1.5))
     p.drawLine(int(x),top-10,int(x),w.height())
@@ -829,7 +848,7 @@ def populate_library(w):
         project_path=w.model.path
         def generate():
             import codecut as cut
-            cache=cut.ROOT/'state'/'cache'
+            cache=cut.STATE/'cache'
             result={}
             for asset in missing:
                 source=asset['source']

@@ -44,7 +44,7 @@ CATEGORY = {"move": "input", "click": "input", "type": "input", "keys": "input",
             "launch": "apps", "close": "apps", "terminal": "terminal"}
 KEYBOARD_LIKE = ("type", "keys", "look", "hold", "mouse_hold", "aim")
 REAL_INPUT_ONLY = ("look", "hold", "mouse_hold", "aim")  # games read the real mouse and keyboard
-MODIFIERS = ("ctrl", "control", "alt", "shift")
+MODIFIERS = ("ctrl", "control", "alt", "shift", "cmd", "command", "option")
 POINTED = ("move", "click", "aim")  # their x, y are pixels of a screenshot  # go to the window in front: it must be an allowed one
 MAX_HOLD_S = 5.0
 CHANGE_LEVEL, CHANGE_PIXELS = 12, 3  # a screen "changed" when 3 of 160 x 90 grey pixels moved by 12 of 255 or more
@@ -61,8 +61,9 @@ _DANGEROUS = re.compile(
     r"(?i)(^|\s)(del|erase|rd|rmdir|rm|format|diskpart|bcdedit|cipher|shutdown|restart-computer|stop-computer|"
     r"remove-item|move-item|rename-item|taskkill|stop-process|reg\s+(add|delete|import)|sc(\.exe)?\s+(delete|stop|config)|"
     r"net\s+(user|stop|localgroup)|git\s+(push|reset|clean|rebase|branch\s+-d|checkout\s+--)|pip\s+uninstall|"
-    r"npm\s+(publish|unpublish)|curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm)(\s|$)")
+    r"npm\s+(publish|unpublish)|killall|pkill|dd|diskutil|launchctl|csrutil|tccutil|nvram|osascript|defaults\s+(write|delete)|curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm)(\s|$)")
 TERMINAL_STATUSES = {"refused", "denied", "executed", "failed"}
+PLAIN = ("edit", "create", "outside", "delete", "command", "generate")  # asked about by ask_plain: nothing on the screen
 # 批准方式 (the user's choice in the message box, per chat): "ask" 全部问我, "auto" 帮我审查, "full" 完全放开.
 MOUSE_KEYBOARD = (*POINTED, *KEYBOARD_LIKE, "move", "click")
 # The verb may stand right after a quote or a brace: powershell -Command "Remove-Item ...", cmd /c "del ...",
@@ -72,7 +73,15 @@ _DELETE_COMMAND = re.compile(
     r"(?i)(^|[\s;&|(){}'\"`])(rm|rmdir|del|erase|rd|remove-item|ri|unlink|rimraf)(\s|$|['\"`;)}])|git\s+clean|make\s+clean|"
     r"shutil\.rmtree|os\.(remove|unlink|rmdir|removedirs)\b|\b(rm|rmdir|unlink)Sync\b|fs\.(rm|rmdir|unlink)\b|\.unlink\(|"
     r"send2trash|Path\([^)]*\)\.(rmdir|unlink)|\[(system\.)?io\.(file|directory)\]::delete\b|\bfind\b.*\s-delete\b|"
-    r"\bfs\.rm(dir)?Sync\b|\bdeletefile[aw]?\b")
+    r"\bfs\.rm(dir)?Sync\b|\bdeletefile[aw]?\b|\bosascript\b.*\b(delete|empty)\b|(^|[\s;&|(])/?(usr/bin/)?trash(\s|$)")
+
+
+# a Mac's keys have two names each
+_SAME = {"command": "cmd", "option": "alt", "control": "ctrl", "escape": "esc", "return": "enter", "del": "delete"}
+
+
+def _same(keys) -> set[str]:
+    return {_SAME.get(k.lower(), k.lower()) for k in keys}
 
 
 def is_delete_command(command: str) -> bool:
@@ -113,7 +122,7 @@ class ComputerGate:
             c.execute("""CREATE TABLE IF NOT EXISTS computer_procs (
                 pid INTEGER NOT NULL, launch_id TEXT NOT NULL, task_id TEXT NOT NULL, started_at TEXT NOT NULL)""")
         if desktop is not None and self.policy.enabled:
-            desktop.watch_stop_hotkey(lambda: self.stop("Ctrl+Alt+End pressed"))
+            desktop.watch_stop_hotkey(lambda: self.stop(f"{getattr(desktop, 'STOP_HOTKEY', 'Ctrl+Alt+End')} pressed"))
 
     @property
     def available(self) -> bool:
@@ -225,7 +234,8 @@ class ComputerGate:
         if named is not None:
             return named
         app = str(args["app"]).strip().strip('"')
-        path = app if app and os.path.isfile(app) else shutil.which(app) if app else None
+        find = getattr(self.desktop, "find_program", None)  # a Mac's programs are folders with names of their own (Notes, 备忘录)
+        path = find(app) if find else app if app and os.path.isfile(app) else shutil.which(app) if app else None
         return LaunchTarget(os.path.splitext(os.path.basename(path))[0].lower(), path, tuple(args.get("args") or ())) if path else None
 
     def _listed(self, w: Window) -> bool:
@@ -399,7 +409,10 @@ class ComputerGate:
             return [f"this task already performed {done} computer actions (limit {self.policy.max_actions_per_task})"]
         problems: list[str] = []
         allowed = {w.handle: w for w in self.allowed_windows()} if kind in ("move", "click", *KEYBOARD_LIKE) else {}
-        back = self.policy.background or self.in_sandbox(rec)  # the tool on the right is always worked from behind
+        sandbox = self.in_sandbox(rec)
+        back = self.policy.background or sandbox  # the tool on the right is always worked from behind
+        if not sandbox and hasattr(self.desktop, "refused") and (why := self.desktop.refused(kind)):
+            return [why]  # macOS: the user has not allowed it yet
         if back and kind in REAL_INPUT_ONLY:
             problems.append("this needs the real mouse and keyboard, and this project works in the background without "
                             "touching them (computer.background): a game's view cannot be turned from behind")
@@ -410,7 +423,8 @@ class ComputerGate:
         elif back and kind in ("type", "keys"):
             if self._keyboard_target(rec, allowed) is None:
                 problems.append("which allowed window is it for? Take a screenshot of it first")
-            if kind == "keys" and len(args["keys"]) > 1 and {k.lower() for k in args["keys"]} & set(MODIFIERS):
+            if kind == "keys" and len(args["keys"]) > 1 and {k.lower() for k in args["keys"]} & set(MODIFIERS) and \
+                    not (sandbox and getattr(self.desktop, "TOOL_SHORTCUTS", False)):
                 problems.append("a shortcut with Ctrl, Alt or Shift cannot be sent to a window in the background; use "
                                 "single keys, or click the control that does it")
         elif kind in POINTED:
@@ -441,13 +455,14 @@ class ComputerGate:
             problems.append(f"hold for more than 0 and at most {MAX_HOLD_S:g} seconds")
         if kind in ("keys", "hold"):
             keys = [k.lower() for k in args["keys"]]
-            unknown = [k for k in keys if k not in VK]
+            known = getattr(self.desktop, "KEYS", VK)
+            unknown = [k for k in keys if k not in known]
             if unknown:
-                problems.append(f"unknown or not allowed keys: {unknown} (the Windows key is never allowed)")
-            if any(combo <= set(keys) for combo in BLOCKED_COMBOS):
+                problems.append(f"unknown or not allowed keys: {unknown}" + ("" if known is not VK else " (the Windows key is never allowed)"))
+            if any(combo <= set(keys) for combo in BLOCKED_COMBOS) or any(combo <= _same(keys) for combo in getattr(self.desktop, "BLOCKED", ())):
                 problems.append("that shortcut acts outside the allowed window (switches windows or opens system menus)")
         if kind == "launch" and self._program(args) is None:
-            problems.append(f"no program {args['app']!r} was found: give its full path, or a name Windows knows (on PATH)")
+            problems.append(f"no program {args['app']!r} was found: give its full path, or a name {_system()} knows")
         if kind == "close":
             row = self.s.db.one("SELECT launch_id FROM computer_procs WHERE pid = ?", (args["pid"],))
             if row is None or not self.desktop.running(args["pid"]):
@@ -464,6 +479,9 @@ class ComputerGate:
             keys = frozenset(k.lower() for k in args["keys"])
             for combo, why in IRREVERSIBLE_COMBOS.items():
                 if combo <= keys:
+                    return why
+            for combo, why in getattr(self.desktop, "IRREVERSIBLE", {}).items():
+                if combo <= _same(keys):
                     return why
         if kind == "close" and args.get("force"):
             return "force-closing ends the program without letting it save"
@@ -816,6 +834,12 @@ def _shift(a, b, most: int) -> tuple[int, float, float]:
     return best, scores[best], scores[0]
 
 
+def _system() -> str:
+    import sys
+
+    return {"win32": "Windows", "darwin": "macOS"}.get(sys.platform, "the system")
+
+
 def describe(rec: dict) -> str:
     a = rec["args"]
     k = rec["kind"]
@@ -824,6 +848,8 @@ def describe(rec: dict) -> str:
         return f"{what} at ({a['x']}, {a['y']}) in screenshot {rec.get('shot', '?')} = screen {tuple(rec.get('screen_point', ()))}"
     if k in ("edit", "create"):
         return f"{'change' if k == 'edit' else 'create'} the file {a.get('path', '?')}"
+    if k == "outside":  # without this line the question itself failed, and every other one with it (until 2026-12-23)
+        return f"change a file outside the project: {a.get('path', '?')}"
     if k == "delete":
         return f"delete: {a.get('path') or a.get('command', '?')}"
     if k == "type":
@@ -845,4 +871,4 @@ def describe(rec: dict) -> str:
     if k == "generate":
         extra = "".join(f", {n} {a[n]}" for n in ("duration", "aspect_ratio", "image", "voice") if a.get(n))
         return f"make a {a.get('what', '')} with {a.get('service', '')}{extra}: {str(a.get('prompt', ''))[:300]}"
-    return f"run in the terminal: {a['command'][:500]}"
+    return f"run in the terminal: {str(a.get('command', '?'))[:500]}"

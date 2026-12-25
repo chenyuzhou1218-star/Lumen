@@ -25,9 +25,10 @@ def code(raw: dict) -> dict:
 
 def computer(raw: dict, data_classes) -> dict:
     from codedoctor.config import START_COMPUTER
+    from codedoctor.desktop import macdesk
 
     cur = raw.get("computer", START_COMPUTER)
-    return {"disabled": bool(cur.get("disabled", False)), "background": bool(cur.get("background", True)),
+    return {"leave": macdesk.leave(), "disabled": bool(cur.get("disabled", False)), "background": bool(cur.get("background", True)),
             "data_class": cur.get("screenshot_data_class", "internal"),
             "data_classes": [{"value": v, "label": t(text)} for v, text in data_classes]}
 
@@ -60,7 +61,7 @@ def act_computer(raw: dict, data: dict, data_classes) -> None:
     old = raw.get("computer", {})
     comp = {k: v for k, v in old.items() if k in ("capture", "guardian_timeout_s", "user_timeout_s", "max_actions_per_task")}
     cur = computer(raw, data_classes)
-    cur.update({k: v for k, v in data.items() if k in cur and k != "data_classes"})
+    cur.update({k: v for k, v in data.items() if k in cur and k not in ("data_classes", "leave")})
     if cur["data_class"] not in dict(data_classes):
         raise Refused(t("没有这个选项：") + str(cur["data_class"]))
     comp.update({"screenshot": "on", "input": "guardian", "apps": "guardian", "terminal": "guardian", "windows": [""]})

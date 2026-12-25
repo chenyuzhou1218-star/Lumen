@@ -21,6 +21,50 @@ class OwnProcess(unittest.TestCase):
         self.assertEqual(out.returncode,0,out.stderr.decode('utf-8','replace')[-2000:])
 
 
+WORDS_FIT="""
+import re,sys
+sys.path.insert(0,'.')
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QFontMetricsF
+from PySide6.QtWidgets import QAbstractButton,QApplication,QToolButton
+QCoreApplication.setOrganizationName('CodeCut-test')
+app=QApplication([])
+import editor,editor_design,i18n,look
+win=editor.EditorWindow()
+i18n.apply(win)
+win.show()
+wrong=[]
+for width in (420,562,1000):
+    win.resize(width,760)
+    for _ in range(10):app.processEvents()
+    for b in win.findChildren(QAbstractButton):
+        if b.isVisible() and b.text() and not isinstance(b,QToolButton) and not b.visibleRegion().isEmpty():
+            need=b.fontMetrics().horizontalAdvance(b.text())+(0 if b.icon().isNull() else b.iconSize().width()+4)
+            if need+8>b.width():wrong.append(f'{width}: {b.text()} needs {need}, has {b.width()}')
+names=QFontMetricsF(look.font('Microsoft YaHei UI',9))
+for _,name,_ in editor_design.TRACKS:
+    if 37+names.horizontalAdvance(i18n.localize(name))>win.timeline.left-3:wrong.append('track: '+i18n.localize(name))
+said=win.statusBar().currentMessage()
+if re.search('[\u4e00-\u9fff]',said) or not said:wrong.append('status line: '+said)
+print(chr(10).join(wrong))
+sys.stdout.flush()
+import os
+os._exit(1 if wrong else 0)
+"""
+
+
+class WordsTests(unittest.TestCase):
+    def test_the_words_of_every_language_fit(self):
+        """Buttons, the tracks' names and the first status line: whole in the longest languages, at the widths Lumen gives the window."""
+        with tempfile.TemporaryDirectory() as home:
+            env={**os.environ,'QT_QPA_PLATFORM':'offscreen','PYTHONIOENCODING':'utf-8','LUMEN_PROJECTS':home}
+            runs={lang:subprocess.Popen([sys.executable,'-c',WORDS_FIT],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={**env,'LUMEN_LANG':lang})
+                  for lang in ('de','es','it')}
+            for lang,run in runs.items():
+                out,err=run.communicate(timeout=90)
+                self.assertEqual(run.returncode,0,f"{lang}: {out.decode('utf-8','replace')}{err.decode('utf-8','replace')[-1500:]}")
+
+
 @unittest.skipUnless(os.environ.get('CODECUT_WINDOW_TEST'),'runs in its own process')
 class StageTests(unittest.TestCase):
     @classmethod

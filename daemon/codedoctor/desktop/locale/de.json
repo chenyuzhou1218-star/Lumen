@@ -2045,7 +2045,30 @@
     "这台电脑上还没有装。按官方说明装好，再回来点“重新检查”。": "Auf diesem Computer nicht installiert. Installiere es nach der offiziellen Anleitung und klicke dann auf „Erneut prüfen“.",
     "已经装好，还没有登录。按官方说明登录，再回来点“重新检查”。": "Installiert, aber nicht angemeldet. Melde dich nach der offiziellen Anleitung an und klicke dann auf „Erneut prüfen“.",
     "{0} 还没有装好并登录：按官方说明装好、登录后，再点“接入”。": "{0} ist noch nicht installiert und angemeldet: installiere es und melde dich nach der offiziellen Anleitung an, dann klicke auf „Verbinden“.",
-    "生成": "Erzeugen"
+    "生成": "Erzeugen",
+    "还差一步，Lumen 才能打开": "Noch ein Schritt, dann kann Lumen öffnen",
+    "这个系统（AppArmor）只让它认识的程序把网页关在隔离区里，Lumen 的界面要用到。点“加上规则”会加一条只管这个 Lumen 文件夹的规则，系统会问一次你的密码。": "Dieses System (AppArmor) lässt nur ihm bekannte Programme Webseiten abschotten, und das Fenster von Lumen braucht das. „Regel hinzufügen“ fügt eine Regel nur für diesen Lumen-Ordner hinzu; das System fragt einmal nach deinem Passwort.",
+    "加上规则": "Regel hinzufügen",
+    "这次不隔离，直接打开": "Diesmal ohne Abschottung öffnen",
+    "规则没有加上：": "Die Regel wurde nicht hinzugefügt: ",
+    "没有加上：密码窗口关掉了。": "Nicht hinzugefügt: Das Passwortfenster wurde geschlossen.",
+    "这个 Lumen 是用安装包装的：下载新的安装包装上就更新了。": "Dieses Lumen wurde als Paket installiert: Lade zum Aktualisieren das neue Paket herunter und installiere es.",
+    "安装包": "Paket",
+    "打开下载页": "Downloadseite öffnen",
+    "退出": "Beenden",
+    "生成视频": "Video erzeugen",
+    "生成图片": "Bild erzeugen",
+    "生成声音": "Ton erzeugen",
+    "审批操作": "Über eine Aktion entscheiden",
+    "在终端里执行": "Im Terminal ausführen",
+    "macOS 还没有允许 Lumen 听你说话：在“系统设置 → 隐私与安全”里，把“麦克风”和“语音识别”里的 Lumen 打开。": "macOS lässt Lumen noch nicht zuhören: Schalte Lumen in den Systemeinstellungen → Datenschutz & Sicherheit unter Mikrofon und Spracherkennung ein.",
+    "这台 Mac 还没有这个语言的听写：在“系统设置 → 键盘 → 听写”里加上它。": "Dieser Mac hat für diese Sprache noch keine Diktierfunktion: Füge sie in den Systemeinstellungen → Tastatur → Diktierfunktion hinzu.",
+    "截屏，读窗口的标题": "Bildschirmfotos, Fenstertitel",
+    "动鼠标和键盘": "Maus und Tastatur bedienen",
+    "在别的程序里点击、打字": "In anderen Programmen klicken und tippen",
+    "macOS 已允许": "Von macOS erlaubt",
+    "去允许": "Erlauben …",
+    "这两项由 macOS 管：在“系统设置 → 隐私与安全”里打开 Lumen，只用做一次。“看屏幕”打开以后，退出 Lumen 再打开才生效。": "Diese beiden Punkte regelt macOS: Schalte Lumen in den Systemeinstellungen → Datenschutz & Sicherheit einmal ein. Nach der Freigabe des Bildschirms Lumen beenden und wieder öffnen, damit sie wirkt."
   },
   "templates": {
     "浏览器打开 {0}": "Browser: {0} öffnen",
@@ -2331,6 +2354,14 @@
     "{0} · 版本 {1}": "{0} · Version {1}",
     "更新到 {0}": "Auf {0} aktualisieren",
     "来自插件市场 · {0} · 版本 {1}": "Aus dem Plugin-Marktplatz · {0} · Version {1}",
-    "连不上插件市场：{0}": "Der Plugin-Marktplatz ist nicht erreichbar: {0}"
+    "连不上插件市场：{0}": "Der Plugin-Marktplatz ist nicht erreichbar: {0}",
+    "问你：{0}": "Frage an dich: {0}",
+    "改动项目外的文件：{0}": "Eine Datei außerhalb des Projekts ändern: {0}",
+    "密钥不对，或者没有权限（HTTP {0}）": "Falscher Schlüssel oder keine Berechtigung (HTTP {0})",
+    "余额不足（HTTP {0}）": "Kein Guthaben mehr (HTTP {0})",
+    "地址不对，或者没有这个模型（HTTP {0}）": "Falsche Adresse, oder dieses Modell gibt es nicht (HTTP {0})",
+    "额度用完了，或者问得太频繁（HTTP {0}）": "Kontingent aufgebraucht oder zu viele Anfragen (HTTP {0})",
+    "服务那边出错了，过一会儿再试（HTTP {0}）": "Fehler beim Dienst; versuch es später noch einmal (HTTP {0})",
+    "服务没有接受这个请求（HTTP {0}）": "Der Dienst hat diese Anfrage nicht angenommen (HTTP {0})"
   }
 }

@@ -123,7 +123,9 @@ def refresh() -> list[dict]:
     try:
         path = _menu_file()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"asked": time.time(), "models": found}, ensure_ascii=False), encoding="utf-8")
+        part = path.with_name(f"{path.name}.{os.getpid()}.part")  # changed in one step: read half written, the menu came out empty
+        part.write_text(json.dumps({"asked": time.time(), "models": found}, ensure_ascii=False), encoding="utf-8")
+        os.replace(part, path)
     except OSError:
         pass
     return found

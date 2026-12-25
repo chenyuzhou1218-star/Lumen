@@ -1,12 +1,13 @@
 """Video editing for agents through CodeCut (2026-11-01).
 
-CodeCut (D:/CodeDoctor/code-doctor/tools/codecut) is the user's video editor: a desktop window and a JSON-first command line that
+CodeCut (tools/codecut) is the user's video editor: a desktop window and a JSON-first command line that
 share one project file and one renderer. Agents edit with the command line, never by clicking the window: every
 command answers with one JSON object ({"ok": true, ...} or {"ok": false, "error": ...}), so a result is a fact, not a
 guess from a screenshot. Three tools:
 
-    video_project  read: list a project's clips, check it, the JSON contract, a media file's length and streams
-    video_edit     change: init, add, split, text, update, duplicate, remove, move, set
+    video_project  read: list a project's clips, check it, the JSON contract, a media file's length and streams, a subtitle file's problems
+    video_edit     change: init, add, split, text, update, duplicate, remove, move, set, subtitles (an .srt onto the timeline);
+                   subtitle files on their own: srt_shift, srt_fix, srt_make (CodeCut's subs.py, from CodeTools' 字幕工具, 2026-12-20)
     video_render   render the MP4 (or a quick preview)
 
 Project files, sources and outputs must be inside the project folder (URLs are allowed for code scenes); CodeCut never
@@ -30,8 +31,9 @@ from codedoctor.agents.tools import TOOLS, Tool, ToolContext, ToolResult, _code_
 _HERE = Path(__file__).resolve()
 # what the user can call in with @ (desktop/composer.py); code3d: codedoctor/model3d.py; the others: codedoctor/makers.py
 TOOLSETS = ("codecut", "code3d", "codesound", "codepage", "codegame", "codedeck", "codedata", "codecad", "codelab", "codetools", "codefilm", "codepdf")
-EDIT_ACTIONS = ("init", "add", "split", "text", "update", "duplicate", "remove", "move", "set")
-READ_ACTIONS = ("list", "check", "schema", "info", "frame")
+EDIT_ACTIONS = ("init", "add", "split", "text", "update", "duplicate", "remove", "move", "set", "subtitles", "srt_shift", "srt_fix", "srt_make")
+READ_ACTIONS = ("list", "check", "schema", "info", "frame", "srt_check")
+SRT_ACTIONS = ("srt_shift", "srt_fix", "srt_make", "srt_check")  # subtitle files on their own: no project
 TEXT_LIMIT = 12000
 
 
@@ -91,9 +93,14 @@ def python() -> str:
         return env
     import importlib.util
 
-    own = Path(sys.executable).with_name("python.exe")  # Lumen runs as pythonw.exe; its console twin sits beside it
-    if own.is_file() and importlib.util.find_spec("playwright") is not None:  # the one tools library Lumen itself lacks
-        return str(own)
+    # Since 2026-12-24 the tools need nothing that Lumen itself does not have: pages, PDF and games are drawn by the engine inside Qt, no longer by Playwright.
+    if all(importlib.util.find_spec(m) is not None for m in ("PIL", "PySide6")):
+        own = Path(sys.executable).with_name("python.exe")  # Lumen runs as pythonw.exe; its console twin sits beside it
+        if os.name != "nt":
+            quiet = Path(sys.executable).parents[1] / "Helpers" / "Lumen Tool.app" / "Contents" / "MacOS" / "Lumen Tool"
+            return str(quiet) if quiet.is_file() else sys.executable  # the Mac's app: the same Python without an icon in the Dock
+        if own.is_file():
+            return str(own)
     local = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python312" / "python.exe"
     if local.is_file():
         return str(local)
@@ -156,7 +163,8 @@ def _answer(ctx: ToolContext, cmd: list[str], root: Path, res: dict) -> ToolResu
 
 
 ACTION_CN = {"init": "新建剪辑项目", "add": "加入素材", "split": "分割片段", "text": "加字幕", "update": "修改片段",
-             "duplicate": "复制片段", "remove": "删除片段", "move": "移动片段", "set": "修改片段"}
+             "duplicate": "复制片段", "remove": "删除片段", "move": "移动片段", "set": "修改片段", "subtitles": "导入字幕",
+             "srt_shift": "平移字幕", "srt_fix": "修好字幕", "srt_make": "台词生成字幕"}
 
 
 def change_line(name: str, args: dict, res: ToolResult) -> str:
@@ -175,7 +183,11 @@ def change_line(name: str, args: dict, res: ToolResult) -> str:
     what = {"add": args.get("source", ""), "split": f"{args.get('clip')} 于 {args.get('time')} 秒",
             "text": f"“{args.get('text', '')}”", "update": f"{args.get('clip')}：" + json.dumps(args.get("fields", {}), ensure_ascii=False),
             "set": f"{args.get('clip')}：{args.get('field')}={args.get('value')}", "duplicate": args.get("clip", ""),
-            "remove": args.get("clip", ""), "move": f"{args.get('clip')} 到第 {args.get('position')} 位"}.get(action, "")
+            "remove": args.get("clip", ""), "move": f"{args.get('clip')} 到第 {args.get('position')} 位",
+            "subtitles": args.get("file", ""), "srt_shift": args.get("file", ""), "srt_fix": args.get("file", ""),
+            "srt_make": args.get("output") or "subtitles.srt"}.get(action, "")
+    if action in SRT_ACTIONS:
+        return f"{ACTION_CN.get(action, action)} {what}".strip()
     return f"{project}：{ACTION_CN.get(action, action)} {what}".strip()
 
 
@@ -212,6 +224,11 @@ def video_project(ctx: ToolContext, args: dict) -> ToolResult:
         return _frame(ctx, args, root)
     if action == "schema":
         return _answer(ctx, ["schema"], root, run(["schema"], root))
+    if action == "srt_check":
+        if not args.get("file"):
+            return _err("srt_check needs file (an .srt or .vtt in the project)")
+        cmd = ["srt", "check", _inside(ctx, args["file"])]
+        return _answer(ctx, cmd, root, run(cmd, root))
     if action == "info":
         if not args.get("media"):
             return _err("info needs media (a file in the project)")
@@ -227,8 +244,42 @@ def _num(v) -> str:
     return repr(float(v)) if not isinstance(v, bool) else str(v)
 
 
+def _srt(ctx: ToolContext, args: dict, root: Path) -> ToolResult:
+    """A subtitle file on its own (srt_shift, srt_fix, srt_make): new .srt and .vtt files, the original left as it is."""
+    action = args["action"]
+    cmd = ["srt", action.removeprefix("srt_")]
+    if action == "srt_make":
+        if args.get("file"):
+            cmd.append(_inside(ctx, args["file"]))
+        elif args.get("text"):
+            cmd += ["--text", args["text"]]
+        else:
+            return _err("srt_make needs text (the script, one subtitle a line) or file (a .txt script in the project)")
+        for k in ("pace", "start"):
+            if k in args:
+                cmd += [f"--{k}", _num(args[k])]
+    else:
+        if not args.get("file"):
+            return _err(f"{action} needs file (an .srt or .vtt in the project)")
+        cmd.append(_inside(ctx, args["file"]))
+        if action == "srt_shift":
+            for k in ("seconds", "speed"):
+                if k in args:
+                    cmd += [f"--{k}", _num(args[k])]
+    if args.get("output"):
+        out = _inside(ctx, args["output"])
+        if not out.lower().endswith(".srt"):
+            return _err("output must be an .srt file (a .vtt is written beside it)")
+        cmd += ["-o", out]
+    return _answer(ctx, cmd, root, run(cmd, root))
+
+
 def video_edit(ctx: ToolContext, args: dict) -> ToolResult:
     root = _safe_path(ctx, ".")[0]
+    if args["action"] in SRT_ACTIONS:
+        return _srt(ctx, args, root)
+    if not args.get("project"):
+        return _err(f"{args['action']} needs project (the project's .json file)")
     action, project = args["action"], _inside(ctx, args["project"])
     clip = args.get("clip")
     if action in ("split", "update", "duplicate", "remove", "move", "set") and not clip:
@@ -285,6 +336,14 @@ def video_edit(ctx: ToolContext, args: dict) -> ToolResult:
         if not args.get("field") or "value" not in args:
             return _err("set needs field and value")
         cmd = ["set", project, clip, args["field"], _num(args["value"])]
+    elif action == "subtitles":
+        if not args.get("file"):
+            return _err("subtitles needs file (an .srt in the project)")
+        cmd = ["subtitles", project, _inside(ctx, args["file"])]
+        if "seconds" in args:
+            cmd += ["--shift", _num(args["seconds"])]
+        if "font_size" in args:
+            cmd += ["--size", str(int(args["font_size"]))]
     else:  # duplicate, remove
         cmd = [action, project, clip]
     return _answer(ctx, cmd, root, run(cmd, root))
@@ -314,8 +373,9 @@ VIDEO_TOOLS = [
                           "duration and the whole length; check validates it and its sources; schema gives the project JSON "
                           "contract (all fields: speed, fades, crop, colour, titles); info gives a media file's length and "
                           "streams; frame shows a picture of a video (media) at a moment (at, seconds), to check titles and "
-                          "picture with your own eyes. Paths are relative to the project folder.",
-         _obj({"action": {"enum": list(READ_ACTIONS)}, "project": PATH, "media": PATH,
+                          "picture with your own eyes; srt_check lists a subtitle file's (file) problems: overlaps, flashes, "
+                          "cues too short or too fast to read, lines too long. Paths are relative to the project folder.",
+         _obj({"action": {"enum": list(READ_ACTIONS)}, "project": PATH, "media": PATH, "file": PATH,
                "at": {"type": "number", "minimum": 0}}, ["action"]), video_project),
     Tool("video_edit", "Video editing (CodeCut): change a video project (.json). init: new project (width, height, fps). "
                        "add: a clip - kind code (an HTML page or http URL, rendered as it runs) / video / image as the next "
@@ -323,15 +383,22 @@ VIDEO_TOOLS = [
                        "split: cut clip at time (seconds on the whole timeline). text: a burned-in title (start, duration, "
                        "font_size, color, x/y centre). update: any fields of clip, e.g. {\"speed\": 2, \"fade_in\": 0.5, "
                        "\"volume\": 0.3, \"crop\": [0,0,0,0.1], \"saturation\": 1.2, \"rotate\": 90}. duplicate / remove / "
-                       "move (position, 1-based) / set (field, value). Every answer is CodeCut's JSON; ok:false says why.",
+                       "move (position, 1-based) / set (field, value). subtitles: every cue of an .srt (file) as a title "
+                       "on the timeline (seconds moves them, font_size). Subtitle files on their own, no project, new .srt "
+                       "and .vtt beside the original (or output): srt_shift (file, seconds, speed: 1.0427 for 25 fps "
+                       "subtitles on 23.976 fps video), srt_fix (overlaps, short cues, long lines, empty ones), srt_make "
+                       "(text or file: a script, one subtitle a line, timed by pace characters a second from start). "
+                       "Every answer is CodeCut's JSON; ok:false says why.",
          _obj({"action": {"enum": list(EDIT_ACTIONS)}, "project": PATH, "clip": {"type": "string", "maxLength": 80},
                "kind": {"enum": ["code", "video", "audio", "image"]}, "source": PATH, "entry": PATH, "over": {"type": "string"},
                "duration": NUM, "trim": NUM, "volume": NUM, "start": NUM, "wait": NUM, "time": NUM, "x": NUM, "y": NUM,
                "width": NUM, "height": NUM, "fps": NUM, "text": {"type": "string", "minLength": 1, "maxLength": 500},
                "font_size": NUM, "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "box": {"type": "boolean"},
                "fields": {"type": "object"}, "position": {"type": "integer", "minimum": 1},
-               "field": {"enum": ["duration", "trim", "volume", "start", "x", "y", "width", "height", "wait"]}, "value": NUM},
-              ["action", "project"]),
+               "field": {"enum": ["duration", "trim", "volume", "start", "x", "y", "width", "height", "wait"]}, "value": NUM,
+               "file": PATH, "output": PATH, "seconds": NUM, "speed": {"type": "number", "minimum": 0.25, "maximum": 4},
+               "pace": {"type": "number", "minimum": 1, "maximum": 15}},
+              ["action"]),
          video_edit, effect_class="external", retry_safe=False),
     Tool("video_render", "Video editing (CodeCut): render the project to an MP4 inside the project folder (default "
                          "result.mp4 next to it). preview=true makes a quick preview (scene=<id> for one scene). An existing "

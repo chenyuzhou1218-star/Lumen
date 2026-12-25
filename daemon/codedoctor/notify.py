@@ -82,15 +82,12 @@ def save(conf: dict) -> None:
         _when_free(lambda: os.replace(tmp, p))
 
 
-# --- secrets: Windows Credential Manager -----------------------------------------------------------------------------
+# --- secrets: Windows Credential Manager, on Linux the desktop's keyring (codedoctor/secrets.py) --------------------------
 
 def _keyring():
-    try:
-        import keyring
+    from codedoctor import secrets
 
-        return keyring
-    except Exception:
-        return None
+    return secrets._keyring()
 
 
 def get_secret(channel: str) -> str | None:

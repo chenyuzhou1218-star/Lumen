@@ -1,5 +1,6 @@
 """自动更新 of the portable Lumen (tools/make_portable.py builds it: a folder with its own Python, zipped as
-Lumen-windows.zip and attached to each GitHub release of chenyuzhou1218-star/Lumen).
+Lumen-windows.zip and attached to each GitHub release of chenyuzhou1218-star/Lumen; on Linux tools/make_linux.py, a
+.tar.gz for each kind of computer; on a Mac tools/make_mac.py, a .dmg whose app the user drags into Applications).
 
     check()     the latest release (not drafts or pre-releases): its version, the zip's address, size and SHA256
     download()  only after the user said yes; the size is checked, and the SHA256 when the release gives one
@@ -9,7 +10,9 @@ Lumen-windows.zip and attached to each GitHub release of chenyuzhou1218-star/Lum
                 <folder>, and starts it; the shortcut keeps working. 退回: the same the other way round.
 
 The user's data is not in the program folder: projects, chats, settings and memory are in CODEDOCTOR_HOME (by default
-~/.codedoctor), which an update never touches. Lumen run from a git checkout is not updated here (git pull does that).
+~/.codedoctor), which an update never touches. Lumen run from a git checkout is not updated here (git pull does that),
+nor one a Linux package put in a folder of the system, nor the Mac's app: there the newer one is installed the same way as
+the first.
 """
 
 from __future__ import annotations
@@ -17,19 +20,28 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
+import shlex
 import shutil
 import subprocess
+import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
-from codedoctor import __version__
+from codedoctor import __version__, light
 
 REPO = "chenyuzhou1218-star/Lumen"
-ASSET = "Lumen-windows.zip"
+LINUX = sys.platform.startswith("linux")
+MAC = sys.platform == "darwin"
+_KIND = "arm64" if platform.machine() in ("aarch64", "arm64") else "x86_64"
+ASSET = f"Lumen-{'light-' if light.ON else ''}linux-{_KIND}.tar.gz" if LINUX else f"Lumen-mac-{_KIND}.dmg" if MAC else "Lumen-windows.zip"
+START = "lumen" if LINUX else "../MacOS/Lumen" if MAC else "Lumen.cmd"  # what starts it, in the program folder (Lumen.app/Contents/Resources on a Mac)
+PYTHON = "python/bin/python3" if LINUX else START if MAC else "python/pythonw.exe"  # its own Python, there too
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 SKIP = {"python", ".venv", "__pycache__", ".git", ".pytest_cache", "node_modules"}  # never carried over
 CARRY_LIMIT = 4 * 1024 ** 3  # more than this of the user's own files: told, not copied
@@ -44,14 +56,23 @@ def home() -> Path:
 
 
 def app_dir() -> Path:
-    """The program folder (the one with Lumen.cmd)."""
+    """The program folder (the one with Lumen.cmd; on Linux: lumen)."""
     return Path(__file__).resolve().parents[2]
 
 
 def portable(app: Path | None = None) -> bool:
     """The download (its own python\\ inside), not a git checkout."""
     app = app or app_dir()
-    return (app / "python" / "pythonw.exe").exists() and not (app / ".git").exists()
+    return (app / PYTHON).exists() and not (app / ".git").exists()
+
+
+def by_package(app: Path | None = None) -> bool:
+    """Linux: put there by the system's package manager (/opt/lumen), so its newer version comes the same way. The Mac's app
+    is signed as a whole and is replaced as a whole, by the user."""
+    app = app or app_dir()
+    if MAC:
+        return portable(app)
+    return LINUX and portable(app) and not (os.access(app, os.W_OK) and os.access(app.parent, os.W_OK))
 
 
 def parse_version(text: str) -> tuple:
@@ -153,7 +174,7 @@ def check(fetch=None, text=None, current: str = __version__) -> dict:
 def download(info: dict, folder: Path, stream=None, progress=None, cancel=None) -> Path:
     """The zip into `folder`, checked: its size, and its SHA256 when the release gives one. A bad file is deleted."""
     folder.mkdir(parents=True, exist_ok=True)
-    part = folder / f"Lumen-{info['latest']}.zip.part"
+    part = folder / f"Lumen-{info['latest']}{'.tar.gz' if LINUX else '.zip'}.part"
     final = part.with_suffix("")
     h, got = hashlib.sha256(), 0
     try:
@@ -222,18 +243,27 @@ def stage(zip_path: Path, app: Path | None = None) -> dict:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     try:
-        with zipfile.ZipFile(zip_path) as z:
-            for m in z.infolist():
-                name = m.filename.replace("\\", "/")
-                if name.startswith("/") or re.match(r"^[A-Za-z]:", name) or ".." in name.split("/"):
-                    raise UpdateError(f"压缩包里有不安全的路径：{name}")
-            z.extractall(work)
+        if LINUX:
+            try:
+                with tarfile.open(zip_path) as z:
+                    z.extractall(work, filter="data")  # nothing outside the folder, not even through a link
+            except tarfile.FilterError as e:
+                raise UpdateError(f"压缩包里有不安全的路径：{getattr(getattr(e, 'tarinfo', None), 'name', '')}") from None
+            except (tarfile.TarError, EOFError) as e:
+                raise UpdateError(str(e)) from None
+        else:
+            with zipfile.ZipFile(zip_path) as z:
+                for m in z.infolist():
+                    name = m.filename.replace("\\", "/")
+                    if name.startswith("/") or re.match(r"^[A-Za-z]:", name) or ".." in name.split("/"):
+                        raise UpdateError(f"压缩包里有不安全的路径：{name}")
+                z.extractall(work)
         tops = [p for p in work.iterdir()]
         top = tops[0] if len(tops) == 1 and tops[0].is_dir() else work
-        if not (top / "Lumen.cmd").exists() or not (top / "daemon" / "codedoctor" / "__init__.py").exists():
-            raise UpdateError("压缩包里不是 Lumen（没有 Lumen.cmd）")
-        if not (top / "python" / "pythonw.exe").is_file():
-            raise UpdateError("更新压缩包缺少便携版所需的 python/pythonw.exe")
+        if not (top / START).exists() or not (top / "daemon" / "codedoctor" / "__init__.py").exists():
+            raise UpdateError(f"压缩包里不是 Lumen（没有 {START}）")
+        if not (top / PYTHON).is_file():
+            raise UpdateError(f"更新压缩包缺少便携版所需的 {PYTHON}")
         new = app.parent / f"{app.name}.new"
         shutil.rmtree(new, ignore_errors=True)
         shutil.move(str(top), str(new))
@@ -246,13 +276,13 @@ def stage(zip_path: Path, app: Path | None = None) -> dict:
 def staged(app: Path | None = None) -> dict | None:
     app = app or app_dir()
     new = app.parent / f"{app.name}.new"
-    return {"folder": str(new), "version": _version_of(new)} if (new / "Lumen.cmd").is_file() and portable(new) else None
+    return {"folder": str(new), "version": _version_of(new)} if (new / START).is_file() and portable(new) else None
 
 
 def previous(app: Path | None = None) -> dict | None:
     app = app or app_dir()
     prev = app.parent / f"{app.name}.previous"
-    return {"folder": str(prev), "version": _version_of(prev)} if (prev / "Lumen.cmd").exists() else None
+    return {"folder": str(prev), "version": _version_of(prev)} if (prev / START).exists() else None
 
 
 # --- switch ------------------------------------------------------------------------------------------------------------
@@ -269,11 +299,27 @@ def _script(app: Path, pid: int, steps: list[str], name: str) -> Path:
     return path
 
 
+def _sh_script(app: Path, pid: int, moves: list[tuple[Path, Path]], name: str) -> Path:
+    """The same on Linux: waits for `pid` to end, then the renames in order; when one does not work, those done are taken
+    back, last first. Lumen starts again either way."""
+    q = shlex.quote
+    lines = ["#!/bin/sh", f"log={q(str(app.parent / 'lumen-update.log'))}", f"while kill -0 {int(pid)} 2>/dev/null; do sleep 0.3; done",
+             f"rm -rf {q(str(moves[0][1]))}", "undo() {", '  echo "$(date) a folder could not be moved: put back" >> "$log"']
+    lines += [f'  [ "$1" -gt {i} ] && mv {q(str(b))} {q(str(a))}' for i, (a, b) in reversed(list(enumerate(moves)))]
+    lines += ["}", " && ".join(f"{{ mv {q(str(a))} {q(str(b))} || {{ undo {i}; false; }}; }}" for i, (a, b) in enumerate(moves)),
+              f"cd {q(str(app))} && setsid ./{START} >/dev/null 2>&1 &", 'rm -f "$0"']
+    path = app.parent / name
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
 def switch_script(app: Path | None = None, pid: int | None = None) -> Path:
     app = app or app_dir()
     new, prev = app.parent / f"{app.name}.new", app.parent / f"{app.name}.previous"
-    if not (new / "Lumen.cmd").exists():
+    if not (new / START).exists():
         raise UpdateError("还没有准备好的新版本")
+    if LINUX:
+        return _sh_script(app, pid or os.getpid(), [(app, prev), (new, app)], "lumen-switch.sh")
     steps = [f'if exist "{prev}" rmdir /s /q "{prev}"',
              f'move "{app}" "{prev}" >nul || (echo move old failed >> "%LOG%" & goto start)',
              f'move "{new}" "{app}" >nul || (echo move new failed >> "%LOG%" & move "{prev}" "{app}" >nul & goto start)',
@@ -284,8 +330,10 @@ def switch_script(app: Path | None = None, pid: int | None = None) -> Path:
 def rollback_script(app: Path | None = None, pid: int | None = None) -> Path:
     app = app or app_dir()
     prev, aside = app.parent / f"{app.name}.previous", app.parent / f"{app.name}.rollback"
-    if not (prev / "Lumen.cmd").exists():
+    if not (prev / START).exists():
         raise UpdateError("没有可以退回的旧版本")
+    if LINUX:
+        return _sh_script(app, pid or os.getpid(), [(app, aside), (prev, app), (aside, prev)], "lumen-rollback.sh")
     steps = [f'if exist "{aside}" rmdir /s /q "{aside}"',
              f'move "{app}" "{aside}" >nul || (echo rollback failed >> "%LOG%" & goto start)',
              f'move "{prev}" "{app}" >nul || (echo rollback failed >> "%LOG%" & move "{aside}" "{app}" >nul & goto start)',
@@ -296,6 +344,10 @@ def rollback_script(app: Path | None = None, pid: int | None = None) -> Path:
 
 def run_detached(script: Path) -> None:
     """Start the script so it outlives this Lumen (only the tools Lumen adopts are in its job object, desktop/job.py)."""
+    if LINUX:
+        subprocess.Popen(["/bin/sh", str(script)], cwd=str(script.parent), start_new_session=True, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen(["cmd", "/c", str(script)], cwd=str(script.parent), creationflags=flags, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

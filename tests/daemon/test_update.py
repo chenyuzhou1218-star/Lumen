@@ -31,6 +31,13 @@ def release(tag="v0.2.0", size=1234, digest="sha256:" + "ab" * 32, **kw):
                         "browser_download_url": f"https://github.com/chenyuzhou1218-star/Lumen/releases/download/{tag}/Lumen-windows.zip"}], **kw}
 
 
+@pytest.fixture(autouse=True)
+def the_windows_download(monkeypatch):
+    """These are about the Windows zip, wherever they run; the Linux tar.gz has its own in test_linux.py."""
+    for name, value in (("LINUX", False), ("MAC", False), ("ASSET", "Lumen-windows.zip"), ("START", "Lumen.cmd"), ("PYTHON", "python/pythonw.exe")):
+        monkeypatch.setattr(update, name, value)
+
+
 def test_check_reads_the_latest_release():
     seen = []
     info = update.check(fetch=lambda url: seen.append(url) or release(), current="0.1.0")

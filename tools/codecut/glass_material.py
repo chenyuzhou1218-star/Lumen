@@ -25,7 +25,7 @@ QLabel#eyebrow { color:#9a9aa2; font-size:10px; letter-spacing:1px; }
 QLabel#muted { color:#5f5f66; font-size:12px; }
 QLabel#emptyTitle { color:#111113; font-size:17px; font-weight:600; }
 QLabel#emptyHelp { color:#9a9aa2; font-size:12.5px; }
-QLabel#time { color:#111113; font-family:"Cascadia Mono",Consolas; font-size:13px; }
+QLabel#time { color:#111113; font-family:"Cascadia Mono",Consolas,Menlo; font-size:13px; }
 QLabel#previewStatus { color:#5f5f66; font-size:11px; }
 QLabel#canvasBadge { background:#ffffff; border:1px solid #ededee; border-radius:6px; padding:3px 8px; color:#5f5f66; font-size:11px; }
 QWidget#rail { background:transparent; border-right:1px solid #ededee; }
@@ -34,6 +34,7 @@ QToolButton#railButton:hover { background:#fafafa; color:#111113; }
 QToolButton#railButton:checked { background:#f4f4f5; color:#111113; }
 QPushButton { background:transparent; border:1px solid transparent; border-radius:8px; color:#111113; min-height:20px; max-height:16777215; padding:6px 12px; }
 QPushButton:hover,QPushButton:pressed,QPushButton:disabled,QPushButton#subtle,QPushButton#primary,QPushButton#primary:hover,QPushButton#primary:disabled { background:transparent; border-color:transparent; }
+QPushButton#primary { padding:6px 14px; }
 QPushButton#filter { color:#5f5f66; padding:4px 10px; font-size:12px; }
 QPushButton#filter:checked { color:#111113; }
 QPushButton#textPreset { background:transparent; border-color:transparent; color:#111113; }

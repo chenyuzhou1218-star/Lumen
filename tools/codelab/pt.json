@@ -7,7 +7,7 @@
  "第 {0} 行：": "Linha {0}: ",
  "完成": "Concluído",
  "已停止。已经做完的修改留在项目里。": "Interrompido. As alterações já feitas continuam no projeto.",
- "没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。": "O Lumen não foi encontrado (deveria estar em D:\\CodeDoctor\\code-doctor).",
+ "没有找到 Lumen。": "O Lumen não foi encontrado.",
  "打开一份日志": "Abrir um registro",
  "做好了。": "Pronto.",
  "没有完成，详情见上面": "Não concluído; veja os detalhes acima",
@@ -123,5 +123,15 @@
  "这些数字变了：": "Estes números mudaram: ",
  "进度 {0}%": "Progresso {0}%",
  "没有找到 Edge 或 Chrome，机器玩家开不了": "Não foi encontrado o Edge nem o Chrome, então o jogador automático não pode iniciar",
- "打开文件夹": "Abrir a pasta"
+ "打开文件夹": "Abrir a pasta",
+ "出报告": "Fazer relatório",
+ "对数刻度": "Escala logarítmica",
+ "报告做好了：{0}": "Relatório feito: {0}",
+ "指标": "Medida",
+ "最好": "Melhor",
+ "没有能画的数": "Nada para desenhar",
+ "现在": "Agora",
+ "文件：{0}": "Ficheiros: {0}",
+ "，还要 {0}": ", faltam {0}",
+ "启动不了：Python 没有跑起来": "Não arrancou: o Python não correu"
 }

@@ -44,15 +44,22 @@ with cs.section('tune', 8):
 
 ## A whole piece at once
 
-`cs.compose('战斗', seconds=90, seed=3)` writes form, harmony, tune and arrangement by rule. Styles: 古风 战斗 史诗 悬疑 轻音乐 田园 电子 合成器 摇滚 爵士 芯片 儿歌 冥想 菜单. It is a good start; add tracks after it, or write your own when the user wants something particular. Another seed is another piece. 菜单 loops without a seam.
+`new <folder> --style 古风 --seconds 30 --seed 3 [--loop] [--level 平台]` makes a project that is already a piece; in code it is `cs.compose('战斗', seconds=90, seed=3, loop=False)`. It writes form, harmony, tune and arrangement by rule and passes its own checks. Styles: 古风 战斗 史诗 悬疑 轻音乐 田园 电子 合成器 摇滚 爵士 芯片 儿歌 冥想 菜单.
+
+- Another seed is another piece. The same style, length and seed is the same piece for everybody: say so when the user needs something only they have, and then add or change tracks after the call, or write your own.
+- The length is exact: 30 seconds asked for are a file of 30.0 seconds. With `loop=True` there is no opening and no end, and the length is rounded to whole bars.
+- For anything the user describes in particular (a mood that changes, a theme for a person) write the song yourself.
 
 ## More to write with
 
-- `cs.song(loop=True)` for a game: the tail wraps round to the start. `cs.fade(fade_in=1, out=3)`, `cs.master('响亮')`, `cs.transpose(2)` for a last chorus, `cs.tempo_at(beat, bpm)` for a slower ending.
+- `cs.song(loop=True)` for a game: the tail wraps round to the start. `cs.fade(fade_in=1, out=3)`, `cs.transpose(2)` for a last chorus, `cs.tempo_at(beat, bpm)` for a slower ending.
+- **Loudness is LUFS**, the number the platforms use: `cs.master('轻柔')` -20 under a voice, `'标准'` -16, `'平台'` -14 for video sites and music services, `'响亮'` -12. Peaks are held under -1 dB without distortion. `cs.master('平台', even=True)` also evens the tone by a few dB where a band is far from the usual.
+- `cs.length(30)` makes the finished file exactly 30 seconds, with a fade at the end: for a film or an advertisement.
+- The user's sliders (window, 混音) lie in `mix.json`: `{"鼓": {"vol": 0.6}, "铺底": {"mute": true}}` by track name, on top of the song. Give every track a `name=` in the user's language, so that they know what they are turning down. Never delete the file unless they ask.
 - On a track: `drive=` warmth or distortion, `chorus=`, `tremolo=`, `crush=` an old console, `sweep=(300, 4000)` a filter opening over the song.
 - `t.roll('snare', 2)`, `t.euclid('kick', 3, 8)`, `t.grace('C4', 'D4')`, `t.glide('C4', 'C5')`, `t.tremolo_note('E4', 2)`.
 - `cs.midi_file('tune.mid', 'guzheng')` plays a MIDI file on any instrument.
-- Export: `export --format mp3`. `measure file.wav` measures any recording the same way.
+- `render --quality final --rate 48000` for a film, `--stems` for each track alone. Export: `export --format mp3|m4a|ogg`. `measure file.wav` measures any recording the same way.
 
 ## Sound effects
 

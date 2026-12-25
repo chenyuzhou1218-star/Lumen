@@ -19,6 +19,7 @@ from typing import Callable
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, QTimer
 
+import look
 import webshell
 
 GLYPH = {'CodeGame': 'game', 'CodeDeck': 'slides', 'CodeData': 'chart', 'CodeCAD': 'cube', 'CodeLab': 'flask', 'CodeFilm': 'film'}
@@ -46,6 +47,8 @@ class Config:
     describe: Callable | None = None            # answer -> lines to show
     log_mode: bool = False                      # CodeLab: a log file instead of a project
     glyph: str = ''                             # the drawing in the tool's mark; by name when empty
+    form: dict | None = None                    # the fields the page shows instead of the file's code (kit/Form.jsx)
+    studio_files: tuple = ()                    # the main files the page can show that way
 
 
 def file_url(path: Path) -> str:
@@ -78,6 +81,7 @@ class Project:
         self.buffer = b''
         self.after = ''
         self.running = ''
+        self.last: dict = {}     # what the tool answered last
         from ai_panel import AIRunner
 
         self.ai = AIRunner(self)
@@ -114,24 +118,25 @@ class Project:
                 'actions': [{'label': a.label, 'primary': a.primary, 'asks': a.asks} for a in c.actions],
                 'new_kinds': [label for label, _ in c.new_kinds],
                 'examples': [{'name': e.name, 'path': str(e)} for e in self.examples()],
-                'ai': {'sub': SUB, 'hint': HINT}}
+                'ai': {'sub': SUB, 'hint': HINT}, 'form': c.form or {}, 'studio_files': list(c.studio_files)}
 
     def state(self) -> dict:
         place = self.log_file or self.folder
         main = self.main_file() if self.folder else None
-        return {'opened': self.opened(), 'project': place.name if place else '', 'where': str(place) if place else '',
+        return {'opened': self.opened(), 'project': place.name if place else '', 'where': str(place) if place else '', 'base': self.folder.resolve().as_uri() if self.folder else '',
                 'file': self.log_file.name if self.log_file else main.name if main else (self.cfg.mains[0] if self.cfg.mains else ''),
                 'status': self.status, 'running': self.running if self.proc is not None else '',
                 'pictures': [{'name': p.stem, 'url': file_url(p)} for p in self.picture_list],
                 'pictures_key': '|'.join(str(p) for p in self.picture_list),
-                'notes': self.notes, 'notes_chip': self.notes_chip, 'opens': self.opens()}
+                'notes': self.notes, 'notes_chip': self.notes_chip, 'opens': self.opens(), 'dirty': self.dirty}
 
     def push(self, *keys) -> None:
         s = self.state()
         self.emit('state', **({k: s[k] for k in keys} if keys else s))
 
     def opens(self) -> list:
-        return [{'label': label, 'rel': rel, 'ok': self.folder is not None and (self.folder / rel).exists()} for label, rel in self.cfg.opens]
+        main = self.main_file() if self.folder else None  # (label, path) or (label, path, only for this main file)
+        return [{'label': o[0], 'rel': o[1], 'ok': self.folder is not None and (self.folder / o[1]).exists()} for o in self.cfg.opens if len(o) < 3 or main is None or o[2] == main.name]
 
     def say(self, text: str, kind: str = '') -> None:
         """The line at the bottom, with a light: amber while working, green when it worked, red when it did not."""
@@ -277,7 +282,7 @@ class Project:
         return {}
 
     def open_project(self, folder: Path) -> None:
-        self.folder = folder.resolve()
+        self.folder = look.own_copy(folder, self.cfg.tool.parent, self.cfg.name)
         self.log_file = None
         self.prefs.setValue('last', str(self.folder))
         self.load_code()
@@ -306,7 +311,9 @@ class Project:
         if path is None:
             return False
         try:
-            path.write_text(self.text, encoding='utf-8')
+            fresh = path.with_name(path.name + '.new')  # whole or not at all: a full disk must not leave half a file
+            fresh.write_text(self.text, encoding='utf-8')
+            os.replace(fresh, path)
             self.script_time = path.stat().st_mtime
         except OSError as e:
             self.say(f'没有保存：{e}', 'error')
@@ -320,13 +327,39 @@ class Project:
             return
         path = self.shell.pick_file('加入文件', self.cfg.add_files) if self.shell else None
         if path:
-            target = self.folder / path.name
             try:
-                target.write_bytes(path.read_bytes())
+                target = self.copy_in(path, self.folder)
             except OSError as e:  # in use, no room, no right to write: said, not raised in the page's call
                 self.say(f'没有加入 {path.name}：{e}', 'error')
                 return
             self.say(f'加入了 {target.name}', 'ok')
+
+    @staticmethod
+    def copy_in(path: Path, folder: Path) -> Path:
+        """A copy in the project. A different file that has the name already keeps it: the new one is called ... 2."""
+        folder.mkdir(parents=True, exist_ok=True)
+        data, target, n = path.read_bytes(), folder / path.name, 2
+        while target.exists() and target.resolve() != path.resolve() and target.read_bytes() != data:
+            target, n = folder / f'{path.stem} {n}{path.suffix}', n + 1
+        if not target.exists():
+            target.write_bytes(data)
+        return target
+
+    def api_pick(self, what: str = 'image') -> dict:
+        """A picture, film or recording chosen by the person, copied into the project; its path there."""
+        title, kinds, place = {'video': ('选一段视频', '视频 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v)', 'videos'), 'audio': ('选一段声音', '声音 (*.wav *.mp3 *.m4a *.aac *.flac *.ogg)', 'sounds')}.get(what, ('选一张图片', '图片 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)', 'pictures'))
+        if self.folder is None or self.shell is None:
+            return {}
+        path = self.shell.pick_file(title, kinds)
+        if not path:
+            return {}
+        try:
+            inside = path.resolve().is_relative_to(self.folder.resolve())
+            target = path.resolve() if inside else self.copy_in(path, self.folder / place)
+            return {'path': target.relative_to(self.folder.resolve() if inside else self.folder).as_posix()}
+        except OSError as e:
+            self.say(f'没有加入 {path.name}：{e}', 'error')
+            return {}
 
     # --- a log instead of a project -----------------------------------------------------------------------------------
     def choose_log(self) -> None:
@@ -367,7 +400,7 @@ class Project:
         self.proc.finished.connect(self.done)
         self.proc.errorOccurred.connect(self.failed)
         self.say(f'{action.label}…', 'busy')
-        self.push('running')
+        self.push('running', 'dirty')
         self.proc.start(sys.executable, [str(self.cfg.tool), *[str(a).replace('{folder}', self.target()) for a in action.args]])
 
     def read(self) -> None:
@@ -393,7 +426,7 @@ class Project:
     def done(self, *_args) -> None:
         self.read()
         self.proc = None
-        answer = self.answer_of(self.buffer)
+        answer = self.last = self.answer_of(self.buffer)
         self.notes = []
         if not answer.get('ok'):
             where = f"第 {answer['line']} 行：" if answer.get('line') else ''

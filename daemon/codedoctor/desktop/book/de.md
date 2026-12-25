@@ -1,6 +1,6 @@
 # Lumen-Funktionshandbuch
 
-Lumen ist ein Team aus KIs, das auf deinem Windows-Computer läuft. Du sprichst nur mit Lumen, ganz normal in deiner Sprache; es verteilt die Arbeit an das passendste Mitglied, wählt selbst die richtigen Werkzeuge aus und gibt dir das Ergebnis, wenn es fertig ist. Code schreiben, Fehler suchen, Videos schneiden, 3D erstellen, Webseiten und PDFs machen, im Netz recherchieren und den Computer bedienen: all das kann es.
+Lumen ist ein Team aus KIs, das auf deinem Computer läuft. Du sprichst nur mit Lumen, ganz normal in deiner Sprache; es verteilt die Arbeit an das passendste Mitglied, wählt selbst die richtigen Werkzeuge aus und gibt dir das Ergebnis, wenn es fertig ist. Code schreiben, Fehler suchen, Videos schneiden, 3D erstellen, Webseiten und PDFs machen, im Netz recherchieren und den Computer bedienen: all das kann es.
 
 ## 1. Erste Schritte
 

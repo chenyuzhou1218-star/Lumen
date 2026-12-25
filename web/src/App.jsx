@@ -6,7 +6,7 @@ import { Settings } from './Settings.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { Slot, Suspend } from './Slot.jsx';
 import { Icon } from './icons.jsx';
-import { setCatalog, t } from './i18n.js';
+import { command as commandKey, setCatalog, t } from './i18n.js';
 import { Asks } from './Questions.jsx';
 import { Prefs } from './prefs.js';
 import { Terminal } from './Terminal.jsx';
@@ -184,6 +184,16 @@ function Shell() {
     if (command && command.do === 'toggle_side') setCollapsed(narrow ? overlay : !collapsed);
     if (command && command.do === 'welcome') setWelcome(true);
   }, [command]); // eslint-disable-line react-hooks/exhaustive-deps
+  // in a text box the web engine keeps Ctrl+B for itself (bold type) and the window's shortcut never hears of it; the terminal's own Ctrl+B stays
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!commandKey(e) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'b' || (!e.metaKey && e.target.closest('.xterm'))) return;
+      e.preventDefault();
+      setCollapsed(narrow ? overlay : !collapsed);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
   useEffect(() => { if (!narrow) setOverlay(false); }, [narrow]);
   useEffect(() => { remember('toolWidth', toolShare); }, [toolShare]);
   useEffect(() => { if (panel) remember('panelWidth', panel); }, [panel]);

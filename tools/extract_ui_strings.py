@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1] / "daemon" / "codedoctor"
 # the window's code, and the modules whose words it shows (statuses, phases, ways of working, test verdicts)
 FILES = sorted((ROOT / "desktop").glob("*.py")) + [ROOT / "ui_text.py", ROOT / "topology.py", ROOT / "changes.py",
                                                    ROOT / "agents" / "anomalies.py"]
-SKIP = {"i18n.py"}
+SKIP = {"i18n.py", "here.py", "macwords.py"}  # here.py: the names it swaps, translated in the file itself; macwords.py: a Mac's menu, the same
 
 
 def docstrings(tree) -> set[int]:

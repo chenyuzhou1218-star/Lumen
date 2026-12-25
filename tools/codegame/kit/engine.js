@@ -66,15 +66,36 @@
     return [lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255)];
   }
 
+  /* --- the words of the frame around a game, in the game's language ------------------------------------------------------------ */
+  const INFO = window.__GAME || {};
+  const WORDS = {
+    zh: ['开始', '继续', '再玩一次', '重新开始', '暂停', '声音', '全屏', '移动', '跳', '转视角', '最好成绩', '这次', '空格', '鼠标', '左边拖动', '右边滑动', '这个浏览器打不开 3D 画面。请换成新版的 Chrome、Edge、Firefox 或 Safari。', '画面中断了，点一下重新载入。', '游戏出错了', '新纪录'],
+    en: ['Play', 'Continue', 'Play again', 'Restart', 'Paused', 'Sound', 'Full screen', 'Move', 'Jump', 'Look around', 'Best', 'This time', 'Space', 'Mouse', 'Drag on the left', 'Swipe on the right', 'This browser cannot show 3D. Please use a recent Chrome, Edge, Firefox or Safari.', 'The picture was lost. Tap to load it again.', 'The game ran into a mistake', 'New best'],
+    es: ['Jugar', 'Continuar', 'Jugar otra vez', 'Reiniciar', 'En pausa', 'Sonido', 'Pantalla completa', 'Moverse', 'Saltar', 'Mirar', 'Récord', 'Esta vez', 'Espacio', 'Ratón', 'Arrastra a la izquierda', 'Desliza a la derecha', 'Este navegador no puede mostrar 3D. Usa una versión reciente de Chrome, Edge, Firefox o Safari.', 'Se perdió la imagen. Toca para volver a cargar.', 'El juego tuvo un error', 'Nuevo récord'],
+    de: ['Spielen', 'Weiter', 'Noch einmal', 'Neu starten', 'Pause', 'Ton', 'Vollbild', 'Bewegen', 'Springen', 'Umsehen', 'Bestwert', 'Diesmal', 'Leertaste', 'Maus', 'Links ziehen', 'Rechts wischen', 'Dieser Browser kann kein 3D zeigen. Bitte einen aktuellen Chrome, Edge, Firefox oder Safari benutzen.', 'Das Bild ging verloren. Zum Neuladen tippen.', 'Im Spiel ist ein Fehler aufgetreten', 'Neuer Bestwert'],
+    fr: ['Jouer', 'Continuer', 'Rejouer', 'Recommencer', 'En pause', 'Son', 'Plein écran', 'Se déplacer', 'Sauter', 'Regarder', 'Record', 'Cette fois', 'Espace', 'Souris', 'Glisser à gauche', 'Balayer à droite', 'Ce navigateur ne peut pas afficher la 3D. Utilisez une version récente de Chrome, Edge, Firefox ou Safari.', 'L’image a été perdue. Touchez pour recharger.', 'Le jeu a rencontré une erreur', 'Nouveau record'],
+    it: ['Gioca', 'Continua', 'Gioca ancora', 'Ricomincia', 'In pausa', 'Audio', 'Schermo intero', 'Muoversi', 'Saltare', 'Guardarsi intorno', 'Record', 'Questa volta', 'Spazio', 'Mouse', 'Trascina a sinistra', 'Scorri a destra', 'Questo browser non mostra il 3D. Usa una versione recente di Chrome, Edge, Firefox o Safari.', 'Immagine persa. Tocca per ricaricare.', 'Il gioco ha incontrato un errore', 'Nuovo record'],
+    pt: ['Jogar', 'Continuar', 'Jogar de novo', 'Recomeçar', 'Em pausa', 'Som', 'Tela cheia', 'Mover', 'Saltar', 'Olhar', 'Recorde', 'Desta vez', 'Espaço', 'Rato', 'Arraste à esquerda', 'Deslize à direita', 'Este navegador não consegue mostrar 3D. Use uma versão recente do Chrome, Edge, Firefox ou Safari.', 'A imagem perdeu-se. Toque para recarregar.', 'O jogo teve um erro', 'Novo recorde'],
+  };
+  const W = Object.fromEntries((WORDS[String(INFO.lang || 'zh').slice(0, 2)] || WORDS.en).map((w, i) => [['play', 'go_on', 'again', 'restart', 'paused', 'sound', 'full', 'move', 'jump', 'look', 'best', 'now', 'space', 'mouse', 'left', 'right', 'no3d', 'lost', 'wrong', 'record'][i], w]));
+  window.__WRONG = W.wrong;
+  const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
   /* --- WebGL ------------------------------------------------------------------------------------------------------------ */
   const canvas = document.createElement('canvas');
   canvas.id = 'game';
   document.body.append(canvas);
   const gl = canvas.getContext('webgl2', { antialias: true, powerPreference: 'low-power' });
   if (!gl) {
-    document.body.textContent = '这台电脑的浏览器不支持 WebGL 2。';
+    document.body.append(Object.assign(el('div'), { id: 'oops', textContent: W.no3d }));
     throw new Error('no WebGL 2');
   }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    const again = Object.assign(el('button'), { id: 'oops', textContent: W.lost });
+    again.onclick = () => location.reload();
+    document.body.append(again);
+  });
 
   function program(vs, fs) {
     const make = (kind, text) => {
@@ -314,6 +335,8 @@
   const nodes = new Set();
   const colliders = [];
   const updates = [];
+  const poses = [];     // figures take their place after everything has moved
+  const DONE = {};      // what an update gives back when it is not needed any more
   let camEye = [0, 6, 12];
   let camAt = [0, 1, 0];
   const world = {
@@ -329,6 +352,7 @@
       this.rot = [0, 0, 0];
       this.size = [1, 1, 1];
       this.visible = true;
+      this.ghost = 1;  // less while it stands between the camera and the player
       this.parts = null;
       this.tags = new Set();
       nodes.add(this);
@@ -336,7 +360,12 @@
 
     at(x, y, z) { this.pos = [x, y, z]; return this; }
 
-    remove() { nodes.delete(this); return this; }
+    remove() {
+      nodes.delete(this);
+      const i = colliders.indexOf(this);
+      if (i >= 0) colliders.splice(i, 1);
+      return this;
+    }
 
     tag(...names) { names.forEach((n) => this.tags.add(n)); return this; }
 
@@ -485,7 +514,7 @@
         gl.uniform3fv(prog.u.uEmit, mat.emit);
         gl.uniform1f(prog.u.uRough, mat.rough);
         gl.uniform1f(prog.u.uMetal, mat.metal);
-        gl.uniform1f(prog.u.uOpacity, mat.opacity);
+        gl.uniform1f(prog.u.uOpacity, mat.opacity * n.ghost);
         gl.uniform1f(prog.u.uUnlit, mat.unlit ? 1 : 0);
         gl.uniform1f(prog.u.uTile, mat.tile);
         gl.uniform1f(prog.u.uHasMap, mat.map ? 1 : 0);
@@ -497,9 +526,36 @@
     }
   }
 
+  let sharp = 1;  // pixels per point on the screen: up on a strong chip, down on a weak one
+  let settled = false;
+  function suit(fps) {
+    if (window.__machine || G.quality < 1) return;
+    if (fps < 42 && sharp > .55) {
+      sharp = Math.max(.55, sharp - .15);
+      settled = true;  // once it had to go down it stays: a picture that keeps changing is worse than a soft one
+    } else if (!settled && fps > 57 && sharp < Math.min(2, window.devicePixelRatio)) {
+      sharp = Math.min(2, window.devicePixelRatio, sharp + .25);
+    }
+  }
+
+  /* What stands between the camera and the one it follows fades while it does, so that a player is never lost behind a tree. */
+  function clearView(shown) {
+    const follows = G.camera.mode === 'follow' && G.camera.target;
+    const way = V.sub(camAt, camEye);
+    const far = V.len(way) - .8;
+    const dir = V.norm(way);
+    for (const n of shown) {
+      if (n.mine || n.parts || (n.ghost === 1 && !follows)) continue;
+      const big = Math.max(n.size[0], n.size[1], n.size[2]);
+      const inWay = follows && big > .7 && V.dist(n.pos, camAt) < far + big && through(camEye, dir, far, boxOf(n)) !== null;
+      n.ghost += ((inWay ? .16 : 1) - n.ghost) * .22;
+      if (n.ghost > .985) n.ghost = 1;
+    }
+  }
+
   function render() {
-    const w = canvas.clientWidth * Math.min(window.devicePixelRatio, G.quality);
-    const h = canvas.clientHeight * Math.min(window.devicePixelRatio, G.quality);
+    const w = canvas.clientWidth * Math.min(window.devicePixelRatio, G.quality * sharp);
+    const h = canvas.clientHeight * Math.min(window.devicePixelRatio, G.quality * sharp);
     if (canvas.width !== Math.floor(w) || canvas.height !== Math.floor(h)) {
       canvas.width = Math.floor(w);
       canvas.height = Math.floor(h);
@@ -558,9 +614,10 @@
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     gl.uniform1i(LIT.u.uShadow, 1);
-    const solidOnes = shown.filter((n) => n.mat.opacity >= 1);
+    clearView(shown);
+    const solidOnes = shown.filter((n) => n.mat.opacity * n.ghost >= 1);
     for (const n of solidOnes) drawNode(n, LIT, models.get(n), true);
-    const clear = shown.filter((n) => n.mat.opacity < 1).sort((a, b) => V.dist(b.pos, camEye) - V.dist(a.pos, camEye));
+    const clear = shown.filter((n) => n.mat.opacity * n.ghost < 1).sort((a, b) => V.dist(b.pos, camEye) - V.dist(a.pos, camEye));
     if (clear.length) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -595,47 +652,229 @@
   const held = new Set();
   const hits = new Set();
   const mouse = { x: 0, y: 0, dx: 0, dy: 0, down: false, clicked: false };
+  const steer = [0, 0];       // a thumb or a stick: how far to the right, how far ahead
+  const controls = new Map(); // what a key does in this game, for the opening page and for the buttons of a phone
+  let state = 'cover';        // cover, play, pause, end
+  let noLock = false;         // a page inside a page may not hold the mouse: then dragging turns the camera
+
   addEventListener('keydown', (e) => {
-    if (!held.has(e.code)) hits.add(e.code);
-    held.add(e.code);
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     resumeSound();
+    if (state !== 'play') {
+      if (!e.repeat && ['Enter', 'Space'].includes(e.code)) go();
+      else if (e.code === 'KeyR' && state !== 'cover') restart();
+      else if (state === 'pause' && ['Escape', 'KeyP'].includes(e.code)) go();
+      return;
+    }
+    if (['Escape', 'KeyP'].includes(e.code)) { pause(); return; }
+    if (!held.has(e.code)) hits.add(e.code);
+    held.add(e.code);
   });
   addEventListener('keyup', (e) => held.delete(e.code));
-  addEventListener('blur', () => held.clear());
+  addEventListener('blur', () => { held.clear(); if (!window.__machine) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousemove', (e) => {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
+    if (G.camera.lock && !document.pointerLockElement && !(noLock && mouse.down)) return;
     mouse.dx += e.movementX || 0;
     mouse.dy += e.movementY || 0;
   });
+  function holdMouse() {
+    if (!G.camera.lock || noLock || fingers || document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    const asked = canvas.requestPointerLock();
+    if (asked && asked.catch) asked.catch(() => { noLock = true; });
+  }
+  document.addEventListener('pointerlockerror', () => { noLock = true; });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.camera.lock && !noLock) pause(); });
   canvas.addEventListener('mousedown', () => {
+    if (fingers) return;
     mouse.down = true;
     mouse.clicked = true;
     resumeSound();
-    if (G.camera.lock && document.pointerLockElement !== canvas) canvas.requestPointerLock();
+    if (state === 'play') holdMouse();
   });
   addEventListener('mouseup', () => { mouse.down = false; });
 
+  /* --- fingers: the left half steers, the rest turns the camera, and every key the game uses has a button ----------------- */
+  let fingers = false;
+  const pad = Object.assign(el('div'), { id: 'pad' });
+  const knob = Object.assign(el('div'), { id: 'knob' });
+  const keysBox = Object.assign(el('div'), { id: 'keys' });
+  document.body.append(pad, knob, keysBox);
+
+  function useFingers() {
+    if (fingers) return;
+    fingers = true;
+    document.body.classList.add('touch');
+    drawKeys();
+    if (state === 'cover') cover();
+  }
+  if (window.__phone || location.hash === '#phone' || matchMedia('(pointer: coarse)').matches) setTimeout(useFingers);
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { useFingers(); resumeSound(); } }, true);
+
+  function drawKeys() {
+    keysBox.replaceChildren();
+    if (!fingers) return;
+    for (const [code, label] of controls) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      const up = () => { held.delete(code); b.classList.remove('on'); };
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        b.classList.add('on');
+        if (!held.has(code)) hits.add(code);
+        held.add(code);
+      });
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      keysBox.append(b);
+    }
+  }
+
+  const REACH = 52;
+  let steering = null;
+  let looking = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || state !== 'play') return;
+    if (!steering && e.clientX < innerWidth * .5 && G.player) {
+      steering = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      pad.style.cssText = knob.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;opacity:1`;
+    } else if (!looking) {
+      looking = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, went: 0, since: performance.now() };
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      mouse.down = true;
+    }
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (steering && e.pointerId === steering.id) {
+      const x = e.clientX - steering.x, y = e.clientY - steering.y, l = Math.hypot(x, y) || 1, k = Math.min(1, REACH / l);
+      knob.style.transform = `translate(-50%, -50%) translate(${x * k}px, ${y * k}px)`;
+      const deep = Math.min(1, l / REACH);
+      steer[0] = deep < .18 ? 0 : x / l * deep;
+      steer[1] = deep < .18 ? 0 : -y / l * deep;
+    } else if (looking && e.pointerId === looking.id) {
+      mouse.dx += (e.clientX - looking.x) * 1.5;
+      mouse.dy += (e.clientY - looking.y) * 1.1;
+      looking.went += Math.hypot(e.clientX - looking.x, e.clientY - looking.y);
+      const sx = e.clientX - looking.x0, sy = e.clientY - looking.y0;
+      if (!looking.swiped && Math.max(Math.abs(sx), Math.abs(sy)) > 36) {
+        looking.swiped = true;
+        hits.add(Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 'SwipeRight' : 'SwipeLeft') : (sy > 0 ? 'SwipeDown' : 'SwipeUp'));
+      }
+      looking.x = mouse.x = e.clientX;
+      looking.y = mouse.y = e.clientY;
+    }
+  });
+  const lift = (e) => {
+    if (steering && e.pointerId === steering.id) {
+      steering = null;
+      steer[0] = steer[1] = 0;
+      pad.style.opacity = knob.style.opacity = 0;
+      knob.style.transform = '';
+    } else if (looking && e.pointerId === looking.id) {
+      if (looking.went < 12 && performance.now() - looking.since < 350) mouse.clicked = true;  // a tap is a click
+      looking = null;
+      mouse.down = false;
+    }
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+
   /* --- sound ------------------------------------------------------------------------------------------------------------- */
   let ears = null;
+  let volume = null;
+  let quiet = remembered('quiet', false);
   const sounds = {};
 
+  function listenUp() {
+    if (ears) return ears;
+    const Kind = window.AudioContext || window.webkitAudioContext;
+    if (!Kind) return null;
+    ears = new Kind();
+    volume = ears.createGain();
+    volume.gain.value = quiet ? 0 : 1;
+    volume.connect(ears.destination);
+    return ears;
+  }
   function resumeSound() {
-    if (!ears) {
-      const Kind = window.AudioContext || window.webkitAudioContext;
-      if (Kind) ears = new Kind();
-    }
-    if (ears && ears.state === 'suspended') ears.resume();
+    if (listenUp() && ears.state === 'suspended' && state !== 'pause') ears.resume();
   }
 
   async function bufferOf(name) {
     if (!sounds[name]) {
-      resumeSound();
-      if (!ears) return null;
+      if (!listenUp()) return null;
       sounds[name] = await ears.decodeAudioData(await bytesOf(name));
     }
     return sounds[name];
+  }
+
+  /* Small sounds made here and now, so that a game is not silent without a single file: [Hz, seconds, wave, volume, wait, Hz at the end]. 0 Hz is noise. */
+  const TONES = {
+    click: [[660, .05, 'triangle', .2, 0, 880]],
+    coin: [[988, .08, 'triangle', .3], [1319, .28, 'triangle', .3, .07]],
+    jump: [[300, .16, 'triangle', .28, 0, 620]],
+    land: [[0, .08, 900, .16]],
+    hit: [[0, .14, 1400, .4], [170, .16, 'square', .12, 0, 70]],
+    shoot: [[880, .12, 'sawtooth', .1, 0, 220], [0, .05, 4000, .1]],
+    boom: [[0, .7, 600, .6], [90, .5, 'sine', .5, 0, 32]],
+    power: [[392, .1, 'triangle', .25], [523, .1, 'triangle', .25, .08], [784, .3, 'triangle', .28, .16]],
+    warn: [[440, .12, 'square', .1], [440, .12, 'square', .1, .2]],
+    win: [[523, .16, 'triangle', .28], [659, .16, 'triangle', .28, .13], [784, .16, 'triangle', .28, .26], [1047, .6, 'triangle', .32, .39]],
+    lose: [[392, .22, 'triangle', .28], [330, .22, 'triangle', .28, .2], [262, .7, 'triangle', .3, .4]],
+  };
+  let hiss = null;
+  function tone(name, loud = 1) {
+    const list = Array.isArray(name) ? name : TONES[name];
+    if (!list) throw new Error(`没有这个声音：${name}。有：${Object.keys(TONES).join('、')}`);
+    if (!ears || ears.state !== 'running') return;
+    for (const [hz, long, kind, vol, wait = 0, to] of list) {
+      const t = ears.currentTime + wait;
+      const g = ears.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol * loud, t + .006);
+      g.gain.exponentialRampToValueAtTime(.0008, t + long);
+      let src;
+      if (hz) {
+        src = ears.createOscillator();
+        src.type = kind;
+        src.frequency.setValueAtTime(hz, t);
+        if (to) src.frequency.exponentialRampToValueAtTime(to, t + long);
+        src.connect(g);
+      } else {
+        if (!hiss) {
+          hiss = ears.createBuffer(1, ears.sampleRate, ears.sampleRate);
+          const d = hiss.getChannelData(0);
+          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        src = ears.createBufferSource();
+        src.buffer = hiss;
+        const low = ears.createBiquadFilter();
+        low.frequency.setValueAtTime(kind, t);
+        low.frequency.exponentialRampToValueAtTime(kind * .25, t + long);
+        src.connect(low).connect(g);
+      }
+      g.connect(volume);
+      src.start(t);
+      src.stop(t + long + .02);
+    }
+  }
+
+  function remembered(key, fallback) {
+    try {
+      const v = localStorage.getItem(`game:${INFO.id || ''}:${key}`);
+      return v === null ? fallback : JSON.parse(v);
+    } catch (e) {
+      return fallback;  // a private window keeps nothing
+    }
+  }
+  function remember(key, value) {
+    try { localStorage.setItem(`game:${INFO.id || ''}:${key}`, JSON.stringify(value)); } catch (e) { /* the same */ }
   }
 
   /* --- moving things ------------------------------------------------------------------------------------------------------ */
@@ -646,49 +885,87 @@
     return { lo: [n.pos[0] - hx, n.pos[1] - hy, n.pos[2] - hz], hi: [n.pos[0] + hx, n.pos[1] + hy, n.pos[2] + hz] };
   }
 
+  /* How far along a line a box is met, or null. */
+  function through(from, d, far, b) {
+    let lo = 0, hi = far;
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(d[k]) < 1e-8) {
+        if (from[k] < b.lo[k] || from[k] > b.hi[k]) return null;
+      } else {
+        let t1 = (b.lo[k] - from[k]) / d[k];
+        let t2 = (b.hi[k] - from[k]) / d[k];
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        lo = Math.max(lo, t1);
+        hi = Math.min(hi, t2);
+        if (lo > hi) return null;
+      }
+    }
+    return lo;
+  }
+
   function blocked(p, half, height) {
     for (const c of colliders) {
       if (!nodes.has(c)) continue;
       const b = boxOf(c);
-      if (p[0] + half > b.lo[0] && p[0] - half < b.hi[0] && p[2] + half > b.lo[2] && p[2] - half < b.hi[2] && p[1] + height > b.lo[1] && p[1] < b.hi[1]) return b;
+      if (p[0] + half > b.lo[0] && p[0] - half < b.hi[0] && p[2] + half > b.lo[2] && p[2] - half < b.hi[2] && p[1] + height > b.lo[1] && p[1] < b.hi[1]) return { ...b, node: c };
     }
     return null;
   }
 
   function walker(node, o = {}) {
     /* A character: arrow keys or WASD relative to the camera, a jump, gravity, ground and walls. node.pos is at its feet. */
-    const self = { node, speed: o.speed || 6, jump: o.jump === undefined ? 7 : o.jump, gravity: o.gravity || 20, half: o.radius || .35, height: o.height || 1.8, vy: 0, grounded: false, enabled: true, moved: 0 };
+    const self = { node, speed: o.speed || 6, jump: o.jump === undefined ? 7 : o.jump, gravity: o.gravity || 20, half: o.radius || .35, height: o.height || 1.8, vy: 0, grounded: false, enabled: true, moved: 0, pace: 0, off: 0, asked: 9 };
+    if (self.jump && !controls.has('Space')) G.control('Space', W.jump);
     updates.push((dt) => {
       if (!self.enabled) return;
+      if (self.on && nodes.has(self.on)) {  // carried along by what they stand on
+        const d = V.sub(self.on.pos, self.onAt);
+        node.pos[0] += d[0];
+        node.pos[1] += d[1];
+        node.pos[2] += d[2];
+      }
       let fx = 0, fz = 0;
       if (held.has('KeyW') || held.has('ArrowUp')) fz += 1;
       if (held.has('KeyS') || held.has('ArrowDown')) fz -= 1;
       if (held.has('KeyA') || held.has('ArrowLeft')) fx -= 1;
       if (held.has('KeyD') || held.has('ArrowRight')) fx += 1;
+      if (!fx && !fz) [fx, fz] = steer;
       const forward = V.norm([camAt[0] - camEye[0], 0, camAt[2] - camEye[2]]);
       const right = [-forward[2], 0, forward[0]];
       let mv = V.add(V.mul(forward, fz), V.mul(right, fx));
       const l = Math.hypot(mv[0], mv[2]);
       const p = node.pos;
+      const was = [p[0], p[2]];
       if (l > 0) {
-        mv = V.mul(mv, self.speed * dt / l);
+        mv = V.mul(mv, self.speed * dt / Math.max(1, l));
         node.rot = [0, Math.atan2(mv[0], mv[2]) * 180 / Math.PI, 0];
         const nx = [p[0] + mv[0], p[1], p[2]];
         if (!blocked(nx, self.half, self.height)) p[0] = nx[0];
         const nz = [p[0], p[1], p[2] + mv[2]];
         if (!blocked(nz, self.half, self.height)) p[2] = nz[2];
-        self.moved += Math.hypot(mv[0], mv[2]);
       }
-      if (self.grounded && hits.has('Space') && self.jump) {
+      self.moved += Math.hypot(p[0] - was[0], p[2] - was[1]);  // a wall is no way made
+      self.pace = l > 0 ? self.speed * Math.min(1, l) : 0;
+      self.off = self.grounded ? 0 : self.off + dt;
+      self.asked = hits.has('Space') ? 0 : self.asked + dt;
+      if (self.jump && self.asked < .13 && self.off < .1 && self.vy <= 0) {
         self.vy = self.jump;
         self.grounded = false;
+        self.off = 1;
+        self.asked = 9;
+        tone('jump', .7);
       }
       self.vy -= self.gravity * dt;
       let y = p[1] + self.vy * dt;
       let floor = groundAt(p[0], p[2]);
-      const under = blocked([p[0], y, p[2]], self.half, self.height);
+      const under = blocked([p[0], y - .02, p[2]], self.half, self.height);
+      self.on = null;
       if (under) {
-        if (self.vy <= 0 && p[1] >= under.hi[1] - .3) floor = Math.max(floor, under.hi[1]);
+        if (self.vy <= 0 && p[1] >= under.hi[1] - .3) {
+          floor = Math.max(floor, under.hi[1]);
+          self.on = under.node;
+          self.onAt = under.node.pos.slice();
+        }
         else if (self.vy > 0) {
           self.vy = 0;
           y = p[1];
@@ -712,40 +989,35 @@
   const bars = {};
   const padHeld = new Set();
 
+  let padBusy = false;
+  let noPads = !navigator.getGamepads;
   function padInput() {
-    const pad = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find((p) => p);
-    if (!pad) return;
+    if (noPads) return;
+    let pads = [];
+    try { pads = [...navigator.getGamepads()].filter((p) => p); } catch (e) { noPads = true; }  // a game inside another site's page may be refused them
+    if (!pads.length) return;
+    const p = pads[0];
     const set = (code, on) => {
       if (on && !held.has(code)) hits.add(code);
       if (on) { held.add(code); padHeld.add(code); } else if (padHeld.has(code)) { held.delete(code); padHeld.delete(code); }
     };
-    set('KeyW', pad.axes[1] < -.3);
-    set('KeyS', pad.axes[1] > .3);
-    set('KeyA', pad.axes[0] < -.3);
-    set('KeyD', pad.axes[0] > .3);
-    set('Space', pad.buttons[0] && pad.buttons[0].pressed);
-    mouse.dx += (pad.axes[2] || 0) * 6;
-    mouse.dy += (pad.axes[3] || 0) * 4;
-  }
-
-  if ('ontouchstart' in window) {
-    const stick = document.createElement('div');
-    stick.id = 'stick';
-    document.body.append(stick);
-    const move = (e) => {
-      const r = stick.getBoundingClientRect();
-      const t = e.touches[0];
-      const x = (t.clientX - r.left) / r.width - .5;
-      const y = (t.clientY - r.top) / r.height - .5;
-      for (const [code, on] of [['KeyW', y < -.15], ['KeyS', y > .15], ['KeyA', x < -.15], ['KeyD', x > .15]]) {
-        if (on) held.add(code); else held.delete(code);
+    const main = !!(p.buttons[0] && p.buttons[0].pressed), start = !!(p.buttons[9] && p.buttons[9].pressed);
+    if (state !== 'play') {
+      if ((main || start) && !padBusy) go();
+    } else {
+      const far = Math.hypot(p.axes[0] || 0, p.axes[1] || 0) > .2;
+      if (far || padHeld.has('stick')) {
+        steer[0] = far ? p.axes[0] : 0;
+        steer[1] = far ? -p.axes[1] : 0;
+        if (far) padHeld.add('stick'); else padHeld.delete('stick');
       }
-      e.preventDefault();
-    };
-    stick.addEventListener('touchstart', move);
-    stick.addEventListener('touchmove', move);
-    stick.addEventListener('touchend', () => ['KeyW', 'KeyS', 'KeyA', 'KeyD'].forEach((c) => held.delete(c)));
-    canvas.addEventListener('touchstart', () => hits.add('Space'));
+      const codes = [...controls.keys()];
+      codes.slice(0, 4).forEach((code, i) => set(code, !!(p.buttons[i] && p.buttons[i].pressed)));
+      mouse.dx += Math.abs(p.axes[2] || 0) > .15 ? p.axes[2] * 9 : 0;
+      mouse.dy += Math.abs(p.axes[3] || 0) > .15 ? p.axes[3] * 6 : 0;
+      if (start && !padBusy) pause();
+    }
+    padBusy = main || start;
   }
 
   /* --- HUD ---------------------------------------------------------------------------------------------------------------- */
@@ -758,6 +1030,101 @@
   const lines = {};
   let bannerUntil = 0;
 
+  /* --- the frame around the game: an opening page, a pause, an end --------------------------------------------------------------- */
+  const shade = Object.assign(el('div'), { id: 'shade' });
+  const corner = Object.assign(el('div'), { id: 'corner' });
+  document.body.append(shade, corner);
+  const ICONS = {
+    pause: 'M8 5v14M16 5v14', on: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11', off: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+    full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  };
+  const icon = (name) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+  const small = (name, label, act) => { const b = el('button'); b.type = 'button'; b.innerHTML = icon(name); b.setAttribute('aria-label', label); b.title = label; b.onclick = act; return b; };
+  let after = 0;
+  let ending = null;
+
+  function setQuiet(v) {
+    quiet = v;
+    remember('quiet', v);
+    if (volume) volume.gain.value = v ? 0 : 1;
+    drawCorner();
+    shade.querySelectorAll('.snd').forEach((b) => { b.innerHTML = icon(v ? 'off' : 'on'); });
+  }
+  function fullScreen() {
+    const root = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen(); else if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
+  }
+  function drawCorner() {
+    document.body.dataset.state = state;
+    corner.replaceChildren(small(quiet ? 'off' : 'on', W.sound, () => setQuiet(!quiet)), small('pause', W.paused, () => pause()));
+    corner.hidden = state !== 'play' || !!window.__machine;
+  }
+  function page(title, text, line, buttons, keys) {
+    const card = el('div', 'card');
+    card.append(el('h1', '', title));
+    if (text) card.append(el('p', '', text));
+    if (line) card.append(el('p', 'line', line));
+    if (keys) card.append(keys);
+    const row = el('div', 'row');
+    buttons.forEach(([label, act], i) => { const b = el('button', i ? '' : 'go', label); b.type = 'button'; b.onclick = act; row.append(b); });
+    card.append(row);
+    const tools = el('div', 'tools');
+    const snd = small(quiet ? 'off' : 'on', W.sound, () => setQuiet(!quiet));
+    snd.classList.add('snd');
+    tools.append(snd);
+    if (document.fullscreenEnabled) tools.append(small('full', W.full, fullScreen));
+    card.append(tools);
+    shade.replaceChildren(card);
+    shade.classList.add('on');
+    if (!fingers) row.firstChild.focus({ preventScroll: true });
+  }
+  function keysHelp() {
+    const box = el('div', 'keyhelp');
+    const tell = (key, what) => { const s1 = el('span'); s1.append(el('kbd', '', key), document.createTextNode(what)); box.append(s1); };
+    if (G.player) tell(fingers ? W.left : 'W A S D', W.move);
+    if (!fingers) for (const [code, label] of controls) tell(code === 'Space' ? W.space : code.replace(/^Key|^Digit/, ''), label);
+    if (G.camera.lock) tell(fingers ? W.right : W.mouse, W.look);
+    return box.childNodes.length ? box : null;
+  }
+  function cover() {
+    state = 'cover';
+    const best = remembered('best', null);
+    page(INFO.title || document.title, INFO.about || '', best === null ? '' : `${W.best} ${best}`, [[W.play, go]], keysHelp());
+    drawCorner();
+  }
+  function go() {
+    if (state === 'end') { restart(); return; }
+    state = 'play';
+    shade.classList.remove('on');
+    held.clear();
+    hits.clear();
+    if (ears) ears.resume();
+    resumeSound();
+    tone('click');
+    holdMouse();
+    drawCorner();
+    canvas.focus();
+  }
+  function pause() {
+    if (state !== 'play' || window.__machine || G.ended) return;
+    state = 'pause';
+    steer[0] = steer[1] = 0;
+    if (document.pointerLockElement) document.exitPointerLock();
+    page(W.paused, '', '', [[W.go_on, go], [W.restart, restart]], keysHelp());
+    if (ears) ears.suspend();
+    drawCorner();
+  }
+  function over() {
+    state = 'end';
+    if (document.pointerLockElement) document.exitPointerLock();
+    page(ending.text, '', ending.line, [[W.again, restart]], null);
+    drawCorner();
+  }
+  function restart() {
+    try { sessionStorage.setItem('again', '1'); } catch (e) { /* then the opening page comes again */ }
+    location.reload();
+  }
+
   /* --- the G everyone talks to --------------------------------------------------------------------------------------------- */
   const G = {
     V,
@@ -768,6 +1135,7 @@
     ended: null,
     player: null,
     stats: { fps: 0, drawn: 0 },
+    get touch() { return fingers; },  // is this being played with fingers
     camera: { fov: 55, lock: false, yaw: 0, pitch: 18, distance: 9, height: 1.2, target: null, mode: 'fixed' },
     watched: {},
 
@@ -778,6 +1146,7 @@
 
     ground({ size = 200, cells = 120, height = () => 0, tint = null, ...o } = {}) {
       const n = new Node(gridMesh(size, cells, height, tint), matOf({ rough: .95, ...o }));
+      n.mine = true;
       groundAt = height;
       return n;
     },
@@ -840,21 +1209,8 @@
       let best = null;
       for (const n of nodes) {
         if (!n.visible || (tag ? !n.tags.has(tag) : !colliders.includes(n))) continue;
-        const b = boxOf(n);
-        let lo = 0, hi = far, ok = true;
-        for (let k = 0; k < 3 && ok; k++) {
-          if (Math.abs(d[k]) < 1e-8) {
-            if (from[k] < b.lo[k] || from[k] > b.hi[k]) ok = false;
-          } else {
-            let t1 = (b.lo[k] - from[k]) / d[k];
-            let t2 = (b.hi[k] - from[k]) / d[k];
-            if (t1 > t2) [t1, t2] = [t2, t1];
-            lo = Math.max(lo, t1);
-            hi = Math.min(hi, t2);
-            if (lo > hi) ok = false;
-          }
-        }
-        if (ok && (!best || lo < best.distance)) best = { node: n, at: V.add(from, V.mul(d, lo)), distance: lo };
+        const lo = through(from, d, far, boxOf(n));
+        if (lo !== null && (!best || lo < best.distance)) best = { node: n, at: V.add(from, V.mul(d, lo)), distance: lo };
       }
       return best;
     },
@@ -870,13 +1226,13 @@
     /* a thing that walks after a target over the ground, and does something on reaching it */
     chaser(node, target, { speed = 3, sight = 20, reach = 1.5, onReach = null, lift = 1 } = {}) {
       updates.push((dt) => {
-        if (!nodes.has(node)) return;
+        if (!nodes.has(node)) return DONE;
         const t = target.pos || target;
         const d = V.dist(node.pos, t);
-        if (d > sight) return;
+        if (d > sight) return undefined;
         if (d < reach) {
           if (onReach) onReach(node);
-          return;
+          return undefined;
         }
         const way = Math.atan2(t[0] - node.pos[0], t[2] - node.pos[2]);
         node.pos[0] += Math.sin(way) * speed * dt;
@@ -884,34 +1240,36 @@
         const g = groundAt(node.pos[0], node.pos[2]);
         if (g > -Infinity) node.pos[1] = g + lift;
         node.rot[1] = way * 180 / Math.PI;
+        return undefined;
       });
       return node;
     },
 
     /* a thing that flies straight and calls hit(target) on what it touches, tagged */
-    shoot(from, dir, { speed = 22, size = .22, color = '#ffd27a', life = 2.5, tag = '', hit = null } = {}) {
+    shoot(from, dir, { speed = 22, size = .22, color = '#ffd27a', life = 2.5, tag = '', hit = null, aim = 0 } = {}) {
       const n = G.ball({ at: from, size, color, emit: color, glow: 1.5 });
       n.noShadow = true;
-      const way = V.mul(V.norm(dir), speed);
+      const way = V.norm(dir);
       const born = G.time;
-      const fly = (dt) => {
-        if (!nodes.has(n)) return;
-        n.pos = V.add(n.pos, V.mul(way, dt));
+      updates.push((dt) => {
+        if (!nodes.has(n)) return DONE;
+        const old = n.pos, far = speed * dt;
+        n.pos = V.add(old, V.mul(way, far));
         if (G.time - born > life) {
           n.remove();
-          return;
+          return DONE;
         }
-        if (tag) {
-          for (const t of G.all(tag)) {
-            if (V.dist(t.pos, n.pos) < (Math.max(...t.size) * .6 + size)) {
-              n.remove();
-              if (hit) hit(t);
-              return;
-            }
+        for (const t of tag ? G.all(tag) : []) {  // the whole stretch of this frame is looked at: a fast one does not pass through. aim: the middle of the target above its pos
+          const to = [t.pos[0] - old[0], t.pos[1] + aim - old[1], t.pos[2] - old[2]];
+          const k = Math.max(0, Math.min(far, V.dot(to, way)));
+          if (V.len(V.sub(to, V.mul(way, k))) < Math.max(...t.size) * .6 + size) {
+            n.remove();
+            if (hit) hit(t);
+            return DONE;
           }
         }
-      };
-      updates.push(fly);
+        return undefined;
+      });
       return n;
     },
 
@@ -926,7 +1284,6 @@
       }
       const born = G.time;
       updates.push((dt) => {
-        if (!bits.length) return;
         const age = G.time - born;
         for (const b of bits) {
           b.pos = V.add(b.pos, V.mul(b.way, speed * dt * (1 - age / life)));
@@ -936,36 +1293,77 @@
         }
         if (age > life) {
           bits.forEach((b) => b.remove());
-          bits.length = 0;
+          return DONE;
         }
+        return undefined;
       });
     },
 
     /* a bar on the screen: health, time, charge */
     bar(id, value, max = 100, color = '#e34948') {
-      let el = bars[id];
-      if (!el) {
-        el = bars[id] = document.createElement('div');
-        el.className = 'bar';
-        el.innerHTML = '<i></i>';
-        hud.append(el);
+      let it = bars[id];
+      if (!it) {
+        it = bars[id] = el('div', 'bar');
+        it.append(el('i'));
+        hud.append(it);
       }
-      el.firstChild.style.width = `${Math.max(0, Math.min(100, value / max * 100))}%`;
-      el.firstChild.style.background = color;
+      it.firstChild.style.width = `${Math.max(0, Math.min(100, value / max * 100))}%`;
+      it.firstChild.style.background = color;
     },
 
     /* what stays between plays */
-    save(key, value) {
-      try { localStorage.setItem(`game:${key}`, JSON.stringify(value)); } catch (e) { /* a private window keeps nothing */ }
+    save: remember,
+    load: (key, fallback = null) => remembered(key, fallback),
+
+    /* what a key does in this game: it is told on the opening page, and it is a button on a phone */
+    control(code, label) {
+      if (label) controls.set(code, label); else controls.delete(code);
+      drawKeys();
     },
-    load(key, fallback = null) {
-      try {
-        const v = localStorage.getItem(`game:${key}`);
-        return v === null ? fallback : JSON.parse(v);
-      } catch (e) {
-        return fallback;
+
+    /* A person of a dozen parts who walks when the node they belong to moves. of: the node (a walker's or a chaser's); lift: how far that node is above the feet. */
+    figure({ of = null, at = [0, 0, 0], tall = 1.75, shirt = '#3f6fd0', pants = '#2c3140', skin = '#e8b893', hair = '#3a2a20', shoes = '#1d1d22', hat = null, lift = 0, glow = 0 } = {}) {
+      const k = tall / 1.75;
+      const me = { node: of || { pos: at.slice(), rot: [0, 0, 0] }, parts: [], phase: 0, swing: 0, last: null, visible: true };
+      const put = (kind, size, color, spot, limb = null, end = 0) => { const n = G[kind]({ size: size.map((v) => v * k), color, rough: .8, ...(glow ? { emit: color, glow } : {}) }); n.mine = true; me.parts.push({ n, spot, limb, end }); };
+      put('box', [.36, .2, .23], pants, [0, .93, 0]);
+      put('cylinder', [.46, .58, .3], shirt, [0, 1.23, 0]);
+      put('ball', [.48, .2, .31], shirt, [0, 1.5, 0]);
+      put('cylinder', [.12, .12, .12], skin, [0, 1.6, 0]);
+      put('ball', [.27, .32, .29], skin, [0, 1.75, .01]);
+      put('ball', [.31, .24, .33], hair, [0, 1.84, -.03]);
+      if (hat) { put('cylinder', [.5, .03, .5], hat, [0, 1.87, 0]); put('cylinder', [.3, .18, .3], hat, [0, 1.96, 0]); }
+      for (const side of [-1, 1]) {
+        put('cylinder', [.12, .56, .12], shirt, [side * .29, 1.5, 0], side, .28);
+        put('ball', [.12, .13, .12], skin, [side * .29, 1.5, 0], side, .6);
+        put('cylinder', [.17, .84, .17], pants, [side * .11, .9, 0], -side, .42);
+        put('box', [.14, .1, .29], shoes, [side * .11, .9, .06], -side, .85);
       }
+      me.remove = () => { me.parts.forEach((q) => q.n.remove()); me.parts.length = 0; if (poses.includes(pose)) poses.splice(poses.indexOf(pose), 1); };
+      const pose = (dt) => {
+        if (of && of instanceof Node && !nodes.has(of)) { me.remove(); return; }
+        const p = me.node.pos;
+        const went = me.last && dt > 0 ? Math.hypot(p[0] - me.last[0], p[2] - me.last[2]) : 0;
+        me.last = p.slice();
+        me.swing += ((dt > 0 ? Math.min(1, went / dt / 4) : 0) - me.swing) * Math.min(1, dt * 10);
+        me.phase += Math.min(went, dt * 6.5) * 2.5 / k;  // legs have a fastest pace
+        const y = (me.node.rot[1] || 0) * Math.PI / 180, cy = Math.cos(y), sy = Math.sin(y);
+        const bob = Math.abs(Math.sin(me.phase)) * .035 * me.swing;
+        for (const q of me.parts) {
+          q.n.visible = me.visible;
+          const a = q.limb ? Math.sin(me.phase) * .62 * me.swing * q.limb : 0;
+          const x = q.spot[0] * k, h = (q.spot[1] + bob - Math.cos(a) * q.end) * k, z = (q.spot[2] - Math.sin(a) * q.end) * k;
+          q.n.pos = [p[0] + cy * x + sy * z, p[1] - lift + h, p[2] - sy * x + cy * z];
+          q.n.rot = [a * 180 / Math.PI, me.node.rot[1] || 0, 0];
+        }
+      };
+      poses.push(pose);
+      pose(0);
+      return me;
     },
+
+    /* a small sound with no file: click coin jump land hit shoot boom power warn win lose, or your own [[Hz, seconds, 'triangle', volume, wait, Hz at the end]] */
+    tone,
 
     /* a small map in the corner: dots for what is tagged */
     minimap(tags = {}, range = 60) {
@@ -998,17 +1396,27 @@
       camAt = at.slice();
     },
 
-    async sound(name, { volume = 1, loop = false } = {}) {
+    async sound(name, { volume: loud = 1, loop = false } = {}) {
       const buffer = await bufferOf(name);
       if (!buffer || !ears) return null;
       const src = ears.createBufferSource();
       src.buffer = buffer;
       src.loop = loop;
       const gain = ears.createGain();
-      gain.gain.value = volume;
-      src.connect(gain).connect(ears.destination);
+      gain.gain.value = loud;
+      src.connect(gain).connect(volume);
+      const real = (window.__LENGTHS || {})[name];
+      if (loop && real && buffer.duration > real + .004) {  // an MP3 has a moment of silence before the music: a loop leaves it out
+        src.loopStart = Math.min(.0251, buffer.duration - real);
+        src.loopEnd = src.loopStart + real;
+      }
       src.start();
       return src;
+    },
+    /* one piece of music under the game, round and round, from the moment the player presses 开始 */
+    async music(name, loud = .5) {
+      if (G.playing) G.playing.stop();
+      G.playing = await G.sound(name, { volume: loud, loop: true });
     },
 
     show(id, text) {
@@ -1027,12 +1435,20 @@
       /* A number a machine player should see: score, lives, enemies left. */
       G.watched[name] = value;
     },
-    end(text) {
+    /* The game is over. {win: true or false, score: a number, unit: '颗', less: true when fewer is better}: the best score is kept and told. */
+    end(text, { win, score, unit = '', less = false } = {}) {
       if (G.ended) return;
       G.ended = text;
-      banner.textContent = `${text}  ·  按 R 重新开始`;
-      banner.style.opacity = 1;
-      bannerUntil = Infinity;
+      let line = '';
+      if (typeof score === 'number') {
+        const best = remembered('best', null);
+        const better = best === null || (less ? score < best : score > best);
+        if (better) remember('best', score);
+        line = better ? `${W.record}  ${score}${unit}` : `${W.now} ${score}${unit}  ·  ${W.best} ${best}${unit}`;
+      }
+      if (win !== undefined) tone(win ? 'win' : 'lose');
+      after = .7;  // the last moment is seen before the page comes
+      ending = { text, line };
     },
     random: (lo = 0, hi = 1) => lo + (hi - lo) * rand(),
   };
@@ -1062,7 +1478,9 @@
     G.time += dt;
     G.frame += 1;
     if (!G.ended) {
-      for (const fn of updates) fn(dt);
+      const kept = updates.splice(0).filter((fn) => fn(dt) !== DONE);
+      updates.unshift(...kept);
+      for (const fn of poses.slice()) fn(dt);
       for (const t of timers.slice()) {
         if (G.time >= t.at) {
           t.fn();
@@ -1070,10 +1488,11 @@
           else timers.splice(timers.indexOf(t), 1);
         }
       }
-      padInput();
+    } else if (ending && (after -= dt) <= 0) {
+      over();
+      ending = null;
     }
     moveCamera();
-    if (G.ended && hits.has('KeyR')) location.reload();
     if (G.time > bannerUntil) banner.style.opacity = 0;
     hits.clear();
     mouse.dx = 0;
@@ -1085,18 +1504,25 @@
   let spent = 0;
   let counted = 0;
   function frame(now) {
-    const dt = Math.min(.1, (now - last) / 1000 || .016);  // a slow chip plays at its own frame rate, not in slow motion
+    requestAnimationFrame(frame);
+    const real = (now - last) / 1000 || .016;
+    const dt = Math.min(.1, real);  // a slow chip plays at its own frame rate, not in slow motion
     last = now;
-    step(dt);
-    render();
-    spent += dt;
+    padInput();
+    if (state === 'play') step(dt);
+    else if (state === 'cover' && G.camera.mode === 'follow') {  // the place turns slowly behind the opening page
+      G.camera.yaw += dt * 4;
+      moveCamera();
+    }
+    if (state !== 'pause') render();
+    spent += real;
     counted += 1;
-    if (spent > .5) {
+    if (spent > 1) {
       G.stats.fps = Math.round(counted / spent);
+      if (state === 'play' && spent < 3) suit(G.stats.fps);
       spent = 0;
       counted = 0;
     }
-    requestAnimationFrame(frame);
   }
 
   /* What a machine player reads. codegame.py play calls this between its key presses. */
@@ -1108,9 +1534,28 @@
     };
   };
 
+  /* The machine player's hands: the keys held now, and a thumb. codegame.py play has no other way in. */
+  window.__press = (codes, thumb) => {
+    for (const c of held) if (!codes.includes(c)) held.delete(c);
+    for (const c of codes) { if (!held.has(c)) hits.add(c); held.add(c); }
+    [steer[0], steer[1]] = thumb || [0, 0];
+  };
+  window.__state = () => state;
+
+  if (window.__cover) {  // the picture a game site shows: the place itself and its name, nothing else
+    document.body.classList.add('bare');
+    document.body.append(Object.assign(el('div'), { id: 'title', textContent: INFO.title || document.title }));
+  }
+
   window.G = G;
-  window.__start = () => requestAnimationFrame((t) => {
-    last = t;
-    frame(t);
-  });
+  window.__start = () => {
+    step(.001);  // everything takes its place before it is seen
+    let again = !!window.__machine;
+    try { again = again || sessionStorage.getItem('again') === '1'; sessionStorage.removeItem('again'); } catch (e) { /* no matter */ }
+    if (again) { state = 'play'; drawCorner(); } else cover();
+    requestAnimationFrame((t) => {
+      last = t;
+      frame(t);
+    });
+  };
 }());

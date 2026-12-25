@@ -1,0 +1,258 @@
+{
+ "mac": {
+  "zh": [
+   [
+    "Python 3.12",
+    "- **需要什么**：Apple 芯片的 Mac，macOS 14 或更新，再加上一种 AI：Claude Code 或 Codex（装好后在终端里登录一次），或者一个 API 密钥（兼容 OpenAI 或 Anthropic 接口的服务都行）。"
+   ],
+   [
+    "setup.ps1",
+    "- **安装**：打开 `Lumen-mac-arm64.dmg`，把 Lumen 拖进“应用程序”。第一次打开时 Mac 会拦一次：到“系统设置 → 隐私与安全”里点“仍要打开”，以后直接打开就行。"
+   ],
+   [
+    "Program Files",
+    "像 `/System`、`/Library` 这类系统文件夹要管理员权限。命令因为权限不够没做成时，AI 会以管理员身份重新运行它，这时 Mac 会弹出它自己的密码窗口，由你决定是否允许。\n\nAI 第一次操作别的程序之前，Mac 还要你允许两件事：看屏幕、动鼠标和键盘。在“设置 → 电脑操作”里点“去允许”，只用做一次。"
+   ],
+   [
+    "任务栏",
+    "- **做完提醒**：窗口不在最前面时，回答做完了屏幕右上角会有通知，点一下就回到那个聊天。"
+   ]
+  ],
+  "en": [
+   [
+    "Python 3.12",
+    "- **What you need**: A Mac with an Apple chip, macOS 14 or newer, and one AI: Claude Code or Codex (sign in once in the terminal after installing), or an API key (any service compatible with the OpenAI or Anthropic interface works)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installing**: Open `Lumen-mac-arm64.dmg` and drag Lumen into Applications. The Mac stops it the first time: go to System Settings → Privacy & Security and click Open Anyway. After that it simply opens."
+   ],
+   [
+    "Program Files",
+    "System folders such as `/System` and `/Library` require administrator rights. If a command fails for lack of them, the AI reruns it as administrator. The Mac then shows its own password window, and you decide whether to allow it.\n\nBefore the AI works in other programs for the first time, the Mac also wants your permission for two things: seeing the screen, and using the mouse and keyboard. Click \"Allow…\" in \"Settings → Computer use.\" You do this only once."
+   ],
+   [
+    "taskbar",
+    "- **Done alerts**: When the window isn't in front, a notification appears in the top right when a reply finishes. Click it to go back to that chat."
+   ]
+  ],
+  "fr": [
+   [
+    "Python 3.12",
+    "- **Ce qu'il faut** : un Mac avec une puce Apple, macOS 14 ou plus récent, et une IA : Claude Code ou Codex (à connecter une fois dans le terminal après installation), ou une clé API (les services compatibles avec les interfaces OpenAI ou Anthropic conviennent)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installation** : ouvrez `Lumen-mac-arm64.dmg` et glissez Lumen dans Applications. La première fois, le Mac le bloque : allez dans Réglages Système → Confidentialité et sécurité et cliquez sur « Ouvrir quand même ». Ensuite, il s'ouvre normalement."
+   ],
+   [
+    "Program Files",
+    "Les dossiers système comme `/System` ou `/Library` exigent les droits administrateur. Si une commande échoue faute de droits, l'IA la relance en tant qu'administrateur. Le Mac affiche alors sa propre fenêtre de mot de passe, et c'est à vous de décider si vous l'autorisez.\n\nAvant que l'IA travaille pour la première fois dans d'autres programmes, le Mac vous demande aussi d'autoriser deux choses : voir l'écran, et utiliser la souris et le clavier. Cliquez sur « Autoriser… » dans « Paramètres → Utilisation de l'ordinateur » ; une seule fois suffit."
+   ],
+   [
+    "barre des tâches",
+    "- **Rappel de fin** : si la fenêtre n'est pas au premier plan, une notification apparaît en haut à droite quand la réponse est prête. Un clic dessus vous ramène à cette discussion."
+   ]
+  ],
+  "es": [
+   [
+    "Python 3.12",
+    "- **Lo que necesitas**: un Mac con chip de Apple, macOS 14 o posterior, y una IA: Claude Code o Codex (después de instalarlo, inicia sesión una vez en la terminal), o una clave de API (sirve cualquier servicio compatible con la API de OpenAI o con la de Anthropic)."
+   ],
+   [
+    "setup.ps1",
+    "- **Instalación**: abre `Lumen-mac-arm64.dmg` y arrastra Lumen a Aplicaciones. La primera vez el Mac lo bloquea: ve a Ajustes del Sistema → Privacidad y seguridad y haz clic en «Abrir igualmente». A partir de ahí se abre sin más."
+   ],
+   [
+    "Program Files",
+    "Las carpetas del sistema, como `/System` y `/Library`, requieren permisos de administrador. Si un comando falla por falta de permisos, la IA vuelve a ejecutarlo como administrador. Entonces el Mac muestra su propia ventana de contraseña, y tú decides si lo permites.\n\nAntes de que la IA trabaje por primera vez en otros programas, el Mac también te pide permiso para dos cosas: ver la pantalla, y usar el ratón y el teclado. Haz clic en «Permitir…» en «Ajustes → Uso del equipo»; solo hay que hacerlo una vez."
+   ],
+   [
+    "barra de tareas",
+    "- **Aviso al terminar**: si la ventana no está al frente, aparece una notificación arriba a la derecha cuando la respuesta termina. Haz clic en ella para volver a ese chat."
+   ]
+  ],
+  "de": [
+   [
+    "Python 3.12",
+    "- **Was du brauchst**: Einen Mac mit Apple-Chip, macOS 14 oder neuer, und eine KI: Claude Code oder Codex (nach der Installation einmal im Terminal anmelden) oder einen API-Schlüssel (Dienste mit OpenAI- oder Anthropic-kompatibler Schnittstelle funktionieren)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installation**: Öffne `Lumen-mac-arm64.dmg` und zieh Lumen in den Ordner „Programme“. Beim ersten Mal hält der Mac es auf: Geh zu Systemeinstellungen → Datenschutz & Sicherheit und klick auf „Dennoch öffnen“. Danach öffnet es sich ganz normal."
+   ],
+   [
+    "Program Files",
+    "Systemordner wie `/System` oder `/Library` brauchen Administratorrechte. Scheitert ein Befehl daran, startet die KI ihn mit Administratorrechten neu. Dann zeigt der Mac sein eigenes Passwortfenster, und du entscheidest, ob du es erlaubst.\n\nBevor die KI zum ersten Mal in anderen Programmen arbeitet, möchte der Mac außerdem zwei Dinge von dir erlaubt haben: den Bildschirm sehen sowie Maus und Tastatur benutzen. Klick unter „Einstellungen → Computerbedienung“ auf „Erlauben …“; das ist nur einmal nötig."
+   ],
+   [
+    "Taskleiste",
+    "- **Erinnerung bei Fertigstellung**: Ist das Fenster nicht im Vordergrund, erscheint oben rechts eine Mitteilung, sobald eine Antwort fertig ist. Ein Klick darauf bringt dich zu diesem Chat zurück."
+   ]
+  ],
+  "it": [
+   [
+    "Python 3.12",
+    "- **Cosa serve**: un Mac con chip Apple, macOS 14 o successivo, più un'IA: Claude Code o Codex (dopo l'installazione accedi una volta dal terminale), oppure una chiave API (vanno bene i servizi compatibili con le API OpenAI o Anthropic)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installazione**: apri `Lumen-mac-arm64.dmg` e trascina Lumen in Applicazioni. La prima volta il Mac lo blocca: vai in Impostazioni di Sistema → Privacy e sicurezza e fai clic su «Apri comunque». Da quel momento si apre normalmente."
+   ],
+   [
+    "Program Files",
+    "Cartelle di sistema come `/System` e `/Library` richiedono i diritti di amministratore. Se un comando non riesce per mancanza di permessi, l'IA lo riesegue come amministratore; il Mac mostrerà la sua finestra della password e sarai tu a decidere se consentire.\n\nPrima che l'IA lavori per la prima volta in altri programmi, il Mac ti chiede anche di consentire due cose: vedere lo schermo, e usare mouse e tastiera. Fai clic su «Consenti…» in «Impostazioni → Uso del computer»; basta farlo una volta."
+   ],
+   [
+    "barra delle applicazioni",
+    "- **Promemoria a fine lavoro**: se la finestra non è in primo piano, quando la risposta è pronta compare una notifica in alto a destra. Facendoci clic torni a quella chat."
+   ]
+  ],
+  "pt": [
+   [
+    "Python 3.12",
+    "- **O que é preciso**: um Mac com chip da Apple, macOS 14 ou mais recente, e mais um tipo de IA: Claude Code ou Codex (depois de instalado, faça login uma vez no terminal), ou uma chave de API (serviços compatíveis com as interfaces da OpenAI ou da Anthropic também funcionam)."
+   ],
+   [
+    "setup.ps1",
+    "- **Instalação**: abra `Lumen-mac-arm64.dmg` e arraste o Lumen para Aplicativos. Na primeira vez, o Mac o bloqueia: vá em Ajustes do Sistema → Privacidade e Segurança e clique em \"Abrir Mesmo Assim\". Depois disso, ele abre normalmente."
+   ],
+   [
+    "Program Files",
+    "Pastas do sistema como `/System` e `/Library` exigem permissão de administrador. Quando um comando falha por falta de permissão, a IA o executa de novo como administrador; nesse momento, o Mac mostra a janela de senha dele, e cabe a você decidir se permite.\n\nAntes de a IA trabalhar pela primeira vez em outros programas, o Mac também pede que você permita duas coisas: ver a tela, e usar o mouse e o teclado. Clique em \"Permitir…\" em \"Configurações → Uso do computador\"; basta fazer isso uma vez."
+   ],
+   [
+    "barra de tarefas",
+    "- **Aviso ao terminar**: quando a janela não está em primeiro plano, uma notificação aparece no canto superior direito ao fim da resposta. Clique nela para voltar àquela conversa."
+   ]
+  ]
+ },
+ "linux": {
+  "zh": [
+   [
+    "Python 3.12",
+    "- **需要什么**：一台 64 位的 Linux 电脑，再加上一种 AI：Claude Code 或 Codex（装好后在终端里登录一次），或者一个 API 密钥（兼容 OpenAI 或 Anthropic 接口的服务都行）。"
+   ],
+   [
+    "setup.ps1",
+    "- **安装**：把下载的 `.tar.gz` 解压到你自己的文件夹里，运行里面的 `lumen`；或者装 `.deb` 包。之后在应用菜单里就能找到 Lumen。"
+   ],
+   [
+    "Program Files",
+    "像 `/usr`、`/etc` 这类系统文件夹要管理员权限。命令因为权限不够没做成时，AI 会以管理员身份重新运行它，这时系统会弹出它自己的密码窗口，由你决定是否允许。"
+   ],
+   [
+    "任务栏",
+    "- **做完提醒**：窗口不在最前面时，回答做完了桌面上会有通知。"
+   ]
+  ],
+  "en": [
+   [
+    "Python 3.12",
+    "- **What you need**: A 64-bit Linux computer and one AI: Claude Code or Codex (sign in once in the terminal after installing), or an API key (any service compatible with the OpenAI or Anthropic interface works)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installing**: Unpack the downloaded `.tar.gz` into a folder of your own and run `lumen` in it, or install the `.deb` package. After that, Lumen is in the applications menu."
+   ],
+   [
+    "Program Files",
+    "System folders such as `/usr` and `/etc` require administrator rights. If a command fails for lack of them, the AI reruns it as administrator. The system then shows its own password window, and you decide whether to allow it."
+   ],
+   [
+    "taskbar",
+    "- **Done alerts**: When the window isn't in front, a notification appears on the desktop when a reply finishes."
+   ]
+  ],
+  "fr": [
+   [
+    "Python 3.12",
+    "- **Ce qu'il faut** : un ordinateur Linux 64 bits et une IA : Claude Code ou Codex (à connecter une fois dans le terminal après installation), ou une clé API (les services compatibles avec les interfaces OpenAI ou Anthropic conviennent)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installation** : décompressez le `.tar.gz` téléchargé dans un dossier à vous et lancez-y `lumen`, ou installez le paquet `.deb`. Lumen se trouve ensuite dans le menu des applications."
+   ],
+   [
+    "Program Files",
+    "Les dossiers système comme `/usr` ou `/etc` exigent les droits administrateur. Si une commande échoue faute de droits, l'IA la relance en tant qu'administrateur. Le système affiche alors sa propre fenêtre de mot de passe, et c'est à vous de décider si vous l'autorisez."
+   ],
+   [
+    "barre des tâches",
+    "- **Rappel de fin** : si la fenêtre n'est pas au premier plan, une notification apparaît sur le bureau quand la réponse est prête."
+   ]
+  ],
+  "es": [
+   [
+    "Python 3.12",
+    "- **Lo que necesitas**: un equipo Linux de 64 bits y una IA: Claude Code o Codex (después de instalarlo, inicia sesión una vez en la terminal), o una clave de API (sirve cualquier servicio compatible con la API de OpenAI o con la de Anthropic)."
+   ],
+   [
+    "setup.ps1",
+    "- **Instalación**: descomprime el `.tar.gz` descargado en una carpeta tuya y ejecuta `lumen` dentro de ella, o instala el paquete `.deb`. Después encontrarás Lumen en el menú de aplicaciones."
+   ],
+   [
+    "Program Files",
+    "Las carpetas del sistema, como `/usr` y `/etc`, requieren permisos de administrador. Si un comando falla por falta de permisos, la IA vuelve a ejecutarlo como administrador. Entonces el sistema muestra su propia ventana de contraseña, y tú decides si lo permites."
+   ],
+   [
+    "barra de tareas",
+    "- **Aviso al terminar**: si la ventana no está al frente, aparece una notificación en el escritorio cuando la respuesta termina."
+   ]
+  ],
+  "de": [
+   [
+    "Python 3.12",
+    "- **Was du brauchst**: Einen 64-Bit-Computer mit Linux und eine KI: Claude Code oder Codex (nach der Installation einmal im Terminal anmelden) oder einen API-Schlüssel (Dienste mit OpenAI- oder Anthropic-kompatibler Schnittstelle funktionieren)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installation**: Entpack das heruntergeladene `.tar.gz` in einen eigenen Ordner und starte darin `lumen`, oder installiere das `.deb`-Paket. Danach steht Lumen im Anwendungsmenü."
+   ],
+   [
+    "Program Files",
+    "Systemordner wie `/usr` oder `/etc` brauchen Administratorrechte. Scheitert ein Befehl daran, startet die KI ihn mit Administratorrechten neu. Dann zeigt das System sein eigenes Passwortfenster, und du entscheidest, ob du es erlaubst."
+   ],
+   [
+    "Taskleiste",
+    "- **Erinnerung bei Fertigstellung**: Ist das Fenster nicht im Vordergrund, erscheint auf dem Desktop eine Benachrichtigung, sobald eine Antwort fertig ist."
+   ]
+  ],
+  "it": [
+   [
+    "Python 3.12",
+    "- **Cosa serve**: un computer Linux a 64 bit, più un'IA: Claude Code o Codex (dopo l'installazione accedi una volta dal terminale), oppure una chiave API (vanno bene i servizi compatibili con le API OpenAI o Anthropic)."
+   ],
+   [
+    "setup.ps1",
+    "- **Installazione**: estrai il file `.tar.gz` scaricato in una tua cartella ed esegui `lumen` al suo interno, oppure installa il pacchetto `.deb`. Poi trovi Lumen nel menu delle applicazioni."
+   ],
+   [
+    "Program Files",
+    "Cartelle di sistema come `/usr` ed `/etc` richiedono i diritti di amministratore. Se un comando non riesce per mancanza di permessi, l'IA lo riesegue come amministratore; il sistema mostrerà la sua finestra della password e sarai tu a decidere se consentire."
+   ],
+   [
+    "barra delle applicazioni",
+    "- **Promemoria a fine lavoro**: se la finestra non è in primo piano, quando la risposta è pronta compare una notifica sul desktop."
+   ]
+  ],
+  "pt": [
+   [
+    "Python 3.12",
+    "- **O que é preciso**: um computador Linux de 64 bits e mais um tipo de IA: Claude Code ou Codex (depois de instalado, faça login uma vez no terminal), ou uma chave de API (serviços compatíveis com as interfaces da OpenAI ou da Anthropic também funcionam)."
+   ],
+   [
+    "setup.ps1",
+    "- **Instalação**: extraia o `.tar.gz` baixado em uma pasta sua e execute `lumen` dentro dela, ou instale o pacote `.deb`. Depois disso, o Lumen fica no menu de aplicativos."
+   ],
+   [
+    "Program Files",
+    "Pastas do sistema como `/usr` e `/etc` exigem permissão de administrador. Quando um comando falha por falta de permissão, a IA o executa de novo como administrador; nesse momento, o sistema mostra a janela de senha dele, e cabe a você decidir se permite."
+   ],
+   [
+    "barra de tarefas",
+    "- **Aviso ao terminar**: quando a janela não está em primeiro plano, uma notificação aparece na área de trabalho ao fim da resposta."
+   ]
+  ]
+ }
+}

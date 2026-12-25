@@ -7,28 +7,18 @@ to a Lumen project (whose models the user chose there); otherwise the panel says
 from __future__ import annotations
 
 import codecs
-import os
 from pathlib import Path
-import shutil
 
 from PySide6.QtCore import QProcess, QProcessEnvironment
 
-import codesound as core
+import embed
 
+
+ROOT = Path(__file__).resolve().parent  # not from the tool's own module: that one may start itself again with another Python
 TOOL = 'codesound'
 NAME = 'CodeSound'
 SUB = 'Lumen 的团队来写这个项目的代码，自己合成、自己量声音再改，主窗口里实时显示。开始前会先保存你的代码。'
 HINT = '例如：写一首两分钟的古风战曲，开头只有战鼓，后面号角和合唱加入。'
-
-
-def lumen_dir() -> Path | None:
-    """Lumen's Scripts folder: $CODEDOCTOR_SCRIPTS, else code-doctor next to this tools folder, else PATH."""
-    env = os.environ.get('CODEDOCTOR_SCRIPTS')
-    for cand in ([Path(env)] if env else []) + [core.ROOT.parents[1] / '.venv' / ('Scripts' if os.name == 'nt' else 'bin'), core.ROOT.parents[1] / 'code-doctor' / '.venv' / ('Scripts' if os.name == 'nt' else 'bin')]:
-        if (cand / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')).is_file():
-            return cand
-    found = shutil.which('codedoctor')
-    return Path(found).parent if found else None
 
 
 class AIRunner:
@@ -58,10 +48,10 @@ class AIRunner:
         request = (request or '').strip()
         if not request or self.proc is not None:
             return {'ok': False}
-        scripts = lumen_dir()
-        if scripts is None:
+        program = embed.lumen()
+        if program is None:
             self.light = 'error'
-            self.say('没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。')
+            self.say('没有找到 Lumen。')
             return {'ok': False}
         if self.editor.dirty and not self.editor.save():
             self.light = 'error'
@@ -85,7 +75,7 @@ class AIRunner:
         self._dec = codecs.getincrementaldecoder('utf-8')('replace')  # a character cut between two reads stays whole
         self.status, self.light, self.can_open = 'AI 正在做…', 'busy', False
         self.say('你：' + request, me=True)
-        self.proc.start(str(scripts / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')), ['fix', '--with', TOOL, '--no-window', text])
+        self.proc.start(program[0], [*program[1:], 'fix', '--with', TOOL, '--no-window', text])
         return {'ok': True}
 
     def read(self) -> None:
@@ -115,7 +105,6 @@ class AIRunner:
             self.say('已停止。已经做完的修改留在项目里。')
 
     def open_lumen(self) -> None:
-        scripts = lumen_dir()
-        exe = scripts / ('codedoctor-desktop.exe' if os.name == 'nt' else 'codedoctor-desktop') if scripts else None
-        if exe and exe.is_file():
-            QProcess.startDetached(str(exe), [])
+        program = embed.lumen(desktop=True)
+        if program:
+            QProcess.startDetached(program[0], program[1:])

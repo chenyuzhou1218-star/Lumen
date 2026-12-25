@@ -170,7 +170,7 @@
  "需求复制好了": "The brief is copied",
  "复制好了": "Copied",
  "完成": "Done",
- "没有开始：没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。": "Not started: Lumen was not found (it should be in D:\\CodeDoctor\\code-doctor).",
+ "没有开始：没有找到 Lumen。": "Not started: Lumen was not found.",
  "{0} 已经有 page.json 了": "{0} already has a page.json",
  "读不了 {0}：{1}": "Cannot read {0}: {1}",
  "没有 {0} 这个组件": "There is no component {0}",

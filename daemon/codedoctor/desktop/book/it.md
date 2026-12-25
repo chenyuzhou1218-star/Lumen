@@ -1,6 +1,6 @@
 # Manuale delle funzioni di Lumen
 
-Lumen è una squadra di IA che vive sul tuo computer Windows. Parli solo con Lumen, in linguaggio naturale; lui assegna il lavoro al membro della squadra più adatto, sceglie da solo gli strumenti giusti e ti consegna il risultato a lavoro finito. Può scrivere codice, cercare problemi, montare video, creare 3D, siti web e PDF, cercare informazioni online e controllare il computer.
+Lumen è una squadra di IA che vive sul tuo computer. Parli solo con Lumen, in linguaggio naturale; lui assegna il lavoro al membro della squadra più adatto, sceglie da solo gli strumenti giusti e ti consegna il risultato a lavoro finito. Può scrivere codice, cercare problemi, montare video, creare 3D, siti web e PDF, cercare informazioni online e controllare il computer.
 
 ## 1. Come iniziare
 

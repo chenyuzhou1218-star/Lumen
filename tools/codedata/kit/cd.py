@@ -14,8 +14,9 @@ from datetime import date, datetime
 from html import escape
 import json
 from pathlib import Path
+import re
 
-from charts import bar, donut, histogram, hbar, line, scatter  # noqa: F401  (for analysis.py)
+from charts import bar, chinese, donut, histogram, hbar, line, named, scatter, short  # noqa: F401  (for analysis.py)
 from stats import correlate, forecast, rank_outliers, share, trend  # noqa: F401
 from tables import DataError, Table, profile  # noqa: F401
 from tables import read as _read
@@ -24,6 +25,7 @@ REPORT: list = []
 FACTS: list = []
 SOURCES: list = []
 TITLE = {'text': ''}
+NOTES: list = []
 
 
 def read(path: str, sheet=None, header_row=0) -> Table:
@@ -42,9 +44,10 @@ def head(text: str) -> None:
 
 def say(text: str, evidence=None) -> None:
     """A sentence of the report. evidence: the Table or number it rests on, kept in out/facts.json so that it can be checked again."""
-    REPORT.append(f'<p>{escape(text)}</p>')
+    shown = re.sub(r'\*\*(.+?)\*\*', lambda m: f'<b>{m.group(1)}</b>', escape(text))  # **what matters** stands out
+    REPORT.append(f'<p>{shown}</p>')
     if evidence is not None:
-        FACTS.append({'said': text, 'evidence': _plain(evidence)})
+        FACTS.append({'said': text.replace('**', ''), 'evidence': _plain(evidence)})
 
 
 def chart(svg: str) -> None:
@@ -59,10 +62,12 @@ def stats(items: dict) -> None:
 
 
 def table(t: Table, most=30) -> None:
-    head_row = ''.join(f'<th>{escape(str(c))}</th>' for c in t.columns)
+    like = lambda v: isinstance(v, (int, float)) or isinstance(v, str) and bool(re.fullmatch(r'[-+−]?[¥$€£]?[\d,.]+\s*[%％万亿KMB]?', v))  # noqa: E731
+    number = [sum(like(r[i]) for r in t.rows[:most]) * 2 > sum(r[i] is not None for r in t.rows[:most]) for i in range(len(t.columns))]
+    head_row = ''.join(f'<th class="{"n" if number[i] else ""}">{escape(str(c))}</th>' for i, c in enumerate(t.columns))
     rows = []
     for r in t.rows[:most]:
-        rows.append('<tr>' + ''.join(f'<td class="{"n" if isinstance(c, (int, float)) else ""}">{escape(_show(c))}</td>' for c in r) + '</tr>')
+        rows.append('<tr>' + ''.join(f'<td class="{"n" if number[i] else ""}">{escape(_show(c))}</td>' for i, c in enumerate(r)) + '</tr>')
     more = f'<p class="note">共 {len(t)} 行，这里显示前 {most} 行。</p>' if len(t) > most else ''
     REPORT.append(f'<div class="scroll"><table><thead><tr>{head_row}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>{more}')
 
@@ -91,14 +96,22 @@ def _plain(v):
     return v
 
 
+def note(text: str) -> None:
+    """How the data was handled: collected in a box at the end of the report."""
+    NOTES.append(text)
+
+
 STYLE = """
-:root{color-scheme:light;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#e5e4df;--soft:#f2f1ec}
-*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.7 system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif}
-main{max-width:820px;margin:0 auto;padding:40px 20px 64px}h1{font-size:30px;line-height:1.25;margin:0 0 6px}h2{font-size:21px;margin:34px 0 8px}p{margin:8px 0}
-figure{margin:18px 0}.stats{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}.stats div{flex:1;min-width:130px;background:var(--soft);border-radius:12px;padding:12px 16px}
-.stats strong{display:block;font-size:26px;line-height:1.3}.stats span{color:var(--ink2);font-size:14px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
-th{text-align:left;color:var(--ink2);font-weight:600;border-bottom:1px solid var(--ink2);padding:6px 10px}td{border-bottom:1px solid var(--line);padding:6px 10px}td.n{text-align:right;font-variant-numeric:tabular-nums}
-.note,footer{color:var(--ink2);font-size:13px}footer{margin-top:40px;border-top:1px solid var(--line);padding-top:10px}
+:root{color-scheme:light;--ink:#14171f;--ink2:#5b6270;--line:#e7e9ee;--soft:#f5f7fa;--accent:#2458e6}
+@page{size:A4;margin:18mm 16mm 18mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#5b6270}}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:15.5px/1.75 'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:56px 28px 72px}h1{font-size:32px;line-height:1.3;letter-spacing:-.01em;margin:0 0 4px}.when{color:var(--ink2);font-size:14px;margin:0 0 26px}
+h2{font-size:20px;line-height:1.4;margin:44px 0 8px;break-after:avoid}p{margin:8px 0;max-width:44em}p b{font-weight:650}
+figure{margin:18px 0 22px;break-inside:avoid}figure svg{display:block;width:100%;height:auto}.stats{display:flex;flex-wrap:wrap;margin:22px 0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);break-inside:avoid}
+.stats div{flex:1;min-width:140px;padding:16px 18px 14px;border-left:1px solid var(--line)}.stats div:first-child{border-left:0;padding-left:0}.stats strong{display:block;font-size:29px;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.stats span{color:var(--ink2);font-size:13.5px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0}thead{display:table-header-group}tr{break-inside:avoid}th{text-align:left;color:var(--ink2);font-weight:600;border-bottom:1.5px solid var(--ink);padding:7px 10px}th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}td{border-bottom:1px solid var(--line);padding:7px 10px}
+.note{color:var(--ink2);font-size:13px}.how{background:var(--soft);border-radius:12px;padding:16px 22px;margin-top:44px;break-inside:avoid}.how b{font-size:14.5px}.how ul{margin:6px 0 0;padding-left:1.2em;color:var(--ink2);font-size:13.5px}footer{color:var(--ink2);font-size:13px;margin-top:26px}
+@media print{main{max-width:none;padding:0}.scroll{overflow:visible}}
 """
 
 
@@ -115,12 +128,31 @@ def save_csv(t: Table, name: str) -> None:
     FACTS.append({'said': f'存了 {path}', 'evidence': len(t)})
 
 
+def save_xlsx(t, name: str, sheet: str = '') -> Path:
+    """A real Excel file beside the report: a Table (its columns and rows, values kept as numbers and dates), or rows of cells, or text
+    with one row a line and cells separated by | where =formulas stay formulas (xlsx.py says what is understood)."""
+    import xlsx
+
+    if isinstance(t, Table):
+        rows = [list(t.columns)] + [list(r) for r in t.rows]
+    elif isinstance(t, str):
+        rows = xlsx.cells_of(t)
+    else:
+        rows = [list(r) for r in t]
+    path = Path('out') / f'{name}.xlsx'
+    info = xlsx.write(rows, path, sheet or name)
+    FACTS.append({'said': f'存了 {path}', 'evidence': info['rows'] - 1})
+    return path
+
+
 def finish(folder: Path) -> dict:
     out = folder / 'out'
     out.mkdir(exist_ok=True)
-    origin = '、'.join(f"{s['file']}（{s['rows']} 行）" for s in SOURCES) or '没有读取数据'
-    page = (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(TITLE["text"] or "数据报告")}</title>'
-            f'<style>{STYLE}</style></head><body><main><h1>{escape(TITLE["text"])}</h1>{"".join(REPORT)}<footer>数据来源：{escape(origin)}</footer></main></body></html>')
+    origin = ('、' if chinese() else ', ').join(f"{s['file']}（{s['rows']:,} 行）" if chinese() else f"{s['file']} ({s['rows']:,} rows)" for s in SOURCES) or '—'
+    zh = chinese()
+    how = f'<section class="how"><b>{"数据是怎么处理的" if zh else "How the data was handled"}</b><ul>{"".join(f"<li>{escape(n)}</li>" for n in NOTES)}</ul></section>' if NOTES else ''
+    page = (f'<!doctype html><html lang="{"zh-CN" if zh else "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{escape(TITLE["text"] or "数据报告")}</title>'
+            f'<style>{STYLE}</style></head><body><main><h1>{escape(TITLE["text"])}</h1><p class="when">{date.today().isoformat()}</p>{"".join(REPORT)}{how}<footer>{"数据来源：" if zh else "Source: "}{escape(origin)}</footer></main></body></html>')
     (out / 'report.html').write_text(page, encoding='utf-8')
     (out / 'facts.json').write_text(json.dumps({'sources': SOURCES, 'facts': FACTS}, ensure_ascii=False, indent=1), encoding='utf-8')
     return {'output': 'out/report.html', 'sources': SOURCES, 'facts': len(FACTS), 'parts': len(REPORT)}

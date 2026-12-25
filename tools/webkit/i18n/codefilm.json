@@ -43,5 +43,12 @@
 "打开片子": "Open the film",
 "打开字幕": "Open the subtitles",
 "片子{0}": "Film{0}",
-"片子": "Film"
+"片子": "Film",
+"这台电脑有 {0} 个语音": "This computer has {0} voices",
+"先写要读的文字": "Write the text to read first",
+"语速在 -10 到 10 之间，音量在 0 到 100 之间": "Speed goes from -10 to 10, volume from 0 to 100",
+"没有这个语音：{0}": "No such voice: {0}",
+"没有读成：{0}": "It did not read: {0}",
+"读好了，{0} 秒": "Read aloud: {0} s",
+"{0} 句，字幕时间和声音对得上": "{0} sentences; the subtitles match the speech"
 }

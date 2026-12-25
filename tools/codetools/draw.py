@@ -27,8 +27,8 @@ AXIS = '#cfcfcf'
 SOFT = '#f6f7f9'
 SERIES = ('#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647')
 BLUE, ORANGE, AQUA, YELLOW, PINK, GREEN, VIOLET, RED = SERIES
-FAMILY = 'Microsoft YaHei'
-FONTS = ('msyh.ttc', 'msyhbd.ttc', 'segoeui.ttf', 'segoeuib.ttf', 'NotoSerifSC-VF.ttf', 'bahnschrift.ttf')
+FAMILY = 'Noto Sans SC'  # 思源黑体, SIL OFL: what is drawn with it may be sold, printed and registered
+FONTS = ('NotoSansSC-VF.ttf', 'msyh.ttc', 'msyhbd.ttc', 'segoeui.ttf', 'segoeuib.ttf', 'NotoSerifSC-VF.ttf', 'bahnschrift.ttf')
 
 _app = None
 
@@ -73,6 +73,7 @@ def qfont(size: float, bold: bool = False, family: str = FAMILY):
 
     qt()
     f = QFont(family)
+    f.setFamilies([family, 'Noto Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI'])
     f.setPixelSize(max(1, round(size)))
     f.setBold(bold)
     return f
@@ -108,6 +109,35 @@ def wrap(text: str, size: float, room: float, bold: bool = False) -> list:
     if line.strip():
         out.append(line.rstrip())
     return out or ['']
+
+
+def headline(text: str, size: float, room: float, bold: bool = True) -> list:
+    """wrap for a title: two lines break where a person would, before 暨 和 与, after a mark, 会 or 的, not in the middle of a word."""
+    lines = wrap(text, size, room, bold)
+    if len(lines) != 2:
+        return lines
+    t, best, at = str(text).strip(), None, 0
+    for i in range(1, len(t)):
+        a, b = t[i - 1], t[i]
+        if b in '，。、；：！？”’）》' or a in '（《“‘' or (a.isascii() and b.isascii() and a.isalnum() and b.isalnum()):
+            continue
+        cost = 0 if a in '，。；：！？—' or b in '暨和与及或' else .05 if a == ' ' else .1 if a in '的会展节店年月日' else .14 if a.isascii() != b.isascii() else .4
+        one, two = width(t[:i].rstrip(), size, bold), width(t[i:].lstrip(), size, bold)
+        if max(one, two) <= room:
+            cost += abs(one - two) / (one + two)
+            if best is None or cost < best:
+                best, at = cost, i
+    return [t[:at].rstrip(), t[at:].lstrip()] if at and best < .36 else lines
+
+
+def headline_fit(text: str, size: float, room: float) -> tuple:
+    """(lines, size): a little smaller when that lets the title break in a better place."""
+    plain = wrap(text, size, room, True)
+    for k in (1, .95, .9, .85, .8):
+        lines = headline(text, size * k, room)
+        if len(lines) == 2 and lines != wrap(text, size * k, room, True):
+            return lines, size * k
+    return plain, size
 
 
 class Svg:
@@ -211,6 +241,26 @@ def render(svg, png: Path, scale: float = 2.0, svg_path: Path | None = None, tra
 
 
 # --- charts ------------------------------------------------------------------------------------------------------------
+
+def pdf(svg, path: Path, width_mm: float) -> Path:
+    """The same drawing as a vector PDF this wide: what a printer asks for."""
+    from PySide6.QtCore import QByteArray, QMarginsF, QRectF, QSizeF
+    from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
+    from PySide6.QtSvg import QSvgRenderer
+
+    qt()
+    text = svg if isinstance(svg, str) else svg.text_all() if hasattr(svg, 'text_all') else str(svg)
+    r = QSvgRenderer(QByteArray(text.encode('utf-8')))
+    size = r.defaultSize()
+    w = QPdfWriter(str(path))
+    w.setResolution(1200)
+    w.setPageSize(QPageSize(QSizeF(width_mm, width_mm * size.height() / max(1, size.width())), QPageSize.Unit.Millimeter))
+    w.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)
+    p = QPainter(w)
+    r.render(p, QRectF(0, 0, w.width(), w.height()))
+    p.end()
+    return path
+
 
 def nice_ticks(lo: float, hi: float, count: int = 5) -> list:
     """Round numbers that cover lo..hi: 0, 20, 40 ... never 0, 17.3, 34.6."""

@@ -11,7 +11,7 @@ import re
 
 from PIL import Image
 
-from kit import Action, Field, Plugin, Stop, done, need, number, path_of, within
+from kit import Action, Field, Plugin, Stop, colour, done, need, number, path_of, within
 
 PALETTES = {'日落': ('#2d2a5e', '#e8706a', '#f6c98e'), '海洋': ('#0b3954', '#087e8b', '#bfd7ea'), '森林': ('#1e3d2f', '#4f8a5b', '#cfe3c1'),
             '墨白': ('#111111', '#555555', '#f4f4f4'), '樱花': ('#7a2e4d', '#e77fa3', '#fde3ec'), '金属': ('#22262c', '#7d8a99', '#e4e8ee')}
@@ -109,8 +109,8 @@ def _word(text: str, size: float, colour: str, x: float, y_mid: float, serif: bo
     """Words as a path, placed by the middle of their letters. Returns (svg, width)."""
     import draw
 
-    family = 'Noto Serif SC' if serif else ('Microsoft YaHei' if draw.has_han(text) else 'Segoe UI')
-    d, (bx, by, bw, bh) = draw.text_path(text, size, bold and not serif, family, spacing, 600 if serif else None)
+    family = 'Noto Serif SC' if serif else 'Noto Sans SC'  # both SIL OFL: a logo made of them may be registered and sold
+    d, (bx, by, bw, bh) = draw.text_path(text, size, bold and not serif, family, spacing, 600 if serif else 800 if bold else 400)
     left = x - bx - (bw if anchor == 'end' else bw / 2 if anchor == 'middle' else 0)
     top = y_mid - (by + bh / 2)
     return f'<path transform="translate({left:.2f} {top:.2f})" d="{d}" fill="{colour}"/>', bw
@@ -120,8 +120,7 @@ def _monogram(letter: str, shape: str, cols: tuple, x: float, y: float, s: float
     import draw
 
     deep, mid, light = cols
-    family = 'Microsoft YaHei' if draw.has_han(letter) else 'Segoe UI'
-    d, (bx, by, bw, bh) = draw.text_path(letter, s * .5, True, family)
+    d, (bx, by, bw, bh) = draw.text_path(letter, s * .5, True, 'Noto Sans SC', 0, 800)
     k = s * .46 / max(bw, bh)  # the letter takes the same share of the badge whatever it is
     cx, cy = x + s / 2, y + s / 2 + (s * .03 if shape == '盾' else 0)
     tx, ty = cx - (bx + bw / 2) * k, cy - (by + bh / 2) * k
@@ -156,10 +155,91 @@ def _logos(name: str, shape: str, cols: tuple) -> dict:
     label = name if han else name.upper()
     word, w = _word(label, 44, deep, 256, 440, spacing=0 if han else 10, anchor='middle')
     out['symbol'] = (mark + word, 512, 512)
+    # 5 印章 (a Chinese name of two to four characters) or 环 (a Latin name): the name as a mark that also works alone
+    if han and 2 <= len(name) <= 4 and all(draw.has_han(c) for c in name):
+        cells = {2: ((0, .5), (1, .5)), 3: ((1, 0), (1, 1), (0, .5)), 4: ((1, 0), (1, 1), (0, 0), (0, 1))}[len(name)]  # read as a seal is: down, then to the left
+        body = f'<rect x="36" y="36" width="440" height="440" rx="54" fill="{mid}"/><rect x="58" y="58" width="396" height="396" rx="38" fill="none" stroke="{light}" stroke-width="7"/>'
+        for c, (cx, cy) in zip(name if len(name) != 2 else name[::-1], cells if len(name) != 2 else cells[::-1]):
+            d, (bx, by, bw, bh) = draw.text_path(c, 160, False, 'Noto Serif SC', 0, 700)
+            k, x, y = 158 / max(bw, bh), 166 + cx * 180, 166 + cy * 180
+            body += f'<path transform="translate({x - (bx + bw / 2) * k:.2f} {y - (by + bh / 2) * k:.2f}) scale({k:.4f})" d="{d}" fill="{light}"/>'
+        out['seal'] = (body, 512, 512)
+    else:
+        d, (bx, by, bw, bh) = draw.text_path(''.join(w[0] for w in name.split()[:2]).upper() if not han else name[0], 200, True, 'Noto Sans SC', 0, 800)
+        k = 190 / max(bw, bh)
+        out['seal'] = (f'<circle cx="256" cy="256" r="196" fill="none" stroke="{deep}" stroke-width="40"/><circle cx="256" cy="60" r="30" fill="{mid}"/><path transform="translate({256 - (bx + bw / 2) * k:.2f} {256 - (by + bh / 2) * k:.2f}) scale({k:.4f})" d="{d}" fill="{deep}"/>', 512, 512)
+    # 6 细体: wide letters over a line, for a quiet brand
+    label = name if han else name.upper()
+    word, w = _word(label, 96, deep, 60, 120, spacing=34 if han else 20, bold=False)
+    out['light'] = (word + f'<rect x="60" y="206" width="{w:.1f}" height="3" fill="{mid}"/><rect x="60" y="222" width="{min(56, w):.1f}" height="8" fill="{mid}"/>', w + 120, 290)
     return out
 
 
-LOGO_NAMES = {'wordmark': '字标', 'lockup': '图形加名字', 'monogram': '单字徽章', 'symbol': '几何图形'}
+def _one_ink(inner: str, cols: tuple, ink: str, paper: str) -> str:
+    """The mark in one colour, for a stamp, a receipt, engraving: the deep and the accent colour become the ink, the light one the paper."""
+    for c, now in ((cols[0], ink), (cols[1], ink), (cols[2], paper)):
+        inner = inner.replace(f'"{c}"', f'"@{now[1:]}"')
+    return inner.replace('"@', '"#')
+
+
+def _cmyk(c: str) -> str:
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    k = 1 - max(r, g, b)
+    return ' '.join(f'{round((1 - v - k) / (1 - k) * 100) if k < 1 else 0}' for v in (r, g, b)) + f' {round(k * 100)}'
+
+
+def _guide(name: str, cols: tuple, made: dict, out):
+    """One page for whoever will use the logo: space around it, the smallest size, one-colour versions, the colours."""
+    import draw
+    from draw import INK, INK2, Svg, tr
+
+    s = Svg(1684, 1190, '#ffffff')
+    s.text(70, 84, f'{name}  ·  ' + tr('标志使用说明'), 28, INK, bold=True)
+    inner, w, h = made['lockup']
+    k = min(560 / w, 190 / h)
+    x, y, gap = 130, 200, 34
+    s.text(70, 144, tr('四周留白'), 17, INK, bold=True)
+    s.rect(x - gap, y - gap, w * k + 2 * gap, h * k + 2 * gap, 'none', '#c9ced8', 1.2)
+    s.add(f'<g transform="translate({x} {y}) scale({k:.4f})">{inner}</g>')
+    s.text(70, y + h * k + gap + 36, tr('留出图形高度的五分之一，里面不放别的东西'), 14, INK2)
+    s.text(900, 144, tr('一种颜色'), 17, INK, bold=True)
+    for i, (ink, paper) in enumerate((('#111111', '#ffffff'), ('#ffffff', '#111111'))):
+        bx = 900 + i * 362
+        s.rect(bx, 172, 344, 210, paper, '#e3e6ec', 1, r=12)
+        kk = min(280 / w, 130 / h)
+        s.add(f'<g transform="translate({bx + (344 - w * kk) / 2:.1f} {172 + (210 - h * kk) / 2:.1f}) scale({kk:.4f})">{_one_ink(inner, cols, ink, paper)}</g>')
+    s.text(70, 560, tr('最小尺寸'), 17, INK, bold=True)
+    mono, mw, mh = made['monogram']
+    at = 70
+    for size, said in ((96, '24 mm'), (64, '16 mm'), (40, '10 mm'), (28, '7 mm')):
+        s.add(f'<g transform="translate({at} {600 + 96 - size}) scale({size / mw:.4f})">{mono}</g>')
+        s.text(at + size / 2, 726, said, 13, INK2, anchor='middle')
+        at += size + 64
+    s.text(70, 764, tr('再小就只用单字徽章，不用带名字的'), 14, INK2)
+    s.text(900, 560, tr('颜色'), 17, INK, bold=True)
+    for i, c in enumerate(cols):
+        bx = 900 + i * 240
+        s.rect(bx, 590, 222, 110, c, '#e3e6ec', 1, r=12)
+        for j, line in enumerate((c.upper(), 'RGB ' + ' '.join(str(int(c[q:q + 2], 16)) for q in (1, 3, 5)), 'CMYK ≈ ' + _cmyk(c))):
+            s.text(bx, 728 + j * 22, line, 14, INK if j == 0 else INK2, bold=j == 0)
+    s.text(70, 860, tr('不要这样用'), 17, INK, bold=True)
+    bad = ((f'scale({k * .62:.4f} {k * .34:.4f})', '拉扁或拉长'), (f'rotate(-9) scale({k * .5:.4f})', '歪着放'), (f'scale({k * .5:.4f})', '换别的颜色'), (f'scale({k * .5:.4f})', '放在花的底上'))
+    for i, (how, said) in enumerate(bad):
+        bx = 70 + i * 392
+        s.rect(bx, 890, 368, 190, '#f6f7f9' if i < 3 else 'url(#busy)', r=12)
+        if i == 3:
+            for q in range(12):
+                s.rect(bx + q * 30.6, 890, 15.3, 190, ('#f0b36b', '#7fb1a2', '#c77d8f')[q % 3])
+        shown = inner if i != 2 else inner.replace(cols[0], '#c2378b').replace(cols[1], '#5bbd3a')
+        s.add(f'<g transform="translate({bx + 40} {955 + (14 if i == 1 else 0)}) {how}">{shown}</g>')
+        s.line(bx + 330, 906, bx + 350, 926, '#d14343', 3)
+        s.line(bx + 350, 906, bx + 330, 926, '#d14343', 3)
+        s.text(bx, 1108, tr(said), 14, INK2)
+    draw.render(s, out / 'logo-guide.png', 1)
+    return [draw.pdf(s, out / 'logo-guide.pdf', 297), out / 'logo-guide.png']
+
+
+LOGO_NAMES = {'wordmark': '字标', 'lockup': '图形加名字', 'monogram': '单字徽章', 'symbol': '几何图形', 'seal': '印章', 'light': '细体'}
 
 
 def logo(a, out):
@@ -176,12 +256,17 @@ def logo(a, out):
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" width="{w:.0f}" height="{h:.0f}">{inner}</svg>'
         sp, pp = out / f'logo-{key}.svg', out / f'logo-{key}.png'
         draw.render(svg, pp, 1024 / max(w, h) * (1 if key in ('monogram', 'symbol') else 1.6), svg_path=sp, transparent=True)
-        files += [sp, pp]
+        files += [sp, pp, draw.pdf(svg, out / f'logo-{key}.pdf', 120)]
+        for tone, ink, paper in (('black', '#111111', '#ffffff'), ('white', '#ffffff', '#111111')):
+            one = out / f'logo-{key}-{tone}.svg'
+            one.write_text(svg.replace(inner, _one_ink(inner, cols, ink, paper)), encoding='utf-8')
+            files.append(one)
+    files += _guide(name, cols, made, out)
     # the sheet: each direction on a card, then the small sizes and the reversed versions, where a logo usually fails
-    W, H = 1600, 1180
+    W, H = 1600, 1626
     s = Svg(W, H, '#f4f5f7')
     s.text(48, 58, name, 22, INK, bold=True)
-    s.text(48, 86, tr('四个方向，字都是轮廓，SVG 可以无限放大'), 13, INK2)
+    s.text(48, 86, tr('六个方向，字都是轮廓，SVG 可以无限放大'), 13, INK2)
     cw, ch = 744, 430
     for i, (key, (inner, w, h)) in enumerate(made.items()):
         x, y = 48 + (i % 2) * (cw + 16), 116 + (i // 2) * (ch + 16)
@@ -189,7 +274,7 @@ def logo(a, out):
         s.text(x + 24, y + 36, tr(LOGO_NAMES[key]), 13, INK2)
         k = min((cw - 120) / w, (ch - 120) / h)
         s.add(f'<g transform="translate({x + (cw - w * k) / 2:.1f} {y + 30 + (ch - 30 - h * k) / 2:.1f}) scale({k:.4f})">{inner}</g>')
-    y = 116 + 2 * (ch + 16)
+    y = 116 + 3 * (ch + 16)
     s.rect(48, y, W - 96, 158, cols[0], r=14)
     s.text(72, y + 34, tr('深色底和小尺寸'), 13, '#ffffff', opacity=.75)
     x = 72
@@ -202,8 +287,8 @@ def logo(a, out):
     s.add(word)
     sheet = out / 'logos.png'
     draw.render(s, sheet, 1)
-    return done(f'{name} 的标志：四个方向，SVG 都是轮廓，PNG 是透明底', '字标、图形加名字、单字徽章、几何图形（几何图形由名字算出，换个名字就换一个）',
-                files=[sheet, *files], pictures=[sheet])
+    return done(f'{name} 的标志：六个方向，每个有 SVG、PDF、透明底 PNG，还有黑、白单色稿', 'logo-guide.pdf 是使用说明：留白、最小尺寸、颜色、不能怎么用', '字体是思源黑体和思源宋体（SIL OFL），可以商用；拿去注册商标前，先在商标局网站查有没有重名和近似的',
+                files=[sheet, *files], pictures=[sheet, out / 'logo-guide.png'])
 
 
 POSTER_SIZES = {'A4 竖版': (1240, 1754, 2), '方形': (1080, 1080, 1.5), '手机竖屏 9:16': (1080, 1920, 1), '横幅 16:9': (1920, 1080, 1)}
@@ -249,11 +334,11 @@ def poster(a, out):
     def title_lines(room, biggest, most):
         size_ = biggest
         while size_ > biggest * .35:
-            lines_ = draw.wrap(title, size_, room, True)
+            lines_ = draw.headline(title, size_, room, True)
             if len(lines_) <= most:
-                return lines_, size_
+                return draw.headline_fit(title, size_, room) if len(lines_) == 2 else (lines_, size_)
             size_ -= biggest * .05
-        return draw.wrap(title, size_, room, True)[:most], size_
+        return draw.headline(title, size_, room, True)[:most], size_
 
     ink = deep
     if style == '几何':
@@ -302,12 +387,13 @@ def poster(a, out):
         s.add(_qr_path(link, W - m - qr_side, H - m - qr_side, qr_side, draw.INK))
     svg_path, png = out / 'poster.svg', out / 'poster.png'
     draw.render(s, png, scale, svg_path=svg_path)
+    pdf_path = draw.pdf(s, out / 'poster.pdf', {'A4 竖版': 210, '方形': 200, '手机竖屏 9:16': 108, '横幅 16:9': 400}[size])
     lines_out = [f'海报做好了：{style}版式，{size}，{int(W * scale)}×{int(H * scale)}', '换版式或配色再出一张对比；SVG 里的字是轮廓，送印不缺字体']
     if size == 'A4 竖版':
-        lines_out.append('A4 按 300 dpi 出图，可以直接打印')
+        lines_out.append('A4 按 300 dpi 出图，自己打印用 PNG；送印刷厂用 PDF（矢量，没有出血，满版的底色要请他们加 3 毫米）')
     if link:
         lines_out.append(f'右下角的二维码打开：{link}')
-    return done(*lines_out, files=[png, svg_path], pictures=[png])
+    return done(*lines_out, files=[png, svg_path, pdf_path], pictures=[png])
 
 
 
@@ -481,6 +567,7 @@ def anim_chart(a, out):
             rows = rows[1:]
     if not rows:
         raise Stop('数据一行一个：名字|数字（几期就写几个数：名字|2019|2020）')
+    whole = all(v == int(v) for _, vs in rows for v in vs)
     periods = max(len(v) for _, v in rows)
     rows = [(n, v + [v[-1]] * (periods - len(v))) for n, v in rows]
     heads = (heads + [str(i + 1) for i in range(periods)])[:periods]
@@ -520,7 +607,7 @@ def anim_chart(a, out):
             v = vals[n]
             s.text(x0 - 12, y + 15, fit(n, 14, name_w - 16), 14, INK, anchor='end', middle=True)
             s.rect(x0, y, max(2, fx(v) - x0), 30, colour[n], r=4)
-            s.text(fx(v) + 8, y + 15, f'{v:,.0f}' if abs(v) >= 100 else f'{v:,.1f}', 13, INK2, middle=True)
+            s.text(fx(v) + 8, y + 15, f'{v:,.0f}' if abs(v) >= 100 or whole else f'{v:,.1f}', 13, INK2, middle=True)
         frames.append(draw.image(s, 1))
     path, still = _gif_out(frames, out, 'chart.gif', hold_ms=1800, ms=40)
     said = f'{len(rows)} 项，{periods} 期，排名会动' if periods > 1 else f'{len(rows)} 项，条从零长到数值'
@@ -541,7 +628,8 @@ def flow(a, out):
     path, png = out / 'flow.svg', out / 'flow.png'
     draw.render(svg, png, 2, svg_path=path)
     more = [f'{loops} 条回头的线画成虚线'] if loops else []
-    return done(f'{nodes} 个步骤，{edges} 条连线', *more, files=[path, png], pictures=[png])
+    pdf_path = draw.pdf(svg, out / 'flow.pdf', min(400, max(120, svg.w * .2)))
+    return done(f'{nodes} 个步骤，{edges} 条连线', *more, files=[pdf_path, path, png], pictures=[png])
 
 
 def mind(a, out):
@@ -558,7 +646,8 @@ def mind(a, out):
     path, png = out / 'mind.svg', out / 'mind.png'
     draw.render(svg, png, 2, svg_path=path)
     count = sum(1 for _ in _walk(tree)) - 1
-    return done(f'思维导图做好了：{len(tree["k"])} 个分支，{count} 个节点', files=[path, png], pictures=[png])
+    pdf_path = draw.pdf(svg, out / 'mind.pdf', min(400, max(120, svg.w * .2)))
+    return done(f'思维导图做好了：{len(tree["k"])} 个分支，{count} 个节点', files=[pdf_path, path, png], pictures=[png])
 
 
 def _walk(n):
@@ -783,6 +872,35 @@ def _sprite(rnd, hue: float, n: int = 16):
     return im
 
 
+def _frames(im) -> list:
+    """Eight frames of one creature: 0-1 standing (it breathes), 2-5 walking (the feet take turns, the body bobs), 6 hurt (white), 7 fallen."""
+    n = im.width
+    box = im.getbbox() or (0, 0, n, n)
+    feet = max(1, round((box[3] - box[1]) * .22))
+    top, legs = im.crop((0, 0, n, box[3] - feet)), im.crop((0, box[3] - feet, n, box[3]))
+    half = (box[0] + box[2]) // 2
+
+    def put(body=0, left=0, right=0, lean=0):
+        f = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+        f.alpha_composite(legs.crop((0, 0, half, feet)), (0, max(0, box[3] - feet + left)))
+        f.alpha_composite(legs.crop((half, 0, n, feet)), (half, max(0, box[3] - feet + right)))
+        if body < 0:  # the body rises: its last row is drawn again where it was, so that no gap opens over the legs
+            f.alpha_composite(top.crop((0, top.height - 1, n, top.height)), (0, top.height - 1))
+        f.paste(top, (lean, body), top)
+        return f
+
+    hurt = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    hurt.paste(Image.new('RGBA', (n, n), (255, 255, 255, 255)), (0, 0), im.getchannel('A'))
+    lying = im.rotate(90)
+    low = lying.getbbox() or (0, 0, n, n)
+    down = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    down.paste(lying, (0, box[3] - low[3]), lying)
+    return [im.copy(), put(body=1), put(body=0, left=-1), put(body=-1 if box[1] else 0), put(body=0, right=-1), put(body=-1 if box[1] else 0), hurt, down]
+
+
+MOVES = {'idle': [0, 1], 'walk': [2, 3, 4, 5], 'hurt': [6], 'dead': [7]}
+
+
 def sprites(a, out):
     """Small symmetric creatures from a seed: each one 16 x 16 with an outline and shading, the same seed gives the same batch."""
     import draw
@@ -808,6 +926,23 @@ def sprites(a, out):
         sheet.paste(im, ((i % cols) * n, (i // cols) * n))
     sheet_path = out / 'sprites.png'
     sheet.save(sheet_path)
+    frames = [_frames(im) for im in made]  # one row a creature, eight frames across
+    moves = Image.new('RGBA', (8 * n, count * n), (0, 0, 0, 0))
+    for i, row in enumerate(frames):
+        for k, f in enumerate(row):
+            moves.paste(f, (k * n, i * n))
+    moves_path, plan_path = out / 'sprites_anim.png', out / 'sprites_anim.json'
+    moves.save(moves_path)
+    plan_path.write_text(json.dumps({'image': moves_path.name, 'frame': [n, n], 'columns': 8, 'rows': count, 'animations': {k: {'frames': v, 'fps': 3 if k == 'idle' else 8, 'loop': k in ('idle', 'walk')} for k, v in MOVES.items()}}, indent=1), encoding='utf-8')
+    show = []
+    for step in range(12):  # twelve steps of the first eight, walking
+        g = Image.new('RGB', (min(8, count) * n * 5 + 20, n * 5 + 20), '#f4f5f7')
+        for i, row in enumerate(frames[:8]):
+            f = row[MOVES['walk'][step % 4]].resize((n * 5, n * 5), Image.NEAREST)
+            g.paste(f, (10 + i * n * 5, 10), f)
+        show.append(g)
+    walk_path = out / 'walk.gif'
+    show[0].save(walk_path, save_all=True, append_images=show[1:], duration=125, loop=0)
     # a preview on white: each at 6x, nearest neighbour, on a soft tile with its number
     zoom, pad = 6, 18
     tile = n * zoom + pad * 2
@@ -826,8 +961,8 @@ def sprites(a, out):
         preview.alpha_composite(big, (x, y))
     view = out / 'preview.png'
     preview.convert('RGB').save(view)
-    return done(f'{count} 个小精灵，每个 {n}×{n} 像素', '单个的在 sprites 文件夹；sprites.png 是不留缝的整张，游戏里按 16 像素一格切',
-                files=[view, sheet_path, *files[:40]], pictures=[view])
+    return done(f'{count} 个小精灵，每个 {n}×{n} 像素', '单个的在 sprites 文件夹；sprites.png 是不留缝的整张，游戏里按 16 像素一格切', 'sprites_anim.png 是动作：每只一行八格，站立 2、走路 4、受伤 1、倒下 1，哪几格是哪个动作写在 json 里',
+                files=[view, sheet_path, moves_path, plan_path, walk_path, *files[:40]], pictures=[view, walk_path])
 
 
 def texture(a, out):
@@ -851,6 +986,11 @@ def texture(a, out):
     col.save(paths[0])
     hgt.save(paths[1])
     nrm.save(paths[2])
+    base, swing = {'石头': (.82, .25), '砖墙': (.88, .2), '木头': (.55, .5), '草地': (.9, .15), '沙子': (.94, .08), '水面': (.06, .06), '云': (1, 0)}.get(kind, (.8, .2))
+    paths += [out / f'{kind}_roughness.png', out / f'{kind}_normal_dx.png']
+    hgt.convert('L').point(lambda v: max(0, min(255, round(255 * (base + (.5 - v / 255) * swing))))).save(paths[3])  # the low parts hold dust and are rougher
+    r_, g_, b_ = nrm.split()
+    Image.merge('RGB', (r_, g_.point(lambda v: 255 - v), b_)).save(paths[4])
     # the preview: lit, tiled 2 x 2 so that any seam would show, and the three maps beside it
     view = material.lit(col, nrm)
     T = 400
@@ -870,8 +1010,8 @@ def texture(a, out):
         sheet.paste(im.resize((240, 240), Image.LANCZOS), (tx, 110 + k_ * 280 + 16))
     preview = out / f'{kind}_预览.png'
     sheet.save(preview)
-    return done(f'{tr(kind)}：{size}×{size}，颜色、高度、法线三张图都能无缝平铺',
-                '法线图是 OpenGL 约定（绿色朝上），Code3D、Blender、Unity 直接用；Unreal 和 DirectX 要把绿色通道反过来',
+    return done(f'{tr(kind)}：{size}×{size}，颜色、高度、法线、粗糙度都能无缝平铺',
+                '法线图有两张：normal 是 OpenGL 约定，Code3D、Blender、Unity 用；normal_dx 给 Unreal 和 DirectX', '图案是算出来的，没有用任何别人的照片，可以商用',
                 files=[*paths, preview], pictures=[preview])
 
 
@@ -940,16 +1080,26 @@ def _ratio(a: str, b: str) -> float:
     return (l1 + .05) / (l2 + .05)
 
 
+def _ase(path, colours: list):
+    """Adobe Swatch Exchange: the palette as swatches a designer's program opens."""
+    import struct
+
+    body = b''
+    for name, c in colours:
+        word = name.encode('utf-16-be') + b'\0\0'
+        entry = struct.pack('>H', len(word) // 2) + word + b'RGB ' + struct.pack('>3f', *(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))) + struct.pack('>H', 0)
+        body += struct.pack('>HI', 1, len(entry)) + entry
+    path.write_bytes(b'ASEF' + struct.pack('>HHI', 1, 0, len(colours)) + body)
+    return path
+
+
 def palette(a, out):
     """A base colour grown into what a design system needs: ten steps of it, steps for its companions by the chosen rule and a
     neutral grey with a hint of its hue, each step marked with the text colour that reads on it. Also as CSS variables and JSON."""
     import draw
     from draw import INK, INK2, INK3, Svg, tr
 
-    base = str(need(a, 'base', '主色')).strip()
-    if not re.fullmatch(r'#?[0-9a-fA-F]{6}', base):
-        raise Stop('主色写成 #2f6fed 这样')
-    base = '#' + base.lstrip('#').lower()
+    base = colour(need(a, 'base', '主色'), '主色')
     L, C, H = _to_oklch(base)
     rule = a.get('rule') or '相邻'
     turns = {'相邻': (('辅色', 30), ('点缀', -30)), '互补': (('互补色', 180),), '三色': (('第二色', 120), ('第三色', 240))}.get(rule)
@@ -994,11 +1144,12 @@ def palette(a, out):
     css_path, json_path = out / 'palette.css', out / 'palette.json'
     css_path.write_text('\n'.join(css) + '\n', encoding='utf-8')
     json_path.write_text(json.dumps(tokens, indent=1), encoding='utf-8')
+    ase_path = _ase(out / 'palette.ase', [(f'{key}-{step}', c) for key, steps in tokens.items() for step, c in steps.items()])
     main = families[0][1]
     button = next((c for c in main[at:] if _ratio(c, '#ffffff') >= 4.5), main[-1])
     return done(f'{len(families)} 组颜色，每组 10 档；主色放在 {STEPS[at]} 档',
                 f'按钮用 {button}（白字对比度 {_ratio(button, "#ffffff"):.1f}），浅底用 {main[0]}，正文用 {families[-1][1][8]}',
-                files=[path, css_path, json_path], pictures=[path])
+                'palette.ase 能直接导进 Illustrator、Photoshop 和 Affinity', files=[path, css_path, json_path, ase_path], pictures=[path])
 
 
 def _with_l(hexc: str, L: float) -> str:
@@ -1012,12 +1163,7 @@ def contrast(a, out):
     import draw
     from draw import INK2, Svg
 
-    fg = str(need(a, 'text', '文字色')).strip()
-    bg = str(need(a, 'background', '背景色')).strip()
-    for c in (fg, bg):
-        if not re.fullmatch(r'#?[0-9a-fA-F]{6}', c):
-            raise Stop(f'颜色写成 #767676 这样：{c}')
-    fg, bg = '#' + fg.lstrip('#').lower(), '#' + bg.lstrip('#').lower()
+    fg, bg = colour(need(a, 'text', '文字色'), '文字色'), colour(need(a, 'background', '背景色'), '背景色')
     ratio = _ratio(fg, bg)
     verdict = '正文可用（AA）' if ratio >= 4.5 else '只适合大字（18pt 以上或 14pt 粗体）' if ratio >= 3 else '太淡了，看不清'
     L0 = _to_oklch(fg)[0]

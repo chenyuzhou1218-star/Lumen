@@ -21,7 +21,7 @@ import secrets
 import subprocess
 from pathlib import Path
 
-from codedoctor import ids
+from codedoctor import ids, programs
 
 
 class BranchError(Exception):
@@ -31,7 +31,7 @@ class BranchError(Exception):
 def _git(cwd, *args: str, check: bool = True, timeout: float = 120) -> subprocess.CompletedProcess:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true", "LC_ALL": "C"}
     try:
-        r = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        r = subprocess.run([programs.git(), *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except FileNotFoundError:
         raise BranchError("没有找到 git") from None

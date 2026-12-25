@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, Qt, QUrl, Signal, Slot
 from PySide6.QtWidgets import QWidget
 
 from codedoctor.desktop.i18n import tr
+from codedoctor.desktop.locale import t as _t
 
 KEYS = ("tagline", "skip", "enter", "lang_title", "language", "pick_ai_title",
         "pick_ai_sub", "engine_checking", "engine_ready", "engine_missing", "use_api", "use_api_sub", "service", "address", "api_key",
@@ -119,9 +120,9 @@ class OnboardingBridge(QObject):
                 out = {"ok": False, "text": tr("test_bad", why=f"{type(res).__name__}: {res}")}
             elif not model:
                 out = {"ok": bool(res.models), "text": tr("models_found", n=len(res.models)) if res.models
-                       else tr("test_bad", why=(res.models_error or "?")[:300]) + " " + tr("err_model")}
+                       else tr("test_bad", why=_t(res.models_error or "?")[:300]) + ("" if res.refused else " " + tr("err_model"))}
             elif res.chat_error or (not res.ok and not res.models):
-                out = {"ok": False, "text": tr("test_bad", why=(res.chat_error or res.models_error or "?")[:300])}
+                out = {"ok": False, "text": tr("test_bad", why=_t(res.chat_error or res.models_error or "?")[:300])}
             else:
                 out = {"ok": True, "text": tr("test_ok", s=f"{(res.latency_ms or 0) / 1000:.1f}")}
             out["models"] = list(getattr(res, "models", None) or [])

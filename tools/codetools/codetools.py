@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import right_python
 
-right_python.use('PIL', 'PySide6.QtPdf')
+right_python.use('PIL', 'PySide6')
 
 import argparse  # noqa: E402
 import dataclasses  # noqa: E402
@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 
 import kit  # noqa: E402
 
-RESULTS = Path.home() / 'CodeTools'
+RESULTS = Path(os.environ.get('LUMEN_PROJECTS') or Path.home() / 'Documents') / 'Lumen' / 'CodeTools' if sys.platform == 'darwin' else Path.home() / 'CodeTools'
 
 
 def say(obj: dict) -> None:

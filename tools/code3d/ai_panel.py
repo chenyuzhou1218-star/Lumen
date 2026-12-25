@@ -7,25 +7,13 @@ to a Lumen project (whose models the user chose there); otherwise the panel says
 from __future__ import annotations
 
 import codecs
-import os
-from pathlib import Path
-import shutil
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
-import code3d as core
+import embed
 
-
-def lumen_dir() -> Path | None:
-    """Lumen's Scripts folder: $CODEDOCTOR_SCRIPTS, else code-doctor next to this tools folder, else PATH."""
-    env = os.environ.get('CODEDOCTOR_SCRIPTS')
-    for cand in ([Path(env)] if env else []) + [core.ROOT.parents[1] / '.venv' / ('Scripts' if os.name == 'nt' else 'bin'), core.ROOT.parents[1] / 'code-doctor' / '.venv' / ('Scripts' if os.name == 'nt' else 'bin')]:
-        if (cand / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')).is_file():
-            return cand
-    found = shutil.which('codedoctor')
-    return Path(found).parent if found else None
 
 
 class AIPanel(QWidget):
@@ -82,9 +70,9 @@ class AIPanel(QWidget):
         request = self.ask.toPlainText().strip()
         if not request or self.proc is not None:
             return
-        scripts = lumen_dir()
-        if scripts is None:
-            self.say('没有找到 Lumen（应在 D:\\CodeDoctor\\code-doctor）。')
+        program = embed.lumen()
+        if program is None:
+            self.say('没有找到 Lumen。')
             return
         if self.editor.dirty and not self.editor.save():
             self.say('先保存代码，AI 才能接着改。')
@@ -110,7 +98,7 @@ class AIPanel(QWidget):
         self.sendButton.setEnabled(False)
         self.stopButton.setVisible(True)
         self.openButton.setVisible(False)
-        self.proc.start(str(scripts / ('codedoctor.exe' if os.name == 'nt' else 'codedoctor')), ['fix', '--with', 'code3d', '--no-window', text])
+        self.proc.start(program[0], [*program[1:], 'fix', '--with', 'code3d', '--no-window', text])
 
     def read(self) -> None:
         if self.proc is not None:
@@ -140,10 +128,9 @@ class AIPanel(QWidget):
             self.say('已停止。已经做完的修改留在项目里。')
 
     def open_lumen(self) -> None:
-        scripts = lumen_dir()
-        exe = scripts / ('codedoctor-desktop.exe' if os.name == 'nt' else 'codedoctor-desktop') if scripts else None
-        if exe and exe.is_file():
-            QProcess.startDetached(str(exe), [])
+        program = embed.lumen(desktop=True)
+        if program:
+            QProcess.startDetached(program[0], program[1:])
 
     def closeEvent(self, e):
         self.stop()
