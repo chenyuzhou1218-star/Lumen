@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Lumen AI — an AI team on your desktop</title>
-<meta name="description" content="Lumen is a free, open-source AI team for Windows. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
+<meta name="description" content="Lumen is a free, open-source AI team for Windows and Mac. Tell it what you want; it plans, writes code, edits files, makes videos and PDFs, uses the browser and checks its own work.">
 <meta property="og:title" content="Lumen AI — an AI team on your desktop">
-<meta property="og:description" content="Free and open source. Download for Windows, unzip and start.">
+<meta property="og:description" content="Free and open source. For Windows and Mac.">
 <meta property="og:image" content="https://lumenai.ca/assets/intro-poster-en.jpg">
 <link rel="icon" href="assets/favicon.png">
 <style>
@@ -182,6 +182,84 @@ details p { margin: 0 0 20px; color: var(--muted); }
 .final h2 { margin-bottom: 10px; }
 .final p { color: var(--muted); margin: 0 0 28px; }
 
+/* one system at a time: the switch, the button, the line under it and the steps say the same */
+.os { --at: 0; position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px; border-radius: 13px; background: var(--accent-soft); }
+.os::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n, 3)); border-radius: 10px; background: #fff;
+  box-shadow: 0 0 0 .5px rgba(16,16,24,.06), 0 1px 3px rgba(16,16,24,.10); transform: translateX(calc(var(--at) * 100%)); transition: transform .3s var(--ease); }
+.os label { position: relative; cursor: pointer; }
+.os input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.os span { display: block; padding: 8px 26px; font-size: 15px; font-weight: 600; color: var(--muted); text-align: center; border-radius: 10px; transition: color .2s; }
+.os label:hover span, .os input:checked + span { color: var(--text); }
+.os input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 1px; }
+.head .os { margin-top: 22px; }
+.cta .os { margin-bottom: 8px; }
+html:not([data-os="mac"]) .for-mac, html:not([data-os="linux"]) .for-linux { display: none; }
+
+.after { margin-top: 18px; padding: 30px; border: 1px solid var(--glass-edge); border-radius: var(--radius); background: var(--glass); box-shadow: var(--shadow); }
+.after h3 { margin: 0 0 20px; font-size: 18px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr; } .after { padding: 22px; } }
+.two figure { margin: 0; min-width: 0; }
+.two figcaption { margin-top: 14px; color: var(--muted); font-size: 15.5px; }
+.two figcaption b { color: var(--text); font-weight: 650; }
+.two figcaption a { color: var(--text); white-space: nowrap; }
+.stage { display: grid; place-items: center; min-height: 330px; padding: 24px; border-radius: 14px; background: var(--bg-soft); }
+
+/* what macOS shows, drawn: its own words and its own layout (macOS 27) */
+.mac { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif; font-size: 13px; line-height: 16px; color: #1d1d1f; text-align: left; user-select: none; }
+.mac .pill { display: block; padding: 6px 12px; border-radius: 99px; background: #e9e9eb; text-align: center; font-size: 13px; line-height: 16px; white-space: nowrap; }
+.mac .now { position: relative; box-shadow: 0 0 0 4px rgba(10,124,255,.18); }
+.alert { width: 260px; padding: 20px 16px 16px; border-radius: 26px; background: #fff; box-shadow: 0 0 0 .5px rgba(16,16,24,.10), 0 18px 50px rgba(16,16,24,.16); }
+.alert img { display: block; width: 52px; height: 52px; margin: 0 4px 14px; }
+.alert strong { display: block; margin: 0 4px 9px; font-weight: 700; }
+.alert p { margin: 0 4px 16px; }
+.alert .row { display: grid; gap: 6px; }
+.alert .pill { padding: 6px 8px; }
+.alert .pill.now { background: #0a7cff; color: #fff; }
+:lang(zh) .alert .row { grid-template-columns: 1fr 1fr; gap: 8px; }
+:lang(zh) .alert .row .now { order: 2; }
+.pane { width: 100%; max-width: 430px; padding: 18px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 .5px rgba(16,16,24,.10), 0 18px 50px rgba(16,16,24,.12); }
+.pane .bar { font-weight: 700; font-size: 15px; line-height: 20px; margin: 0 2px 16px; }
+.pane strong { display: block; margin: 0 2px 8px; font-weight: 700; }
+.pane .group { border-radius: 14px; background: #f5f5f7; padding: 0 12px; }
+.pane .line { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; }
+.pane .line + .line { border-top: 1px solid #e6e6e9; }
+.pane .line span { min-width: 0; }
+.pane .line span:first-child { flex: 1 1 56%; }
+.pane .line .faint { color: #7c7c82; text-align: right; }
+.pane .pill { background: #fff; box-shadow: 0 0 0 .5px rgba(16,16,24,.14), 0 1px 2px rgba(16,16,24,.08); flex: none; }
+.pane .pill.now { box-shadow: 0 0 0 .5px rgba(16,16,24,.14), 0 0 0 4px rgba(10,124,255,.18); }
+
+.term { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 6px 6px 6px 18px; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--line); }
+.term code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13.5px; padding: 8px 0; }
+.term button { flex: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; cursor: pointer; }
+.term button:hover { border-color: var(--faint); }
+.after .say { margin: 0; color: var(--muted); font-size: 15.5px; }
+.after .say b { color: var(--text); font-weight: 650; }
+.after h3:has(+ .say) { margin-bottom: 8px; }
+
+.files { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15.5px; }
+.files th { padding: 0 0 10px; text-align: left; font-weight: 600; font-size: 14px; color: var(--faint); }
+.files td { padding: 12px 12px 12px 0; border-top: 1px solid var(--line); vertical-align: baseline; }
+.files :is(th, td):not(:first-child) { width: 31%; }
+.files a { color: var(--text); margin-right: 6px; }
+.files small { color: var(--faint); font-size: 14px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .hero { padding-left: 20px; padding-right: 20px; }
+  .eyebrow .hide-sm { display: none; }
+  .os span { padding: 8px 20px; }
+  .files { font-size: 14.5px; }
+  .files a { margin-right: 0; }
+  .files small { display: block; }
+  .stage { padding: 20px 14px; min-height: 0; }
+  .pane .line { flex-wrap: wrap; justify-content: flex-end; }
+  .pane .line span:first-child { flex: 1 1 170px; }
+}
+/* no last line with one word, or one sign, on it */
+.step p, .feature p, .req, .say, figcaption, details p { text-wrap: pretty; }
+/* a command that goes on in the next line keeps its box whole on both */
+.step code, .req code { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
 footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 .foot { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 28px; }
 .foot a { color: var(--muted); text-decoration: none; }
@@ -213,15 +291,16 @@ footer { padding: 56px 0 64px; color: var(--faint); font-size: 14px; }
 
 <main>
   <div class="wrap hero">
-    <span class="eyebrow" data-i="eyebrow"></span>
+    <span class="eyebrow"><span data-i="eyebrow"></span><span class="hide-sm">· Windows · Mac</span></span>
     <h1 data-i="h1"></h1>
     <p class="lead" data-i="lead"></p>
     <div class="cta">
+      <div class="os" role="radiogroup" data-label="pick"><label><input type="radio" name="os-top" value="windows"><span>Windows</span></label><label><input type="radio" name="os-top" value="mac"><span>Mac</span></label></div>
       <a class="btn btn-primary dl" href="https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        <span data-i="download"></span>
+        <span data-os="get"></span>
       </a>
-      <span class="meta" data-i="meta"></span>
+      <span class="meta" data-os="meta"></span>
       <a class="ghost" href="https://github.com/chenyuzhou1218-star/Lumen" data-i="source"></a>
     </div>
     <div class="lit"><div class="backlight"></div><div class="shot" id="hero-shot"><img id="hero-img" src="assets/shots/en/working.jpg" width="1600" height="900" alt="" data-alt="alt_working"></div></div>
@@ -323,13 +402,34 @@ PLUGIN = Plugin(&#39;count-files&#39;, &#39;Count files&#39;, &#39;mine&#39;, &#
   </section>
 
   <section class="wrap" id="start">
-    <div class="head"><h2 data-i="start_title"></h2></div>
+    <div class="head"><h2 data-i="start_title"></h2><div class="os" role="radiogroup" data-label="pick"><label><input type="radio" name="os-start" value="windows"><span>Windows</span></label><label><input type="radio" name="os-start" value="mac"><span>Mac</span></label></div></div>
     <div class="steps">
-      <div class="step"><h3 data-i="s1_t"></h3><p data-i="s1_d"></p></div>
-      <div class="step"><h3 data-i="s2_t"></h3><p data-i="s2_d"></p></div>
+      <div class="step"><h3 data-os="1_t"></h3><p data-os="1_d"></p></div>
+      <div class="step"><h3 data-os="2_t"></h3><p data-os="2_d"></p></div>
       <div class="step"><h3 data-i="s3_t"></h3><p data-i="s3_d"></p></div>
     </div>
-    <p class="req" data-i="req"></p>
+    <div class="after for-mac">
+      <h3 data-i="first_t"></h3>
+      <div class="two">
+        <figure>
+          <div class="stage"><div class="mac alert" aria-hidden="true"><img src="assets/mac-icon.png" alt=""><strong data-i="mac_title"></strong><p data-i="mac_text"></p>
+            <div class="row"><span class="pill now" data-i="mac_done"></span><span class="pill" data-i="mac_trash"></span></div></div></div>
+          <figcaption data-i="first_1"></figcaption>
+        </figure>
+        <figure>
+          <div class="stage"><div class="mac pane" aria-hidden="true"><div class="bar" data-i="mac_pane"></div><strong data-i="mac_sec"></strong>
+            <div class="group"><div class="line"><span data-i="mac_allow"></span><span class="faint" data-i="mac_from"></span></div>
+              <div class="line"><span data-i="mac_row"></span><span class="pill now" data-i="mac_anyway"></span></div></div></div></div>
+          <figcaption><span data-i="first_2"></span> <a class="on-mac" href="x-apple.systempreferences:com.apple.preference.security?Security" data-i="first_link"></a></figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="after for-mac">
+      <h3 data-i="term_t"></h3>
+      <p class="say" data-i="term_d"></p>
+      <div class="term"><code>curl -fsSL https://lumenai.ca/mac.sh | sh</code><button type="button" data-i="copy"></button></div>
+    </div>
+    <p class="req" data-os="req"></p>
   </section>
 
   <section class="wrap" id="faq">
@@ -349,7 +449,7 @@ PLUGIN = Plugin(&#39;count-files&#39;, &#39;Count files&#39;, &#39;mine&#39;, &#
       <p data-i="final_sub"></p>
       <a class="btn btn-primary dl" href="https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-        <span data-i="download"></span>
+        <span data-os="get"></span>
       </a>
     </div>
   </div>
@@ -376,19 +476,17 @@ en: {
   f7_d: "With a generation service (MiniMax, Veo, OpenAI, local Stable Diffusion …) it makes them, and they play right in the chat: no extra app.",
   f8_t: "Local models too",
   f8_d: "Ollama, LM Studio, vLLM or llama.cpp on your own computer. Ollama is spoken to in its own API, so small local models call their tools reliably.",
-  f9_t: "Nothing to install",
-  f9_d: "Python and every library are inside the folder. Unzip, double-click, and the team is there.",
+  f9_t: "Nothing else to install",
+  f9_d: "Python and every library come with it. Open it, and the team is there.",
   t_many: "Many chats at once",
   t_play: "A video played in the chat",
   t_services: "28 AI services",
   t_plugins: "12 tools",
   t_done: "Done and checked",
   nav_features: "Features", nav_start: "Get started", nav_faq: "Questions", nav_market: "Plugin market",
-  eyebrow: "Free · Open source · Windows",
+  eyebrow: "Free · Open source",
   h1: "You talk. The team works.",
   lead: "Lumen is an AI team on your desktop. Say what you want in plain words: it plans, writes code, changes files, makes videos and PDFs, uses the browser, and checks its own work before it tells you it is done.",
-  download: "Download for Windows",
-  meta: "Windows 10 / 11 · 64-bit · 364 MB · nothing to install",
   source: "Source code on GitHub",
   alt_working: "Lumen at work: the lead hands a job to Spark",
   video_title: "See it in 45 seconds", video_sub: "With real footage of the app at work.",
@@ -413,11 +511,24 @@ en: {
   faq_title: "Questions",
   q1: "Is it really free?", a1: "Yes. Lumen is open source under the MIT license: free to use, change and share. There are no paid tiers and no account with us. You only pay the AI service you choose, if it charges.",
   q2: "Where does my data go?", a2: "Your files stay on your computer. What the AI needs to read is sent only to the AI service you picked. Lumen itself has no server and collects nothing.",
-  q3: "Windows says the file is from the internet. Is that safe?", a3: "Windows says this about every downloaded program that is not signed with a paid certificate. All of Lumen's source code is public on GitHub, so anyone can check what it does. To skip the warning, right-click the zip before unzipping, open Properties and tick Unblock.",
-  q4: "Does it run on Mac or Linux?", a4: "Not yet. Lumen is made for Windows 10 and 11 for now.",
-  q5: "How do I update?", a5: "Download the new zip and unzip it over the old folder, or into a new one. Your settings, chats and memory are kept in your user folder, so nothing is lost.",
+  q3: "My system warns me about the file. Is it safe?", a3: "Windows and macOS warn about every downloaded program that is not signed with a paid certificate. All of Lumen's source code is public on GitHub, so anyone can check what it does. On Windows, right-click the zip before unzipping, open Properties and tick Unblock to skip the warning. On a Mac you allow it once, as shown under “Get started”.",
+  q4: "Does it run on Mac or Linux?", a4: "On Macs with an Apple chip (M1 or newer) from macOS 14. Macs with an Intel chip are not supported. The Linux version is on its way.",
+  q5: "How do I update?", a5: "Lumen tells you when there is a new version. On Windows it can update itself. On a Mac, download the new one and install it the same way as the first. Your settings, chats and memory are kept in your user folder, so nothing is lost.",
   final_title: "Ready when you are.", final_sub: "Free, open source, and on your desktop in a minute.",
-  license: "MIT License · free to use, change and share", all_versions: "All versions", report: "Report a problem"
+  license: "MIT License · free to use, change and share", all_versions: "All versions", report: "Report a problem",
+  down: "Download", mac_sec: "Security", mac_allow: "Allow applications from", mac_from: "App Store & Known Developers", pick: "Your system", copied: "Copied", copy: "Copy", get_windows: "Download for Windows", get_mac: "Download for Mac",
+  get_linux: "Download for Linux", meta_windows: "Windows 10 / 11 · 64-bit · {mb} MB · nothing to install", meta_mac: "macOS 14 or newer · Apple chip (M1 or newer) · {mb} MB",
+  meta_linux: "Ubuntu, Debian, Mint · 64-bit · {mb} MB · also for ARM and as a light version", m1_t: "Download and drag", m1_d: "Open Lumen-mac-arm64.dmg and drag Lumen into Applications.", m2_t: "Open it, allow it once",
+  m2_d: "macOS stops Lumen the first time, because it is not signed with a paid Apple certificate. Press what the two pictures below show; after that it simply opens.", first_t: "Only the first time", first_1: "When this comes up, press <b>Done</b>.",
+  first_2: "Open System Settings → Privacy &amp; Security, scroll down to Lumen and press <b>Open Anyway</b>. Confirm with Touch ID or your password.", first_link: "Open this settings page", term_t: "Or install it with the Terminal",
+  term_d: "Open the Terminal, paste this line and press Return. It fetches the newest Lumen and puts it into Applications. If the Terminal holds the paste back, press <b>Paste Anyway</b>.", l1_t: "Download the .deb",
+  l1_d: "For Ubuntu, Debian, Mint and systems like them on a 64-bit PC. The other files are below.", l2_t: "Install and open it",
+  l2_d: "Double-click the file and press Install, or run <code>sudo apt install ./{deb}</code> in the folder where it is. Lumen is then among your programs.", more_t: "All files for Linux", more_folder: "Folder, no installing", more_light: "Light version",
+  more_pc: "PC (x86-64)", more_arm: "ARM (64-bit)", more_d: "Unpack the folder or the light version and start ./lumen. The light version leaves out the built-in browser and the large tools: for small computers.",
+  req_mac: "You need a Mac with an Apple chip (M1 or newer), macOS 14 or newer, about 1 GB of free space, and an AI to work with: Claude Code or Codex installed and signed in, or an API key.",
+  req_linux: "You need a 64-bit Linux (Ubuntu 22.04, Debian 12, Mint 21 or newer), about 1.5 GB of free space, and an AI to work with: Claude Code or Codex installed and signed in, or an API key.", mac_title: "“Lumen” Not Opened",
+  mac_text: "Apple could not verify “Lumen” is free of malware that may harm your Mac or compromise your privacy.", mac_done: "Done", mac_trash: "Move to Trash", mac_pane: "Privacy & Security", mac_row: "“Lumen” was blocked to protect your Mac.",
+  mac_anyway: "Open Anyway"
 },
 zh: {
   st_members: "位 AI 成员",
@@ -430,19 +541,17 @@ zh: {
   f7_d: "接上生成服务（MiniMax、Veo、OpenAI、本机 Stable Diffusion……）就能做，做好的直接在聊天里播放，不用打开别的程序。",
   f8_t: "本地模型也能用",
   f8_d: "Ollama、LM Studio、vLLM、llama.cpp，在你自己的电脑上跑。Ollama 走它自己的接口，小模型也能可靠地调用工具。",
-  f9_t: "不用安装",
-  f9_d: "Python 和所有库都在文件夹里。解压、双击，团队就到位了。",
+  f9_t: "不用再装别的",
+  f9_d: "Python 和所有库都自带。打开，团队就到位了。",
   t_many: "多个对话同时跑",
   t_play: "生成的视频直接播放",
   t_services: "28 家 AI 服务",
   t_plugins: "12 个工具",
   t_done: "做完并检查过",
   nav_features: "功能", nav_start: "开始使用", nav_faq: "常见问题", nav_market: "插件市场",
-  eyebrow: "免费 · 开源 · Windows",
+  eyebrow: "免费 · 开源",
   h1: "你说一句，团队去做。",
   lead: "Lumen 是装在你电脑上的 AI 团队。用平常的话告诉它你要什么：它会规划、写代码、改文件、做视频和 PDF、操作浏览器，并在告诉你“做完了”之前自己检查一遍。",
-  download: "下载 Windows 版",
-  meta: "Windows 10 / 11 · 64 位 · 364 MB · 无需安装",
   source: "在 GitHub 上查看源代码",
   alt_working: "Lumen 正在工作：把任务交给 Spark",
   video_title: "45 秒看懂 Lumen", video_sub: "画面全部是软件真实工作的录屏。",
@@ -467,11 +576,18 @@ zh: {
   faq_title: "常见问题",
   q1: "真的免费吗？", a1: "是的。Lumen 以 MIT 许可证开源：可以免费使用、修改和分享。没有付费版本，也不需要在我们这里注册账号。只有你选用的 AI 服务如果收费，才需要付给它。",
   q2: "我的数据会去哪里？", a2: "你的文件留在你自己的电脑上。AI 需要读的内容，只会发给你选的那个 AI 服务。Lumen 本身没有服务器，不收集任何东西。",
-  q3: "Windows 提示文件来自网络，安全吗？", a3: "凡是没有用付费证书签名的下载程序，Windows 都会这样提示。Lumen 的全部源代码都公开在 GitHub 上，任何人都可以检查它做了什么。想跳过提示：解压前右键压缩包 → 属性 → 勾选“解除锁定”。",
-  q4: "能在 Mac 或 Linux 上用吗？", a4: "暂时不能。目前 Lumen 只支持 Windows 10 和 11。",
-  q5: "怎么更新？", a5: "下载新的压缩包，解压覆盖旧文件夹，或者解压到新文件夹都可以。你的设置、对话和记忆保存在你的用户文件夹里，不会丢。",
+  q3: "系统提示这个文件有风险，安全吗？", a3: "凡是没有用付费证书签名的下载程序，Windows 和 macOS 都会这样提示。Lumen 的全部源代码都公开在 GitHub 上，任何人都可以检查它做了什么。在 Windows 上想跳过提示：解压前右键压缩包 → 属性 → 勾选“解除锁定”。在 Mac 上只要允许一次，做法见“开始使用”。",
+  q4: "能在 Mac 或 Linux 上用吗？", a4: "Mac 能用：要苹果芯片（M1 及以后）和 macOS 14 或更新，Intel 芯片的 Mac 用不了。Linux 版正在准备。",
+  q5: "怎么更新？", a5: "有新版本时 Lumen 会告诉你。Windows 版可以自己更新；Mac 版要下载新的，照第一次那样再装一遍。你的设置、对话和记忆保存在你的用户文件夹里，不会丢。",
   final_title: "随时可以开始。", final_sub: "免费、开源，一分钟就能在你的电脑上用起来。",
-  license: "MIT 许可证 · 可免费使用、修改和分享", all_versions: "所有版本", report: "反馈问题"
+  license: "MIT 许可证 · 可免费使用、修改和分享", all_versions: "所有版本", report: "反馈问题",
+  down: "下载", mac_sec: "安全性", mac_allow: "允许以下来源的应用程序", mac_from: "App Store与已知开发者", pick: "你的系统", copied: "已复制", copy: "复制", get_windows: "下载 Windows 版", get_mac: "下载 Mac 版", get_linux: "下载 Linux 版", meta_windows: "Windows 10 / 11 · 64 位 · {mb} MB · 无需安装",
+  meta_mac: "macOS 14 或更新 · M1 及以后的苹果芯片 · {mb} MB", meta_linux: "Ubuntu、Debian、Mint · 64 位 · {mb} MB · 也有 ARM 版和轻便版", m1_t: "下载，拖进去", m1_d: "打开 Lumen-mac-arm64.dmg，把 Lumen 拖进“应用程序”。", m2_t: "打开，允许一次",
+  m2_d: "第一次打开时 macOS 会拦一下，因为 Lumen 没有用苹果的付费证书签名。照下面两张图各点一下，以后直接打开就行。", first_t: "只有第一次需要", first_1: "看到这个提示，点<b>完成</b>。", first_2: "打开“系统设置 → 隐私与安全”，往下翻到 Lumen，点<b>仍要打开</b>，再用指纹或密码确认。", first_link: "打开这页设置", term_t: "也可以用终端安装",
+  term_d: "打开“终端”，粘贴这一行，按回车。它会下载最新的 Lumen，放进“应用程序”。如果终端拦住粘贴，点<b>仍然粘贴</b>。", l1_t: "下载 .deb", l1_d: "适合 Ubuntu、Debian、Mint 这类系统的 64 位电脑。其他文件在下面。", l2_t: "安装并打开", l2_d: "双击文件，点“安装”；或者在它所在的文件夹里运行 <code>sudo apt install ./{deb}</code>。装好后，在程序列表里就能找到 Lumen。",
+  more_t: "Linux 的全部文件", more_folder: "免安装文件夹", more_light: "轻便版", more_pc: "普通电脑（x86-64）", more_arm: "ARM（64 位）", more_d: "免安装文件夹和轻便版：解压后运行 ./lumen。轻便版去掉了自带浏览器和几个大工具，适合配置低的电脑。",
+  req_mac: "需要苹果芯片的 Mac（M1 及以后）、macOS 14 或更新、约 1 GB 空闲空间，以及一个能用的 AI：装好并登录的 Claude Code 或 Codex，或者一个 API key。", req_linux: "需要 64 位的 Linux（Ubuntu 22.04、Debian 12、Mint 21 或更新）、约 1.5 GB 空闲空间，以及一个能用的 AI：装好并登录的 Claude Code 或 Codex，或者一个 API key。",
+  mac_title: "未打开“Lumen”", mac_text: "Apple无法验证“Lumen”是否包含可能危害Mac安全或泄漏隐私的恶意软件。", mac_done: "完成", mac_trash: "移到废纸篓", mac_pane: "隐私与安全", mac_row: "已阻止“Lumen”以保护Mac。", mac_anyway: "仍要打开"
 },
 fr: {
   st_members: "membres IA",
@@ -484,19 +600,17 @@ fr: {
   f7_d: "Avec un service de génération (MiniMax, Veo, OpenAI, Stable Diffusion en local …) elle les crée, et ils se lisent directement dans la discussion : aucune autre application.",
   f8_t: "Les modèles locaux aussi",
   f8_d: "Ollama, LM Studio, vLLM ou llama.cpp sur votre ordinateur. Ollama est utilisé par sa propre API : même les petits modèles locaux appellent leurs outils de façon fiable.",
-  f9_t: "Rien à installer",
-  f9_d: "Python et toutes les bibliothèques sont dans le dossier. Décompressez, double-cliquez, l'équipe est là.",
+  f9_t: "Rien d'autre à installer",
+  f9_d: "Python et toutes les bibliothèques sont inclus. Ouvrez-le, l'équipe est là.",
   t_many: "Plusieurs discussions",
   t_play: "Une vidéo lue dans la discussion",
   t_services: "28 services d'IA",
   t_plugins: "12 outils",
   t_done: "Fini et vérifié",
   nav_features: "Fonctions", nav_start: "Démarrer", nav_faq: "Questions", nav_market: "Marché des plugins",
-  eyebrow: "Gratuit · Open source · Windows",
+  eyebrow: "Gratuit · Open source",
   h1: "Vous parlez. L'équipe travaille.",
   lead: "Lumen est une équipe d'IA sur votre ordinateur. Dites ce que vous voulez avec vos mots : elle planifie, écrit du code, modifie des fichiers, crée des vidéos et des PDF, utilise le navigateur, et vérifie son travail avant de vous dire que c'est fini.",
-  download: "Télécharger pour Windows",
-  meta: "Windows 10 / 11 · 64 bits · 364 Mo · rien à installer",
   source: "Code source sur GitHub",
   alt_working: "Lumen au travail : la tâche est confiée à Spark",
   video_title: "Lumen en 45 secondes", video_sub: "Avec de vraies images de l'application au travail (en anglais).",
@@ -521,11 +635,26 @@ fr: {
   faq_title: "Questions",
   q1: "C'est vraiment gratuit ?", a1: "Oui. Lumen est open source sous licence MIT : libre d'utiliser, de modifier et de partager. Pas d'offre payante, pas de compte chez nous. Vous ne payez que le service d'IA choisi, s'il est payant.",
   q2: "Où vont mes données ?", a2: "Vos fichiers restent sur votre ordinateur. Ce que l'IA doit lire part seulement vers le service d'IA que vous avez choisi. Lumen n'a pas de serveur et ne collecte rien.",
-  q3: "Windows dit que le fichier vient d'Internet. Est-ce sûr ?", a3: "Windows le dit de tout programme téléchargé qui n'est pas signé par un certificat payant. Tout le code de Lumen est public sur GitHub : chacun peut vérifier ce qu'il fait. Pour éviter l'avertissement : clic droit sur le zip avant de le décompresser, Propriétés, cochez Débloquer.",
-  q4: "Fonctionne-t-il sur Mac ou Linux ?", a4: "Pas encore. Lumen est fait pour Windows 10 et 11 pour l'instant.",
-  q5: "Comment mettre à jour ?", a5: "Téléchargez le nouveau zip et décompressez-le par-dessus l'ancien dossier, ou dans un nouveau. Vos réglages, discussions et mémoire sont dans votre dossier utilisateur : rien n'est perdu.",
+  q3: "Mon système met en garde contre le fichier. Est-ce sûr ?", a3: "Windows et macOS le font pour tout programme téléchargé qui n'est pas signé avec un certificat payant. Tout le code de Lumen est public sur GitHub : chacun peut vérifier ce qu'il fait. Sous Windows, pour éviter l'avertissement, faites un clic droit sur le zip avant de le décompresser, ouvrez Propriétés et cochez Débloquer. Sur un Mac, vous l'autorisez une seule fois, comme montré dans « Commencer ».",
+  q4: "Fonctionne-t-il sur Mac ou Linux ?", a4: "Sur les Mac à puce Apple (M1 ou plus récente) à partir de macOS 14. Les Mac à puce Intel ne sont pas pris en charge. La version pour Linux arrive.",
+  q5: "Comment mettre à jour ?", a5: "Lumen vous prévient quand une nouvelle version existe. Sous Windows, il peut se mettre à jour lui-même. Sur un Mac, téléchargez la nouvelle et installez-la comme la première fois. Vos réglages, conversations et souvenirs restent dans votre dossier utilisateur : rien n'est perdu.",
   final_title: "Prête quand vous l'êtes.", final_sub: "Gratuite, open source, et sur votre bureau en une minute.",
-  license: "Licence MIT · libre d'utiliser, de modifier et de partager", all_versions: "Toutes les versions", report: "Signaler un problème"
+  license: "Licence MIT · libre d'utiliser, de modifier et de partager", all_versions: "Toutes les versions", report: "Signaler un problème",
+  down: "Télécharger", mac_sec: "Sécurité", mac_allow: "Autoriser les applications depuis", mac_from: "L’App Store et les développeurs connus", pick: "Votre système", copied: "Copié", copy: "Copier", get_windows: "Télécharger pour Windows",
+  get_mac: "Télécharger pour Mac", get_linux: "Télécharger pour Linux", meta_windows: "Windows 10 / 11 · 64 bits · {mb} Mo · rien à installer", meta_mac: "macOS 14 ou plus récent · puce Apple (M1 ou plus récente) · {mb} Mo",
+  meta_linux: "Ubuntu, Debian, Mint · 64 bits · {mb} Mo · aussi pour ARM et en version légère", m1_t: "Télécharger et glisser", m1_d: "Ouvrez Lumen-mac-arm64.dmg et glissez Lumen dans Applications.", m2_t: "Ouvrir, autoriser une fois",
+  m2_d: "La première fois, macOS arrête Lumen, car il n'est pas signé avec un certificat Apple payant. Cliquez comme sur les deux images ci-dessous ; ensuite, il s'ouvre normalement.", first_t: "La première fois seulement",
+  first_1: "Quand ce message apparaît, cliquez sur <b>Terminé</b>.", first_2: "Ouvrez Réglages Système → Confidentialité et sécurité, descendez jusqu'à Lumen et cliquez sur <b>Ouvrir quand même</b>. Confirmez avec Touch ID ou votre mot de passe.",
+  first_link: "Ouvrir cette page de réglages", term_t: "Ou l'installer avec le Terminal",
+  term_d: "Ouvrez le Terminal, collez cette ligne et appuyez sur Entrée. Elle télécharge la dernière version de Lumen et la place dans Applications. Si le Terminal bloque le collage, cliquez sur <b>Coller quand même</b>.", l1_t: "Télécharger le .deb",
+  l1_d: "Pour Ubuntu, Debian, Mint et les systèmes proches, sur un PC 64 bits. Les autres fichiers sont plus bas.", l2_t: "Installer et ouvrir",
+  l2_d: "Double-cliquez sur le fichier et choisissez Installer, ou lancez <code>sudo apt install ./{deb}</code> dans le dossier où il se trouve. Lumen est alors parmi vos programmes.", more_t: "Tous les fichiers pour Linux",
+  more_folder: "Dossier, sans installation", more_light: "Version légère", more_pc: "PC (x86-64)", more_arm: "ARM (64 bits)",
+  more_d: "Décompressez le dossier ou la version légère et lancez ./lumen. La version légère se passe du navigateur intégré et des gros outils : pour les petits ordinateurs.",
+  req_mac: "Il faut un Mac avec une puce Apple (M1 ou plus récente), macOS 14 ou plus récent, environ 1 Go d'espace libre et une IA : Claude Code ou Codex installé et connecté, ou une clé API.",
+  req_linux: "Il faut un Linux 64 bits (Ubuntu 22.04, Debian 12, Mint 21 ou plus récent), environ 1,5 Go d'espace libre et une IA : Claude Code ou Codex installé et connecté, ou une clé API.", mac_title: "Élément « Lumen » non ouvert",
+  mac_text: "Apple n’a pas pu confirmer que « Lumen » ne contenait pas de logiciel malveillant susceptible d’endommager votre Mac ou de porter atteinte à votre vie privée.", mac_done: "Terminé", mac_trash: "Placer dans la corbeille",
+  mac_pane: "Confidentialité et sécurité", mac_row: "« Lumen » a été bloqué pour protéger votre Mac.", mac_anyway: "Ouvrir quand même"
 },
 es: {
   st_members: "miembros IA",
@@ -538,19 +667,17 @@ es: {
   f7_d: "Con un servicio de generación (MiniMax, Veo, OpenAI, Stable Diffusion local …) los crea, y se reproducen en el propio chat: sin otra aplicación.",
   f8_t: "También modelos locales",
   f8_d: "Ollama, LM Studio, vLLM o llama.cpp en tu propio ordenador. Con Ollama usa su propia API, así que hasta los modelos locales pequeños llaman bien a sus herramientas.",
-  f9_t: "Nada que instalar",
-  f9_d: "Python y todas las bibliotecas están dentro de la carpeta. Descomprime, doble clic, y el equipo está listo.",
+  f9_t: "Nada más que instalar",
+  f9_d: "Python y todas las bibliotecas vienen incluidos. Ábrelo y el equipo está listo.",
   t_many: "Varios chats a la vez",
   t_play: "Un vídeo en el chat",
   t_services: "28 servicios de IA",
   t_plugins: "12 herramientas",
   t_done: "Hecho y revisado",
   nav_features: "Funciones", nav_start: "Empezar", nav_faq: "Preguntas", nav_market: "Mercado de plugins",
-  eyebrow: "Gratis · Código abierto · Windows",
+  eyebrow: "Gratis · Código abierto",
   h1: "Tú hablas. El equipo trabaja.",
   lead: "Lumen es un equipo de IA en tu ordenador. Di lo que quieres con tus palabras: planifica, escribe código, cambia archivos, hace vídeos y PDF, usa el navegador y revisa su trabajo antes de decirte que ha terminado.",
-  download: "Descargar para Windows",
-  meta: "Windows 10 / 11 · 64 bits · 364 MB · nada que instalar",
   source: "Código fuente en GitHub",
   alt_working: "Lumen trabajando: el encargo pasa a Spark",
   video_title: "Lumen en 45 segundos", video_sub: "Con imágenes reales de la aplicación trabajando (en inglés).",
@@ -575,11 +702,26 @@ es: {
   faq_title: "Preguntas",
   q1: "¿De verdad es gratis?", a1: "Sí. Lumen es de código abierto con licencia MIT: libre para usar, cambiar y compartir. No hay planes de pago ni cuenta con nosotros. Solo pagas al servicio de IA que elijas, si cobra.",
   q2: "¿Adónde van mis datos?", a2: "Tus archivos se quedan en tu ordenador. Lo que la IA necesita leer se envía solo al servicio de IA que elegiste. Lumen no tiene servidor y no recoge nada.",
-  q3: "Windows dice que el archivo viene de Internet. ¿Es seguro?", a3: "Windows lo dice de cualquier programa descargado que no esté firmado con un certificado de pago. Todo el código de Lumen es público en GitHub, cualquiera puede comprobar lo que hace. Para evitar el aviso: clic derecho en el zip antes de descomprimir, Propiedades, marca Desbloquear.",
-  q4: "¿Funciona en Mac o Linux?", a4: "Todavía no. Por ahora Lumen está hecho para Windows 10 y 11.",
-  q5: "¿Cómo lo actualizo?", a5: "Descarga el zip nuevo y descomprímelo sobre la carpeta antigua o en una nueva. Tus ajustes, chats y memoria se guardan en tu carpeta de usuario, así que no se pierde nada.",
+  q3: "Mi sistema me avisa sobre el archivo. ¿Es seguro?", a3: "Windows y macOS avisan de cualquier programa descargado que no esté firmado con un certificado de pago. Todo el código de Lumen es público en GitHub, cualquiera puede comprobar qué hace. En Windows, para evitar el aviso, haz clic derecho en el zip antes de descomprimirlo, abre Propiedades y marca Desbloquear. En un Mac lo permites una sola vez, como se muestra en «Empezar».",
+  q4: "¿Funciona en Mac o Linux?", a4: "En Macs con chip de Apple (M1 o posterior) desde macOS 14. Los Mac con chip Intel no son compatibles. La versión para Linux está en camino.",
+  q5: "¿Cómo lo actualizo?", a5: "Lumen te avisa cuando hay una versión nueva. En Windows puede actualizarse solo. En un Mac, descarga la nueva e instálala igual que la primera vez. Tus ajustes, conversaciones y memoria se guardan en tu carpeta de usuario, así que no se pierde nada.",
   final_title: "Listo cuando tú lo estés.", final_sub: "Gratis, de código abierto y en tu escritorio en un minuto.",
-  license: "Licencia MIT · libre para usar, cambiar y compartir", all_versions: "Todas las versiones", report: "Informar de un problema"
+  license: "Licencia MIT · libre para usar, cambiar y compartir", all_versions: "Todas las versiones", report: "Informar de un problema",
+  down: "Descargar", mac_sec: "Seguridad", mac_allow: "Permitir aplicaciones de", mac_from: "App Store y desarrolladores conocidos", pick: "Tu sistema", copied: "Copiado", copy: "Copiar", get_windows: "Descargar para Windows", get_mac: "Descargar para Mac",
+  get_linux: "Descargar para Linux", meta_windows: "Windows 10 / 11 · 64 bits · {mb} MB · nada que instalar", meta_mac: "macOS 14 o posterior · chip de Apple (M1 o posterior) · {mb} MB",
+  meta_linux: "Ubuntu, Debian, Mint · 64 bits · {mb} MB · también para ARM y en versión ligera", m1_t: "Descarga y arrastra", m1_d: "Abre Lumen-mac-arm64.dmg y arrastra Lumen a Aplicaciones.", m2_t: "Ábrelo y permítelo una vez",
+  m2_d: "La primera vez macOS detiene Lumen, porque no está firmado con un certificado de pago de Apple. Pulsa lo que muestran las dos imágenes de abajo; después se abre sin más.", first_t: "Solo la primera vez",
+  first_1: "Cuando aparezca este aviso, pulsa <b>Aceptar</b>.", first_2: "Abre Ajustes del Sistema → Privacidad y seguridad, baja hasta Lumen y pulsa <b>Abrir igualmente</b>. Confirma con Touch ID o con tu contraseña.",
+  first_link: "Abrir esta página de ajustes", term_t: "O instálalo con el Terminal",
+  term_d: "Abre el Terminal, pega esta línea y pulsa Intro. Descarga el Lumen más reciente y lo pone en Aplicaciones. Si el Terminal bloquea lo pegado, pulsa <b>Pegar de todos modos</b>.", l1_t: "Descarga el .deb",
+  l1_d: "Para Ubuntu, Debian, Mint y sistemas parecidos en un PC de 64 bits. Los demás archivos están más abajo.", l2_t: "Instálalo y ábrelo",
+  l2_d: "Haz doble clic en el archivo y pulsa Instalar, o ejecuta <code>sudo apt install ./{deb}</code> en la carpeta donde está. Lumen aparecerá entre tus programas.", more_t: "Todos los archivos para Linux", more_folder: "Carpeta, sin instalar",
+  more_light: "Versión ligera", more_pc: "PC (x86-64)", more_arm: "ARM (64 bits)",
+  more_d: "Descomprime la carpeta o la versión ligera y ejecuta ./lumen. La versión ligera prescinde del navegador integrado y de las herramientas grandes: para ordenadores modestos.",
+  req_mac: "Necesitas un Mac con chip de Apple (M1 o posterior), macOS 14 o posterior, alrededor de 1 GB libre y una IA: Claude Code o Codex instalado y con sesión iniciada, o una clave API.",
+  req_linux: "Necesitas un Linux de 64 bits (Ubuntu 22.04, Debian 12, Mint 21 o posterior), alrededor de 1,5 GB libres y una IA: Claude Code o Codex instalado y con sesión iniciada, o una clave API.", mac_title: "No se ha abierto Lumen",
+  mac_text: "Apple no ha podido verificar que Lumen no contenga software malicioso que pueda dañar tu Mac o comprometer tu privacidad.", mac_done: "Aceptar", mac_trash: "Trasladar a la Papelera", mac_pane: "Privacidad y seguridad",
+  mac_row: "Se ha bloqueado Lumen para proteger tu Mac.", mac_anyway: "Abrir igualmente"
 },
 de: {
   st_members: "KI-Mitglieder",
@@ -592,19 +734,17 @@ de: {
   f7_d: "Mit einem Generierungsdienst (MiniMax, Veo, OpenAI, lokales Stable Diffusion …) erstellt es sie, und sie laufen direkt im Chat: keine andere App.",
   f8_t: "Auch lokale Modelle",
   f8_d: "Ollama, LM Studio, vLLM oder llama.cpp auf deinem eigenen Rechner. Ollama wird über seine eigene API angesprochen, so rufen auch kleine lokale Modelle ihre Werkzeuge zuverlässig auf.",
-  f9_t: "Nichts zu installieren",
-  f9_d: "Python und alle Bibliotheken liegen im Ordner. Entpacken, doppelklicken, und das Team ist da.",
+  f9_t: "Sonst nichts zu installieren",
+  f9_d: "Python und alle Bibliotheken sind dabei. Öffnen, und das Team ist da.",
   t_many: "Viele Chats zugleich",
   t_play: "Ein Video im Chat",
   t_services: "28 KI-Dienste",
   t_plugins: "12 Werkzeuge",
   t_done: "Fertig und geprüft",
   nav_features: "Funktionen", nav_start: "Loslegen", nav_faq: "Fragen", nav_market: "Plugin-Marktplatz",
-  eyebrow: "Kostenlos · Open Source · Windows",
+  eyebrow: "Kostenlos · Open Source",
   h1: "Du sprichst. Das Team arbeitet.",
   lead: "Lumen ist ein KI-Team auf deinem Rechner. Sag in einfachen Worten, was du willst: Es plant, schreibt Code, ändert Dateien, macht Videos und PDFs, nutzt den Browser und prüft seine Arbeit, bevor es dir sagt, dass es fertig ist.",
-  download: "Für Windows herunterladen",
-  meta: "Windows 10 / 11 · 64 Bit · 364 MB · keine Installation",
   source: "Quellcode auf GitHub",
   alt_working: "Lumen bei der Arbeit: der Auftrag geht an Spark",
   video_title: "Lumen in 45 Sekunden", video_sub: "Mit echten Aufnahmen der App bei der Arbeit (auf Englisch).",
@@ -629,11 +769,25 @@ de: {
   faq_title: "Fragen",
   q1: "Ist es wirklich kostenlos?", a1: "Ja. Lumen ist Open Source unter der MIT-Lizenz: frei zu nutzen, zu ändern und weiterzugeben. Keine Bezahlstufen, kein Konto bei uns. Du zahlst nur den KI-Dienst deiner Wahl, falls er etwas kostet.",
   q2: "Wohin gehen meine Daten?", a2: "Deine Dateien bleiben auf deinem Rechner. Was die KI lesen muss, geht nur an den KI-Dienst, den du gewählt hast. Lumen selbst hat keinen Server und sammelt nichts.",
-  q3: "Windows sagt, die Datei stammt aus dem Internet. Ist das sicher?", a3: "Das sagt Windows bei jedem heruntergeladenen Programm, das nicht mit einem kostenpflichtigen Zertifikat signiert ist. Der gesamte Code von Lumen ist öffentlich auf GitHub, jeder kann prüfen, was er tut. Um die Warnung zu vermeiden: vor dem Entpacken Rechtsklick auf das Zip, Eigenschaften, Zulassen ankreuzen.",
-  q4: "Läuft es auf Mac oder Linux?", a4: "Noch nicht. Lumen ist vorerst für Windows 10 und 11 gemacht.",
-  q5: "Wie aktualisiere ich?", a5: "Lade das neue Zip herunter und entpacke es über den alten Ordner oder in einen neuen. Einstellungen, Chats und Gedächtnis liegen in deinem Benutzerordner, es geht nichts verloren.",
+  q3: "Mein System warnt vor der Datei. Ist das sicher?", a3: "Windows und macOS warnen vor jedem heruntergeladenen Programm, das nicht mit einem kostenpflichtigen Zertifikat signiert ist. Der gesamte Code von Lumen ist öffentlich auf GitHub, jeder kann prüfen, was es tut. Unter Windows lässt sich die Warnung vermeiden: vor dem Entpacken Rechtsklick auf das Zip, Eigenschaften öffnen und Zulassen ankreuzen. Auf einem Mac erlaubst du es einmal, wie unter „Loslegen“ gezeigt.",
+  q4: "Läuft es auf Mac oder Linux?", a4: "Auf Macs mit Apple-Chip (M1 oder neuer) ab macOS 14. Macs mit Intel-Chip werden nicht unterstützt. Die Version für Linux ist in Arbeit.",
+  q5: "Wie aktualisiere ich?", a5: "Lumen sagt dir, wenn es eine neue Version gibt. Unter Windows kann es sich selbst aktualisieren. Auf einem Mac lädst du die neue herunter und installierst sie wie beim ersten Mal. Deine Einstellungen, Chats und Erinnerungen liegen in deinem Benutzerordner, es geht nichts verloren.",
   final_title: "Bereit, wenn du es bist.", final_sub: "Kostenlos, Open Source und in einer Minute auf deinem Desktop.",
-  license: "MIT-Lizenz · frei zu nutzen, zu ändern und weiterzugeben", all_versions: "Alle Versionen", report: "Problem melden"
+  license: "MIT-Lizenz · frei zu nutzen, zu ändern und weiterzugeben", all_versions: "Alle Versionen", report: "Problem melden",
+  down: "Herunterladen", mac_sec: "Sicherheit", mac_allow: "Apps erlauben von", mac_from: "App Store & Bekannte Entwicklungsteams", pick: "Dein System", copied: "Kopiert", copy: "Kopieren", get_windows: "Für Windows herunterladen",
+  get_mac: "Für Mac herunterladen", get_linux: "Für Linux herunterladen", meta_windows: "Windows 10 / 11 · 64 Bit · {mb} MB · keine Installation", meta_mac: "macOS 14 oder neuer · Apple-Chip (M1 oder neuer) · {mb} MB",
+  meta_linux: "Ubuntu, Debian, Mint · 64 Bit · {mb} MB · auch für ARM und als leichte Version", m1_t: "Herunterladen und ziehen", m1_d: "Öffne Lumen-mac-arm64.dmg und ziehe Lumen in „Programme“.", m2_t: "Öffnen, einmal erlauben",
+  m2_d: "Beim ersten Mal hält macOS Lumen an, weil es nicht mit einem kostenpflichtigen Apple-Zertifikat signiert ist. Klicke wie auf den beiden Bildern unten; danach öffnet es sich einfach.", first_t: "Nur beim ersten Mal",
+  first_1: "Wenn das erscheint, klicke auf <b>Fertig</b>.", first_2: "Öffne Systemeinstellungen → Datenschutz &amp; Sicherheit, scrolle zu Lumen und klicke auf <b>Dennoch öffnen</b>. Bestätige mit Touch ID oder deinem Passwort.",
+  first_link: "Diese Einstellungen öffnen", term_t: "Oder mit dem Terminal installieren",
+  term_d: "Öffne das Terminal, füge diese Zeile ein und drücke die Eingabetaste. Sie lädt das neueste Lumen und legt es in „Programme“. Hält das Terminal das Einsetzen an, klicke auf <b>Trotzdem einsetzen</b>.", l1_t: "Das .deb herunterladen",
+  l1_d: "Für Ubuntu, Debian, Mint und ähnliche Systeme auf einem 64-Bit-PC. Die anderen Dateien stehen weiter unten.", l2_t: "Installieren und öffnen",
+  l2_d: "Doppelklicke die Datei und wähle Installieren, oder führe in ihrem Ordner <code>sudo apt install ./{deb}</code> aus. Lumen steht dann bei deinen Programmen.", more_t: "Alle Dateien für Linux", more_folder: "Ordner, ohne Installation",
+  more_light: "Leichte Version", more_pc: "PC (x86-64)", more_arm: "ARM (64 Bit)", more_d: "Ordner oder leichte Version entpacken und ./lumen starten. Die leichte Version kommt ohne eingebauten Browser und große Werkzeuge aus: für kleine Rechner.",
+  req_mac: "Du brauchst einen Mac mit Apple-Chip (M1 oder neuer), macOS 14 oder neuer, etwa 1 GB freien Platz und eine KI: Claude Code oder Codex installiert und angemeldet, oder einen API-Schlüssel.",
+  req_linux: "Du brauchst ein 64-Bit-Linux (Ubuntu 22.04, Debian 12, Mint 21 oder neuer), etwa 1,5 GB freien Platz und eine KI: Claude Code oder Codex installiert und angemeldet, oder einen API-Schlüssel.", mac_title: "„Lumen“ nicht geöffnet",
+  mac_text: "Apple konnte nicht überprüfen, ob „Lumen“ frei von Schadsoftware ist, die deinen Mac beschädigen oder deine Privatsphäre verletzen kann.", mac_done: "Fertig", mac_trash: "In den Papierkorb legen", mac_pane: "Datenschutz & Sicherheit",
+  mac_row: "„Lumen“ wurde blockiert, um deinen Mac zu schützen.", mac_anyway: "Dennoch öffnen"
 },
 it: {
   st_members: "membri IA",
@@ -646,19 +800,17 @@ it: {
   f7_d: "Con un servizio di generazione (MiniMax, Veo, OpenAI, Stable Diffusion locale …) li crea, e si riproducono direttamente nella chat: nessun'altra app.",
   f8_t: "Anche modelli locali",
   f8_d: "Ollama, LM Studio, vLLM o llama.cpp sul tuo computer. Ollama è usato con la sua API, così anche i piccoli modelli locali chiamano i loro strumenti in modo affidabile.",
-  f9_t: "Niente da installare",
-  f9_d: "Python e tutte le librerie sono nella cartella. Estrai, doppio clic, e il team è pronto.",
+  f9_t: "Nient'altro da installare",
+  f9_d: "Python e tutte le librerie sono inclusi. Aprilo e la squadra è pronta.",
   t_many: "Più chat insieme",
   t_play: "Un video nella chat",
   t_services: "28 servizi di IA",
   t_plugins: "12 strumenti",
   t_done: "Fatto e verificato",
   nav_features: "Funzioni", nav_start: "Inizia", nav_faq: "Domande", nav_market: "Mercato dei plugin",
-  eyebrow: "Gratis · Open source · Windows",
+  eyebrow: "Gratis · Open source",
   h1: "Tu parli. Il team lavora.",
   lead: "Lumen è un team di IA sul tuo computer. Di' cosa vuoi con parole semplici: pianifica, scrive codice, modifica file, crea video e PDF, usa il browser e controlla il proprio lavoro prima di dirti che ha finito.",
-  download: "Scarica per Windows",
-  meta: "Windows 10 / 11 · 64 bit · 364 MB · niente da installare",
   source: "Codice sorgente su GitHub",
   alt_working: "Lumen al lavoro: il compito passa a Spark",
   video_title: "Lumen in 45 secondi", video_sub: "Con riprese reali dell'app al lavoro (in inglese).",
@@ -683,11 +835,25 @@ it: {
   faq_title: "Domande",
   q1: "È davvero gratis?", a1: "Sì. Lumen è open source con licenza MIT: libero da usare, modificare e condividere. Nessun piano a pagamento, nessun account da noi. Paghi solo il servizio di IA che scegli, se è a pagamento.",
   q2: "Dove vanno i miei dati?", a2: "I tuoi file restano sul tuo computer. Ciò che l'IA deve leggere va solo al servizio di IA che hai scelto. Lumen non ha server e non raccoglie nulla.",
-  q3: "Windows dice che il file viene da Internet. È sicuro?", a3: "Windows lo dice di ogni programma scaricato non firmato con un certificato a pagamento. Tutto il codice di Lumen è pubblico su GitHub, chiunque può verificare cosa fa. Per evitare l'avviso: clic destro sullo zip prima di estrarlo, Proprietà, spunta Annulla blocco.",
-  q4: "Funziona su Mac o Linux?", a4: "Non ancora. Per ora Lumen è fatto per Windows 10 e 11.",
-  q5: "Come si aggiorna?", a5: "Scarica il nuovo zip ed estrailo sopra la vecchia cartella o in una nuova. Impostazioni, chat e memoria stanno nella tua cartella utente, quindi non si perde nulla.",
+  q3: "Il sistema mi avvisa sul file. È sicuro?", a3: "Windows e macOS avvisano per ogni programma scaricato non firmato con un certificato a pagamento. Tutto il codice di Lumen è pubblico su GitHub, chiunque può verificare che cosa fa. Su Windows, per evitare l'avviso, fai clic destro sullo zip prima di estrarlo, apri Proprietà e spunta Annulla blocco. Su un Mac lo consenti una volta sola, come mostrato in «Inizia».",
+  q4: "Funziona su Mac o Linux?", a4: "Sui Mac con chip Apple (M1 o successivo) da macOS 14. I Mac con chip Intel non sono supportati. La versione per Linux è in arrivo.",
+  q5: "Come si aggiorna?", a5: "Lumen ti avvisa quando c'è una nuova versione. Su Windows può aggiornarsi da solo. Su un Mac, scarica la nuova e installala come la prima volta. Impostazioni, conversazioni e memoria restano nella tua cartella utente, quindi non si perde nulla.",
   final_title: "Pronto quando lo sei tu.", final_sub: "Gratis, open source e sul tuo desktop in un minuto.",
-  license: "Licenza MIT · libero da usare, modificare e condividere", all_versions: "Tutte le versioni", report: "Segnala un problema"
+  license: "Licenza MIT · libero da usare, modificare e condividere", all_versions: "Tutte le versioni", report: "Segnala un problema",
+  down: "Scarica", mac_sec: "Sicurezza", mac_allow: "Consenti applicazioni da", mac_from: "App Store e aziende di sviluppo note", pick: "Il tuo sistema", copied: "Copiato", copy: "Copia", get_windows: "Scarica per Windows", get_mac: "Scarica per Mac",
+  get_linux: "Scarica per Linux", meta_windows: "Windows 10 / 11 · 64 bit · {mb} MB · niente da installare", meta_mac: "macOS 14 o successivo · chip Apple (M1 o successivo) · {mb} MB",
+  meta_linux: "Ubuntu, Debian, Mint · 64 bit · {mb} MB · anche per ARM e in versione leggera", m1_t: "Scarica e trascina", m1_d: "Apri Lumen-mac-arm64.dmg e trascina Lumen in Applicazioni.", m2_t: "Aprilo, consentilo una volta",
+  m2_d: "La prima volta macOS ferma Lumen, perché non è firmato con un certificato Apple a pagamento. Premi quello che mostrano le due immagini qui sotto; poi si apre e basta.", first_t: "Solo la prima volta",
+  first_1: "Quando compare questo avviso, premi <b>Fine</b>.", first_2: "Apri Impostazioni di Sistema → Privacy e sicurezza, scorri fino a Lumen e premi <b>Apri comunque</b>. Conferma con Touch ID o con la tua password.",
+  first_link: "Apri questa pagina di impostazioni", term_t: "Oppure installalo con il Terminale",
+  term_d: "Apri il Terminale, incolla questa riga e premi Invio. Scarica l'ultimo Lumen e lo mette in Applicazioni. Se il Terminale blocca il testo incollato, premi <b>Incolla comunque</b>.", l1_t: "Scarica il .deb",
+  l1_d: "Per Ubuntu, Debian, Mint e sistemi simili su un PC a 64 bit. Gli altri file sono più sotto.", l2_t: "Installa e apri",
+  l2_d: "Fai doppio clic sul file e premi Installa, oppure esegui <code>sudo apt install ./{deb}</code> nella cartella in cui si trova. Lumen sarà tra i tuoi programmi.", more_t: "Tutti i file per Linux", more_folder: "Cartella, senza installare",
+  more_light: "Versione leggera", more_pc: "PC (x86-64)", more_arm: "ARM (64 bit)", more_d: "Estrai la cartella o la versione leggera e avvia ./lumen. La versione leggera fa a meno del browser integrato e degli strumenti grandi: per computer modesti.",
+  req_mac: "Servono un Mac con chip Apple (M1 o successivo), macOS 14 o successivo, circa 1 GB libero e un'IA: Claude Code o Codex installato e con accesso, oppure una chiave API.",
+  req_linux: "Servono un Linux a 64 bit (Ubuntu 22.04, Debian 12, Mint 21 o successivo), circa 1,5 GB liberi e un'IA: Claude Code o Codex installato e con accesso, oppure una chiave API.", mac_title: "Lumen non è stata aperta",
+  mac_text: "Apple non è in grado di verificare che Lumen non contenga malware che potrebbero danneggiare il Mac o compromettere la tua privacy.", mac_done: "Fine", mac_trash: "Sposta nel Cestino", mac_pane: "Privacy e sicurezza",
+  mac_row: "Il Mac ha bloccato Lumen per garantire la sicurezza.", mac_anyway: "Apri comunque"
 },
 pt: {
   st_members: "membros de IA",
@@ -700,19 +866,17 @@ pt: {
   f7_d: "Com um serviço de geração (MiniMax, Veo, OpenAI, Stable Diffusion local …) ela cria, e tudo toca direto no chat: nenhum outro aplicativo.",
   f8_t: "Modelos locais também",
   f8_d: "Ollama, LM Studio, vLLM ou llama.cpp no seu computador. O Ollama é usado pela própria API, então até modelos locais pequenos chamam suas ferramentas com confiança.",
-  f9_t: "Nada para instalar",
-  f9_d: "Python e todas as bibliotecas estão na pasta. Descompacte, clique duas vezes, e a equipe está pronta.",
+  f9_t: "Nada mais para instalar",
+  f9_d: "Python e todas as bibliotecas já vêm junto. Abra, e a equipe está lá.",
   t_many: "Vários chats ao mesmo tempo",
   t_play: "Um vídeo no chat",
   t_services: "28 serviços de IA",
   t_plugins: "12 ferramentas",
   t_done: "Feito e conferido",
   nav_features: "Funções", nav_start: "Começar", nav_faq: "Perguntas", nav_market: "Mercado de plugins",
-  eyebrow: "Grátis · Código aberto · Windows",
+  eyebrow: "Grátis · Código aberto",
   h1: "Você fala. A equipe trabalha.",
   lead: "Lumen é uma equipe de IA no seu computador. Diga o que quer com palavras simples: ela planeja, escreve código, altera arquivos, faz vídeos e PDFs, usa o navegador e confere o próprio trabalho antes de dizer que terminou.",
-  download: "Baixar para Windows",
-  meta: "Windows 10 / 11 · 64 bits · 364 MB · nada para instalar",
   source: "Código-fonte no GitHub",
   alt_working: "Lumen trabalhando: a tarefa vai para Spark",
   video_title: "Lumen em 45 segundos", video_sub: "Com imagens reais do aplicativo trabalhando (em inglês).",
@@ -737,14 +901,28 @@ pt: {
   faq_title: "Perguntas",
   q1: "É grátis mesmo?", a1: "Sim. Lumen é de código aberto sob a licença MIT: livre para usar, alterar e compartilhar. Não há planos pagos nem conta conosco. Você só paga o serviço de IA que escolher, se ele cobrar.",
   q2: "Para onde vão meus dados?", a2: "Seus arquivos ficam no seu computador. O que a IA precisa ler vai só para o serviço de IA que você escolheu. Lumen não tem servidor e não coleta nada.",
-  q3: "O Windows diz que o arquivo veio da internet. É seguro?", a3: "O Windows diz isso de todo programa baixado que não é assinado com um certificado pago. Todo o código do Lumen é público no GitHub, qualquer um pode conferir o que ele faz. Para evitar o aviso: clique com o botão direito no zip antes de descompactar, Propriedades, marque Desbloquear.",
-  q4: "Funciona no Mac ou no Linux?", a4: "Ainda não. Por enquanto o Lumen é feito para Windows 10 e 11.",
-  q5: "Como atualizo?", a5: "Baixe o zip novo e descompacte por cima da pasta antiga ou numa nova. Suas configurações, chats e memória ficam na sua pasta de usuário, então nada se perde.",
+  q3: "Meu sistema avisa sobre o arquivo. É seguro?", a3: "O Windows e o macOS avisam sobre todo programa baixado que não é assinado com um certificado pago. Todo o código do Lumen é público no GitHub, qualquer um pode conferir o que ele faz. No Windows, para pular o aviso, clique com o botão direito no zip antes de descompactar, abra Propriedades e marque Desbloquear. Num Mac você permite uma única vez, como mostrado em “Começar”.",
+  q4: "Funciona no Mac ou no Linux?", a4: "Em Macs com chip da Apple (M1 ou mais recente) a partir do macOS 14. Macs com chip Intel não são compatíveis. A versão para Linux está a caminho.",
+  q5: "Como atualizo?", a5: "O Lumen avisa quando há uma versão nova. No Windows ele pode se atualizar sozinho. Num Mac, baixe a nova e instale do mesmo jeito que a primeira. Seus ajustes, conversas e memória ficam na sua pasta de usuário, então nada se perde.",
   final_title: "Pronta quando você estiver.", final_sub: "Grátis, de código aberto e na sua área de trabalho em um minuto.",
-  license: "Licença MIT · livre para usar, alterar e compartilhar", all_versions: "Todas as versões", report: "Relatar um problema"
+  license: "Licença MIT · livre para usar, alterar e compartilhar", all_versions: "Todas as versões", report: "Relatar um problema",
+  down: "Baixar", mac_sec: "Segurança", mac_allow: "Permitir aplicativos de", mac_from: "App Store e Desenvolvedores Conhecidos", pick: "Seu sistema", copied: "Copiado", copy: "Copiar", get_windows: "Baixar para Windows", get_mac: "Baixar para Mac",
+  get_linux: "Baixar para Linux", meta_windows: "Windows 10 / 11 · 64 bits · {mb} MB · nada para instalar", meta_mac: "macOS 14 ou mais recente · chip da Apple (M1 ou mais recente) · {mb} MB",
+  meta_linux: "Ubuntu, Debian, Mint · 64 bits · {mb} MB · também para ARM e em versão leve", m1_t: "Baixe e arraste", m1_d: "Abra Lumen-mac-arm64.dmg e arraste o Lumen para Aplicativos.", m2_t: "Abra e permita uma vez",
+  m2_d: "Na primeira vez o macOS barra o Lumen, porque ele não é assinado com um certificado pago da Apple. Clique no que mostram as duas imagens abaixo; depois ele simplesmente abre.", first_t: "Só na primeira vez",
+  first_1: "Quando este aviso aparecer, clique em <b>OK</b>.", first_2: "Abra Ajustes do Sistema → Privacidade e Segurança, desça até o Lumen e clique em <b>Abrir Mesmo Assim</b>. Confirme com o Touch ID ou a sua senha.",
+  first_link: "Abrir esta página de ajustes", term_t: "Ou instale pelo Terminal",
+  term_d: "Abra o Terminal, cole esta linha e pressione Return. Ela baixa o Lumen mais recente e o coloca em Aplicativos. Se o Terminal bloquear a colagem, clique em <b>Colar Mesmo Assim</b>.", l1_t: "Baixe o .deb",
+  l1_d: "Para Ubuntu, Debian, Mint e sistemas parecidos num PC de 64 bits. Os outros arquivos estão mais abaixo.", l2_t: "Instale e abra",
+  l2_d: "Clique duas vezes no arquivo e escolha Instalar, ou execute <code>sudo apt install ./{deb}</code> na pasta onde ele está. O Lumen fica então entre os seus programas.", more_t: "Todos os arquivos para Linux", more_folder: "Pasta, sem instalar",
+  more_light: "Versão leve", more_pc: "PC (x86-64)", more_arm: "ARM (64 bits)", more_d: "Descompacte a pasta ou a versão leve e execute ./lumen. A versão leve dispensa o navegador embutido e as ferramentas grandes: para computadores modestos.",
+  req_mac: "Você precisa de um Mac com chip da Apple (M1 ou mais recente), macOS 14 ou mais recente, cerca de 1 GB livre e uma IA: Claude Code ou Codex instalado e conectado, ou uma chave de API.",
+  req_linux: "Você precisa de um Linux de 64 bits (Ubuntu 22.04, Debian 12, Mint 21 ou mais recente), cerca de 1,5 GB livre e uma IA: Claude Code ou Codex instalado e conectado, ou uma chave de API.", mac_title: "O Item “Lumen” Não Foi Aberto",
+  mac_text: "A Apple não pôde verificar se o item “Lumen” está livre de algum malware capaz de danificar o Mac ou comprometer sua privacidade.", mac_done: "OK", mac_trash: "Mover para o Lixo", mac_pane: "Privacidade e Segurança",
+  mac_row: "O app “Lumen” foi bloqueado para proteger o Mac.", mac_anyway: "Abrir Mesmo Assim"
 }
 };
-const HTML_KEYS = new Set(["s1_d"]);
+const HTML_KEYS = new Set(["s1_d", "l2_d", "first_1", "first_2", "term_d"]);
 const LANGS = Object.keys(T);
 const HTML_LANG = {en: "en", zh: "zh-CN", fr: "fr", es: "es", de: "de", it: "it", pt: "pt"};
 
@@ -779,6 +957,7 @@ function apply(lang) {
   document.getElementById("hero-img").src = `assets/shots/${cut}/working.jpg`;
   if (current) choose(current);
   document.getElementById("lang").value = lang;
+  forSystem(system, t);
 }
 
 let shots = "en", current = null;
@@ -789,6 +968,60 @@ function choose(tab) {
   look.src = `assets/shots/${shots}/${tab.dataset.img}.jpg`;
   look.alt = tab.textContent;
 }
+// The systems. Each file has the same name in every release, so "latest" always finds the newest one. What is not in the release
+// has no line here (make.py --files), and the page does not offer it.
+const LATEST = "https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/";
+const FILES = {"windows": ["Lumen-windows.zip", 364], "mac": ["Lumen-mac-arm64.dmg", 162]};
+const SYSTEMS = ["windows", "mac", "linux"].filter((s) => FILES[s === "linux" ? "deb" : s]);
+const here = `${(navigator.userAgentData && navigator.userAgentData.platform) || ""} ${navigator.platform || ""} ${navigator.userAgent}`;
+const onMac = /mac/i.test(here) && !/iphone|ipad|ipod/i.test(here) && !(navigator.maxTouchPoints > 1);
+let system = (() => {
+  const asked = new URLSearchParams(location.search).get("os");
+  if (SYSTEMS.includes(asked)) return asked;
+  if (/windows|win32|win64|android/i.test(here)) return "windows";
+  if (/mac|iphone|ipad|ipod/i.test(here)) return "mac";
+  return /linux|x11|cros/i.test(here) && SYSTEMS.includes("linux") ? "linux" : "windows";
+})();
+
+function forSystem(os, t = T[lang]) {
+  system = os;
+  document.documentElement.dataset.os = os;
+  const arm = os === "linux" && /aarch64|armv8|arm64/i.test(here);
+  const [name, mb] = FILES[os === "linux" ? (arm ? "deb_arm" : "deb") : os] || ["", 0];  // a computer whose .deb is not there: the table has the rest
+  // a local preview gives the files in downloads/ beside the page
+  const from = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? "downloads/" : LATEST;
+  const step = {windows: "s", mac: "m", linux: "l"}[os];
+  const words = {get: t["get_" + os], meta: mb ? t["meta_" + os].replace("{mb}", mb) : t["meta_" + os].replace(/ · [^·]*\{mb\}[^·]*?(?= ·|$)/, ""),
+    req: os === "windows" ? t.req : t["req_" + os], "1_t": t[step + "1_t"], "1_d": t[step + "1_d"], "2_t": t[step + "2_t"], "2_d": t[step + "2_d"]};
+  document.querySelectorAll("[data-os]").forEach((el) => {
+    if (el === document.documentElement) return;
+    const key = el.dataset.os, text = words[key].replace("{deb}", os === "linux" ? name || FILES.deb[0] : "");
+    if (HTML_KEYS.has(step + key)) el.innerHTML = text; else el.textContent = text;
+  });
+  document.querySelectorAll("a.dl").forEach((a) => { a.href = name ? from + name : "#files"; });
+  document.querySelectorAll(".os").forEach((box) => {
+    box.setAttribute("aria-label", t.pick);
+    box.style.setProperty("--at", SYSTEMS.indexOf(os));
+    box.style.setProperty("--n", SYSTEMS.length);
+    box.querySelectorAll("input").forEach((i) => { i.checked = i.value === os; });
+  });
+  document.querySelectorAll("[data-file]").forEach((td) => {
+    if (!FILES[td.dataset.file]) { td.textContent = "–"; return; }
+    const [file, size] = FILES[td.dataset.file], a = document.createElement("a"), s = document.createElement("small");
+    a.href = from + file;
+    a.textContent = t.down;
+    s.textContent = size ? `${size}\u00a0${lang === "fr" ? "Mo" : "MB"}` : "";
+    td.replaceChildren(a, s.textContent ? s : "");
+  });
+  document.querySelectorAll(".on-mac").forEach((a) => { a.hidden = !onMac; });
+}
+document.querySelectorAll(".os input").forEach((i) => i.addEventListener("change", () => forSystem(i.value)));
+document.querySelector(".term button").addEventListener("click", async (e) => {
+  const b = e.currentTarget, line = b.previousElementSibling;
+  try { await navigator.clipboard.writeText(line.textContent); b.textContent = T[lang].copied; setTimeout(() => { b.textContent = T[lang].copy; }, 1600); }
+  catch (err) { getSelection().selectAllChildren(line); }
+});
+
 let lang = pick();
 apply(lang);
 document.getElementById("lang").addEventListener("change", e => {
@@ -821,11 +1054,6 @@ choose(tabs[0]);
   io.observe(band);
 })();
 
-// Opened from this computer (a local preview), the download buttons give the zip built here (site/downloads/, kept out of
-// git); on the published site they point at the GitHub release, which holds files of any size (Pages takes 100 MB at most).
-if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-  document.querySelectorAll("a.dl").forEach((a) => { a.href = "downloads/Lumen-windows.zip"; });
-}
 
 // motion: sections rise into view, the hero tilts flat, cards lift and catch a faint light under the cursor
 (function () {
@@ -838,7 +1066,7 @@ if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
     });
   });
   if (still || !("IntersectionObserver" in window)) return;
-  const groups = [".head", ".lit.film", ".stats", ".team", ".features", ".gallery", ".steps", ".req", ".faq", ".final"];
+  const groups = [".head", ".lit.film", ".stats", ".team", ".features", ".gallery", ".steps", ".req", ".after", ".faq", ".final"];
   const items = [];
   groups.forEach((sel) => document.querySelectorAll(sel).forEach((g) => {
     const kids = g.matches(".team, .features, .steps, .faq, .stats") ? [...g.children] : [g];

@@ -1,13 +1,16 @@
 # Lumen
 
-**A team of AIs on your Windows computer.** You talk to Lumen in plain words - typed or spoken. It hands the work to the
+**A team of AIs on your computer: Windows or Mac.** You talk to Lumen in plain words - typed or spoken. It hands the work to the
 right member, picks the right tool by itself, and you watch it work on the right side of the window.
 
-**装在你 Windows 电脑上的一队 AI。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
+**装在你电脑上的一队 AI，Windows 和 Mac 都行。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
 
-**[Download for Windows / 下载 Windows 版](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)**
-(364 MB) · unzip, double-click `Lumen.cmd` - its own Python is inside, nothing to install · 解压后双击 `Lumen.cmd`，自带 Python，无需安装 ·
-[Website / 网站](https://lumenai.ca)
+| Download / 下载 | |
+|---|---|
+| **[Windows](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)** | Windows 10 / 11, 64-bit · unzip, double-click `Lumen.cmd` · 解压后双击 `Lumen.cmd` |
+| **[Mac](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)** | macOS 14 or newer, Apple chip (M1 or newer) · drag Lumen into Applications · 拖进“应用程序” |
+
+Its own Python is inside, nothing else to install · 自带 Python，不用再装别的 · [Website / 网站](https://lumenai.ca)
 
 [English](#english) · [中文](#中文)
 
@@ -32,18 +35,25 @@ right member, picks the right tool by itself, and you watch it work on the right
 - **An equal, not a servant.** It tells you plainly when you are wrong, and keeps a right answer under pressure; once a
   decision is yours to make, it carries it out.
 - **Your approval, your choice.** Fully open (never asks) · Review for me (asks only before deleting files and before using
-  the mouse and keyboard) · Ask me for everything. No other limits: every folder and drive is open, and Windows asks you itself
+  the mouse and keyboard) · Ask me for everything. No other limits: every folder and drive is open, and the system asks you itself
   when administrator rights are needed.
 - **Many things at once.** Several conversations run side by side; a question waiting in one never holds up another.
 - **Seven languages**: English, Français, Español, Deutsch, Italiano, Português, 简体中文 - the tools' windows too.
 - **Your models.** Claude Code, Codex, or any OpenAI- or Anthropic-compatible service (DeepSeek, Gemini, Qwen, Kimi, GLM,
-  Ollama, LM Studio ...). Lumen never switches models on its own. Keys stay in the Windows Credential Manager.
+  Ollama, LM Studio ...). Lumen never switches models on its own. Keys stay in the system's own
+  safe: Windows Credential Manager, the Mac's keychain, or the keyring on Linux (where there is
+  none: a file only you can read).
 
-### Install (Windows 10 / 11)
+### Install
 
-**The easy way:** download [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip),
-unzip it into a folder of its own and double-click `Lumen.cmd`. Python and every library are inside the folder; you only
-need an AI (Claude Code, Codex or an API key, see below). To run from the source code instead:
+Python and every library are inside; you only need an AI (Claude Code, Codex or an API key, see below).
+
+- **Windows 10 / 11:** unzip [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip) into a folder of its own and double-click `Lumen.cmd`.
+- **Mac (Apple chip, macOS 14 or newer):** open [Lumen-mac-arm64.dmg](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg) and drag Lumen into
+  Applications. macOS stops it the first time, because it is not signed with a paid certificate: System Settings → Privacy &
+  Security → Open Anyway, once. Or in the Terminal: `curl -fsSL https://lumenai.ca/mac.sh | sh`
+
+To run from the source code on Windows instead:
 
 | You need | For | Required? |
 |---|---|---|
@@ -98,15 +108,19 @@ Python and JavaScript libraries Lumen installs come under their own licenses.
 - **自制插件和免费的插件市场**：一句话说出你要什么小工具，团队就替你写；也可以自己写一个 Python 文件。插件市场里是别人做好的，Lumen 会核对下载的文件、告诉你它能做什么，装不装由你决定。谁都能提交：[如何制作插件](https://lumenai.ca/developers.html)。
 - **它记得你**：每次新对话开始前，AI 会回顾以前的对话，把要点留下来：你是谁、怎么说话、立过的规矩、活做到哪一步。少则几行，平常 5 万字以内，最多约 8 万字；超了就再压缩，不会直接截掉。在“设置 → 长期记忆”里能看、能改、能清空。
 - **平等，不当跟班**：你说错了它会直说，它对的时候你逼它也不改口；该你拍板的事，你定了它就照着做好。
-- **批准方式你来定**：完全放开（从不问）· 帮我审查（只在删文件和用鼠标键盘之前问）· 全部问我。除此之外没有别的限制：每个文件夹、每个盘都能用；需要管理员权限时，Windows 会自己弹窗问你。
+- **批准方式你来定**：完全放开（从不问）· 帮我审查（只在删文件和用鼠标键盘之前问）· 全部问我。除此之外没有别的限制：每个文件夹、每个盘都能用；需要管理员权限时，系统会自己弹窗问你。
 - **同时做好几件事**：好几个对话并排跑，一个在等你回答，另一个照样干活。
 - **7 种界面语言**：English、Français、Español、Deutsch、Italiano、Português、简体中文，右边的工具窗口也跟着换。
-- **模型你来选**：Claude Code、Codex，或任何兼容 OpenAI / Anthropic 接口的服务（DeepSeek、Gemini、通义千问、Kimi、智谱、Ollama、LM Studio 等）。Lumen 从不自己换模型；密钥只存在 Windows 凭据管理器里。
+- **模型你来选**：Claude Code、Codex，或任何兼容 OpenAI / Anthropic 接口的服务（DeepSeek、Gemini、通义千问、Kimi、智谱、Ollama、LM Studio 等）。Lumen 从不自己换模型；密钥只存在系统自己的保险箱里：Windows 凭据管理器、Mac 的钥匙串、Linux 的密钥环（没有密钥环的系统：一个只有你能读的文件）。
 
-### 安装（Windows 10 / 11）
+### 安装
 
-**最简单的办法**：下载 [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)，
-解压到一个单独的文件夹，双击 `Lumen.cmd`。Python 和所有库都在文件夹里，你只需要一个 AI（Claude Code、Codex 或 API key，见下表）。想从源代码运行的话：
+Python 和所有库都自带，你只需要一个 AI（Claude Code、Codex 或 API key，见下表）。
+
+- **Windows 10 / 11**：把 [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip) 解压到一个单独的文件夹，双击 `Lumen.cmd`。
+- **Mac（苹果芯片，macOS 14 或更新）**：打开 [Lumen-mac-arm64.dmg](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)，把 Lumen 拖进“应用程序”。第一次打开时 macOS 会拦一下，因为它没有用付费证书签名：系统设置 → 隐私与安全 → 仍要打开，只需要一次。也可以在终端里运行：`curl -fsSL https://lumenai.ca/mac.sh | sh`
+
+想在 Windows 上从源代码运行的话：
 
 | 需要 | 用途 | 必需吗 |
 |---|---|---|
