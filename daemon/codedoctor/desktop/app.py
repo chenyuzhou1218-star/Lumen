@@ -1543,6 +1543,9 @@ def make_app() -> QApplication:
             flags += " --disable-gpu-compositing --disable-gpu-rasterization"
             if linuxdesk.LINUX and not light.ON:
                 linuxdesk.plain_pages()
+                # Beside a window drawn by the processor Qt's engine gives its pages no WebGL at all unless it is asked for like
+                # this: games, 3D models and many pages in the browser stayed empty (2026-12-25). The tools inherit it.
+                flags += " --ignore-gpu-blocklist --use-gl=angle"
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')} {flags}".strip()
     if QApplication.instance() is None and linuxdesk.LINUX:
         linuxdesk.usual_places()  # started from an icon: Claude Code, node ... are found where a terminal finds them

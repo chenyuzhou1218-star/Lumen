@@ -293,6 +293,7 @@ def test_an_at_tool_gets_its_frame_from_the_page(qapp, window, monkeypatch):
     tv.show_tool("codecut", str(win.cfg.root), win.cfg)
     win.web.set_tool(True, "CodeCut")
     assert started and tv.frameless and not hasattr(tv, "ask")  # no Qt row of its own any more
+    assert tv.wait.text() == ""  # 正在打开 is the page's word alone: coming from another tool, both were seen for a moment, one over the other
     assert pump(qapp, 3, until=lambda: js(qapp, win, "(document.querySelector('.tool-bar b') || {}).textContent", 1) == "CodeCut")
     assert not tv.isVisible()  # starting: the page shows that, nothing native lies over it yet
     assert not js(qapp, win, "!!document.querySelector('.tool-ask')")  # nothing to allow

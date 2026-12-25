@@ -17,7 +17,8 @@ os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 if os.name == 'nt':
     os.environ.setdefault('QT_QPA_FONTDIR', os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts'))
 # WebGL drawn by the processor, and the page put together without the graphics chip: then a picture of a window that is not on the screen has the game in it
-os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = '--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --autoplay-policy=no-user-gesture-required --mute-audio'
+# (Linux: without --use-gl=angle Qt's engine gives a page no WebGL there)
+os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = ('--use-gl=angle ' if sys.platform.startswith('linux') else '') + '--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --autoplay-policy=no-user-gesture-required --mute-audio'
 
 from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineScript, QWebEngineSettings  # noqa: E402

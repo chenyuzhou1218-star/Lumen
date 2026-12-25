@@ -471,9 +471,9 @@ def music(film: dict, seconds: float, work: Path, folder: Path, log) -> Path | N
         res = _tool('codesound', 'init', project)
         if not res.get('ok'):
             raise Stop(f'CodeSound 建不了项目：{res.get("error")}')
-    (project / 'song.py').write_text(f"import cs\n\ncs.compose({m['style']!r}, seconds={seconds:.0f}, seed={int(m.get('seed', 1))})\ncs.fade(out=3)\n", encoding='utf-8')
+    asked, before = min(900.0, max(8.0, seconds)), None  # CodeSound writes pieces of 8 to 900 seconds; a shorter film gets the beginning of one
+    (project / 'song.py').write_text(f"import cs\n\ncs.compose({m['style']!r}, seconds={asked:.0f}, seed={int(m.get('seed', 1))})\ncs.fade(out=3)\n", encoding='utf-8')
     log('作曲和合成音乐')
-    asked, before = seconds, None
     for _ in range(3):  # the tune is written in whole phrases; if it came out longer than the film, write it again shorter so the ending is heard
         res = _tool('codesound', 'render', project, '--quality', 'final', timeout=3600)
         if not res.get('ok'):

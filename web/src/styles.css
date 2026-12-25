@@ -125,7 +125,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .row-more:hover { background: var(--press); color: var(--ink); }
 .live-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--live); margin: 0 10px 0 2px; flex: none; box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 40%, transparent);
   animation: ring 1.8s infinite; }
-@media (max-width: 780px) { .main { min-width: 0; } .tool-pane { min-width: 0; max-width: 100%; width: 65% !important; } } /* too narrow for 420 + 360: the chat gives way */
+.app.tight .main { min-width: 0; } .app.tight .tool-pane { flex: 2 1 0; min-width: 0; max-width: none; width: auto !important; } /* too narrow for 420 + 360: a third for the chat, the rest for the tool */
 @keyframes ring { 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .rename { flex: 1; min-width: 0; height: 28px; margin: 0 3px; padding: 0 8px; border: 1px solid var(--edge2); border-radius: 8px; background: var(--paper);
   font-size: 0.8438rem; box-shadow: 0 0 0 3px rgba(13,13,15,.04); }

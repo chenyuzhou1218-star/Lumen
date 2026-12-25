@@ -25,6 +25,7 @@ LANGS = ('zh', 'en', 'fr', 'es', 'de', 'it', 'pt')  # Lumen's languages (desktop
 
 
 MAC = sys.platform == 'darwin'
+EACH = sys.platform != 'win32'  # every widget is watched by itself, see follow()
 KEYS = [*((f'{ctrl}+{shift}+', '⇧⌘') for ctrl in ('Ctrl', 'Strg') for shift in ('Shift', 'Umschalt', 'Mayús', 'Maiusc', 'Maj')), ('Ctrl+', '⌘'), ('Strg+', '⌘')] if MAC else []
 
 
@@ -197,7 +198,7 @@ def apply(win) -> None:
 
     class Watch(QObject):
         def eventFilter(self, obj, e):
-            if MAC:
+            if EACH:
                 if e.type() == QEvent.ChildPolished and isinstance(e.child(), QWidget):
                     follow(e.child())
             elif e.type() == QEvent.Polish and isinstance(obj, QWidget):
@@ -205,8 +206,9 @@ def apply(win) -> None:
             return False
 
     def follow(w) -> None:
-        """A Mac: each widget is watched by itself. A filter of Python's on the whole application is handed Chromium's own objects as
-        well, and naming those ends the program there (a tool with a page in it, in any language but 中文; 2026-12-24)."""
+        """A Mac, Linux: each widget is watched by itself. A filter of Python's on the whole application is handed Chromium's own objects as
+        well, and naming those ends the program there: a tool with a page in it, in any language but 中文, on Linux as soon as the mouse
+        was over the page (2026-12-24 and 25)."""
         try:
             for x in [w, *([] if w.inherits('QWebEngineView') else w.findChildren(QWidget))]:
                 if not x.inherits('QWebEngineView') and not x.property('i18n_seen'):
@@ -284,7 +286,7 @@ def apply(win) -> None:
 
     app = QApplication.instance()
     watch = Watch(app)  # owned by the application, not the window: the filter must outlive every window and go before the application does
-    if MAC:
+    if EACH:
         win._i18n_watch = watch
         for cls, name in ((QWidget, 'show'), (QDialog, 'exec'), (QDialog, 'open'), (QMenu, 'exec'), (QMenu, 'popup')):  # a window that is nobody's child
             def shown(self, *args, _orig=getattr(cls, name), **kw):

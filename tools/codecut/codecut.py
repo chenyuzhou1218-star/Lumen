@@ -267,17 +267,27 @@ def serve(folder):
 
 
 
-def launch_browser(pw):
-    """Playwright's own Chromium, else the installed Edge or Chrome (Playwright's download goes missing whenever
-    the package is updated; the system browser keeps rendering working)."""
-    errors = []
-    for channel in (None, 'msedge', 'chrome'):
+def launch_browser(stack):
+    """Playwright's own Chromium, else the installed Edge or Chrome, open until stack ends. None where Playwright is not installed or
+    finds none of them (the Linux packages had it without a browser, and no film came out): then the engine inside Qt draws (qtpage.py)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    with contextlib.ExitStack() as own:
         try:
-            return pw.chromium.launch(headless=True, **({'channel': channel} if channel else {}))
-        except Exception as e:
-            errors.append(f"{channel or 'chromium'}: {str(e).splitlines()[0]}")
-    raise CutError('No browser for code scenes. Install Microsoft Edge or Chrome, or run: '
-                   'python -m playwright install chromium (' + '; '.join(errors) + ')')
+            pw = own.enter_context(sync_playwright())
+        except Exception:
+            return None
+        for channel in (None, 'msedge', 'chrome'):
+            try:
+                browser = pw.chromium.launch(headless=True, **({'channel': channel} if channel else {}))
+            except Exception:
+                continue
+            own.callback(browser.close)
+            stack.push(own.pop_all())
+            return browser
+    return None
 
 
 def qt_page(url, item, width, height):
@@ -305,10 +315,6 @@ def qt_page(url, item, width, height):
 
 @contextlib.contextmanager
 def code_page(item, project_path, width, height):
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        sync_playwright = None  # the engine inside Qt does it (qtpage.py)
     source = local_source(item, project_path)
     root = item.get('root')
     folder = (project_path.parent / root).resolve() if root else (source.parent if isinstance(source, Path) else None)
@@ -320,14 +326,12 @@ def code_page(item, project_path, width, height):
             url = base + '/' + quote(source.relative_to(folder).as_posix())
         else:
             url = source
-        if sync_playwright is None:
+        browser = launch_browser(stack)
+        if browser is None:
             page, hook, errors = qt_page(url, item, width, height)
             stack.callback(page.close)
             yield page, hook, errors
             return
-        pw = stack.enter_context(sync_playwright())
-        browser = launch_browser(pw)
-        stack.callback(browser.close)
         page = browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))

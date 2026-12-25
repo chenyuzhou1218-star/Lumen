@@ -1,9 +1,11 @@
 """Smoke test of the Linux Lumen (tools/make_linux.py), run with ITS OWN Python on a Linux desktop, before a release:
 
-    <folder>/python/bin/python3 -E -s <folder>/tools/linux_smoke.py [--out FOLDER] [--tools codepage,codecut]
+    <folder>/python/bin/python3 -E -s <folder>/tools/linux_smoke.py [--out FOLDER] [--tools codepage,codecut] [--lang fr] [--idle]
 
-Its libraries load, web pages may be closed off, the real window draws, the terminal answers, tools open inside the window
-and draw, a key is kept and given back, ffmpeg runs. Everything happens in a data folder of its own; no AI is asked and
+Its libraries load, web pages may be closed off, the real window draws, the terminal answers, the browser draws a page in 3D, tools open inside the window,
+draw and live on when the mouse goes over them and clicks, each does its work once as the AI calls it (smoke_work.py; not with
+--idle), a key is kept and given back, ffmpeg runs. Run it in a language other than 中文 too: in 中文 nothing is translated,
+and what broke the tools in the other six (2026-12-25) did not show. Everything happens in a data folder of its own; no AI is asked and
 nothing is sent anywhere. One line per check; pictures and report.json go to --out. The exit code is 0 only when all passed.
 """
 
@@ -19,18 +21,23 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 faulthandler.enable()
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / "lumen-smoke")
-ap.add_argument("--tools", default="codepage,codecut", help="the tools to open inside the window")
+TOOLS = ("code3d", "codecut", "codesound", "codepage", "codegame", "codedeck", "codedata", "codecad", "codefilm", "codetools", "codepdf")
+ap.add_argument("--tools", default="all", help="the tools to open inside the window, with commas between")
 ap.add_argument("--lang", default="en")
+ap.add_argument("--idle", action="store_true", help="only look at the windows: no tool does its work")
 a = ap.parse_args()
 out = a.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 home = Path(tempfile.mkdtemp(prefix="lumen-smoke-"))
 os.environ["CODEDOCTOR_HOME"] = str(home)
+os.environ["LUMEN_PROJECTS"] = str(home / "me")  # where the tools put their examples
+(home / "me").mkdir()
 os.environ["LUMEN_NO_PHONE"] = os.environ["LUMEN_NO_SCHEDULER"] = "1"
 (home / "ui.json").write_text(json.dumps({"language": a.lang, "welcome": False}), encoding="utf-8")
 project = home / "project"
@@ -62,7 +69,7 @@ outside = [p for p in sys.path if p and not Path(p).resolve().is_relative_to(roo
 check("search path", not outside, outside or root)
 missing = []
 for name in ("PySide6.QtWebEngineWidgets", "PySide6.QtPdfWidgets", "PySide6.QtMultimediaWidgets", "PySide6.QtSvg", "PySide6.QtDBus", "keyring", "secretstorage",
-             "jeepney", "Xlib", "PIL.Image", "playwright.sync_api", "pypdf", "tree_sitter_javascript", "tree_sitter_typescript", "pytest", "fastapi", "cryptography"):
+             "jeepney", "Xlib", "PIL.Image", "pypdf", "tree_sitter_javascript", "tree_sitter_typescript", "pytest", "fastapi", "cryptography"):
     try:
         importlib.import_module(name)
     except Exception as e:
@@ -84,6 +91,15 @@ if secrets.place() == "file":
 ffmpeg = root / "tools" / "codecut" / "tools" / "ffmpeg"
 r = subprocess.run([str(ffmpeg), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=320x180:d=1", "-y", str(home / "t.mp4")], capture_output=True, text=True)
 check("ffmpeg makes a film", r.returncode == 0 and (home / "t.mp4").stat().st_size > 1000, r.stderr[-200:])
+
+patience = float(os.environ.get("SMOKE_PATIENCE", 1))  # a slow computer (a virtual one): everything may take this many times longer
+sys.path.append(str(Path(__file__).resolve().parent))
+import smoke_work  # noqa: E402
+
+chosen = TOOLS if a.tools == "all" else [t for t in a.tools.split(",") if t]
+smoke_work.prepare(home / "work")
+hands = ThreadPoolExecutor(3)
+at_work = {} if a.idle else {t: hands.submit(smoke_work.work, t, home / "work", 120 * patience) for t in smoke_work.WORK if a.tools == "all" or t in chosen}
 
 from codedoctor import config as config_mod  # noqa: E402
 from codedoctor.backend import Backend  # noqa: E402
@@ -115,7 +131,6 @@ def page(code: str):
     return box.get("v")
 
 
-patience = float(os.environ.get("SMOKE_PATIENCE", 1))  # a slow computer (a virtual one): everything may take this many times longer
 drawn = pump(60 * patience, lambda: bool(page("!!document.querySelector('.side .nav')")))
 check("the window draws", drawn, f"{qapp.platformName()}, {win.width()}x{win.height()}, title {win.windowTitle()!r}")
 pump(2 * patience)
@@ -127,7 +142,17 @@ if drawn:
     text = "[...document.querySelectorAll('.xterm-rows > div')].map(d => d.textContent).join('|')"
     check("the terminal answers", pump(20 * patience, lambda: "lumen-42" in (page(text) or "")), page("(document.querySelector('.term-head span') || {}).textContent"))
     win.navigate("terminal")
-    for name in [t for t in a.tools.split(",") if t]:
+    (home / "3d.html").write_text("<title>wait</title><canvas id=c></canvas><script>document.title = c.getContext('webgl2') ? 'three' : 'flat'</script>", encoding="utf-8")
+    win.navigate("browser")
+    pump(1)
+    win.browser.go((home / "3d.html").as_uri())
+
+    def title() -> str:
+        return win.browser.current().title() if win.browser.current() is not None else ""
+    pump(15 * patience, lambda: title() in ("three", "flat"))
+    check("the browser, a page in 3D", title() == "three", title())
+    win.navigate("browser")
+    for name in chosen:
         win.home.composer.mentions = [name]
         win._tool_pick = name
         win.follow_tool()
@@ -148,7 +173,19 @@ if drawn:
                 colours = len(img.convert("RGB").resize((200, 200)).getcolors(40000) or [])
                 return colours > 40
             inside = pump(40 * patience, look)
+            if inside:  # the mouse goes over it and clicks once in the middle: it is still there afterwards, and still draws
+                box = win.tool_view.sandbox_windows()[0]
+                left, top, right, bottom = box.rect
+                for x, y in ((0.3, 0.3), (0.5, 0.5)):
+                    desk.post_click(box.handle, int(left + (right - left) * x), int(top + (bottom - top) * y), "left", 1)
+                    pump(0.7)
+                inside = bool(win.tool_view.sandbox_windows()) and pump(10 * patience, look)
+                if not inside:
+                    win.tool_view.info["why"] = "gone once the mouse was on it"
         check(f"{name} inside the window", ready and (inside or not linuxdesk.embeds()), win.tool_view.info.get("why") or f"{colours} colours")
+for name, job in at_work.items():
+    pump(400 * patience, job.done)
+    check(f"{name} at work", *(job.result() if job.done() else (False, "not finished in time")))
 closed = win.close() or pump(20, lambda: not win.isVisible())
 check("the window closes", closed or not win.isVisible())
 print("ALL PASSED" if not bad else "SOMETHING FAILED: " + ", ".join(bad), flush=True)

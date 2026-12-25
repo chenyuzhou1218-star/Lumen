@@ -95,6 +95,34 @@ class IntegrationTests(unittest.TestCase):
         first, last = self.frame(out, 0), self.frame(out, .4)
         self.assertGreater(last[0], first[0]+30)
 
+    def test_a_code_scene_where_playwright_has_no_browser(self):
+        """The Linux packages of 2026-12-25: Playwright was in them and no browser for it, and no film came out. The engine inside Qt draws then."""
+        import types
+        from unittest import mock
+
+        asked, closed = [], []
+
+        class Playwright:
+            def __enter__(self):
+                return types.SimpleNamespace(chromium=types.SimpleNamespace(launch=self.launch))
+
+            def launch(self, **how):
+                asked.append(how.get('channel'))
+                raise RuntimeError("Executable doesn't exist")
+
+            def __exit__(self, *_a):
+                closed.append(True)
+
+        fake = types.ModuleType('playwright.sync_api')
+        fake.sync_playwright = Playwright
+        shutil.copy(ROOT/'examples'/'animation.html', self.folder/'index.html')
+        with mock.patch.dict(sys.modules, {'playwright': types.ModuleType('playwright'), 'playwright.sync_api': fake}):
+            with cut.code_page({'kind': 'code', 'source': 'index.html'}, self.project, 320, 180) as (page, hook, errors):
+                self.assertEqual((asked, closed), ([None, 'msedge', 'chrome'], [True]))
+                cut.seek_page(page, hook, 0.5, 320, 180, 500)
+                self.assertTrue(page.screenshot().startswith(b'\x89PNG'))
+                self.assertEqual(errors, [])
+
     def test_video_trim_silent_source_and_still_image(self):
         video = self.folder/'silent.mp4'
         self.ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video)

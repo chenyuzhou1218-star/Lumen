@@ -65,6 +65,26 @@ class Films(unittest.TestCase):
                 self.build(shots=shots)
             self.assertIn(words, str(e.exception))
 
+    def test_a_film_shorter_than_the_shortest_tune_gets_its_beginning(self):
+        """CodeSound writes pieces of 8 to 900 seconds; asked for 4, it refused, and the film was not made (2026-12-25)."""
+        import re
+        from unittest import mock
+
+        asked = []
+
+        def tool(name, what, project, *_more, **_how):
+            if what == 'init':
+                Path(project).mkdir(parents=True, exist_ok=True)
+                (Path(project) / 'project.json').write_text('{}', encoding='utf-8')
+            else:
+                asked.append(float(re.search(r'seconds=([\d.]+)', (Path(project) / 'song.py').read_text(encoding='utf-8'))[1]))
+            return {'ok': True}
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(film, '_tool', tool), mock.patch.object(film, 'seconds_of', lambda _wav: 9.0):
+            for seconds in (4.0, 30.0, 2000.0):
+                film.music({'music': {'style': '古风', 'seed': 1}}, seconds, Path(tmp), Path(tmp), lambda _t: None)
+        self.assertTrue(asked and all(8 <= s <= 900 for s in asked), asked)
+
     def test_a_card_keeps_every_word_inside(self):
         p = film.card('一个很长很长很长很长很长很长很长很长很长的片名', '下面的小字也可以很长很长很长很长很长很长很长很长很长很长很长很长', (720, 1280), self.dir / 'c.png')
         with Image.open(p) as im:

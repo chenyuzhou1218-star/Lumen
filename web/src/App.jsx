@@ -14,6 +14,7 @@ import { Browser } from './Browser.jsx';
 import { Onboarding, Welcome } from './Onboarding.jsx';
 
 const NARROW = 880; // below this the sidebar is a narrow column, and opens over the page
+const SIDE = 268, RAIL = 58, CHAT = 360, TOOL = 420; // the widths styles.css keeps for the parts
 
 function useWidth() {
   const [w, setW] = useState(window.innerWidth);
@@ -149,9 +150,12 @@ function Shell() {
   const [split, setSplit] = useState(() => remembered('panelSplit', 0.5));
   const width = useWidth();
   const docks = (side && side.docks) || [];
-  // the panel on the right: as wide as the user left it, never so wide that the chat has no room
-  const panelWidth = docks.length ? Math.round(Math.min(Math.max(240, Math.min(panel || width * 0.4, width - 58 - 360)), Math.max(160, width - 58 - 320))) : 0;
-  const narrow = width - panelWidth < NARROW;
+  // the panel on the right: as wide as the user left it, never so wide that the chat, and an @ tool beside it, has no room
+  const beside = tool.on ? TOOL : 0;
+  const panelWidth = docks.length ? Math.round(Math.min(Math.max(240, Math.min(panel || width * 0.4, width - RAIL - CHAT - beside)), Math.max(160, width - RAIL - 320 - beside))) : 0;
+  // On a small screen (1280 x 800 gives a window of 994) sidebar, chat and tool did not fit side by side: the tool's right edge, with its x, was cut off
+  const narrow = width - panelWidth < Math.max(NARROW, tool.on ? SIDE + CHAT + TOOL : 0);
+  const tight = tool.on && width - panelWidth < RAIL + CHAT + TOOL;
   const timer = useRef(null);
 
   useEffect(() => {
@@ -256,7 +260,7 @@ function Shell() {
     <Prefs.Provider value={prefs}>
       <Asks.Provider value={asks}>
       <Suspend.Provider value={overlay}>
-        <div className={`app ${PREF_CLASS(prefs)}${rail ? ' railed' : ''}`}>
+        <div className={`app ${PREF_CLASS(prefs)}${rail ? ' railed' : ''}${tight ? ' tight' : ''}`}>
           <Sidebar api={api} side={side} view={view} collapsed={rail} setCollapsed={setCollapsed} mark={home && home.lumen} />
           {overlay && (
             <>

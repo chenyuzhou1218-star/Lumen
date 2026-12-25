@@ -985,7 +985,7 @@ function choose(tab) {
 // The systems. Each file has the same name in every release, so "latest" always finds the newest one. What is not in the release
 // has no line here (make.py --files), and the page does not offer it.
 const LATEST = "https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/";
-const FILES = {"windows": ["Lumen-windows.zip", 364], "mac": ["Lumen-mac-arm64.dmg", 162], "deb": ["Lumen-linux-x86_64.deb", 391], "deb_arm": ["Lumen-linux-arm64.deb", 345], "folder": ["Lumen-linux-x86_64.tar.gz", 391], "folder_arm": ["Lumen-linux-arm64.tar.gz", 345], "light": ["Lumen-light-linux-x86_64.tar.gz", 82], "light_arm": ["Lumen-light-linux-arm64.tar.gz", 75]};
+const FILES = {"windows": ["Lumen-windows.zip", 364], "mac": ["Lumen-mac-arm64.dmg", 162], "deb": ["Lumen-linux-x86_64.deb", 335], "deb_arm": ["Lumen-linux-arm64.deb", 290], "folder": ["Lumen-linux-x86_64.tar.gz", 335], "folder_arm": ["Lumen-linux-arm64.tar.gz", 290], "light": ["Lumen-light-linux-x86_64.tar.gz", 82], "light_arm": ["Lumen-light-linux-arm64.tar.gz", 76]};
 const SYSTEMS = ["windows", "mac", "linux"].filter((s) => FILES[s === "linux" ? "deb" : s]);
 const here = `${(navigator.userAgentData && navigator.userAgentData.platform) || ""} ${navigator.platform || ""} ${navigator.userAgent}`;
 const onMac = /mac/i.test(here) && !/iphone|ipad|ipod/i.test(here) && !(navigator.maxTouchPoints > 1);

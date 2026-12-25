@@ -112,7 +112,7 @@ class ToolView(QWidget):
         if key in self.pages:
             self.stack.setCurrentWidget(self.pages[key])
         else:
-            self.wait.setText(f"正在打开 {name}……")
+            self.wait.setText("" if self.frameless else f"正在打开 {name}……")  # frameless: the page says it, and for a moment both were seen, one over the other
             self.stack.setCurrentWidget(self.wait)
             self._start(tool, root, key)
         if not self.frameless:  # in the React window web_chat._apply alone shows and hides it (two callers made it flash)

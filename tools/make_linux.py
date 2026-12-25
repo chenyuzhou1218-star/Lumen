@@ -48,7 +48,7 @@ SITE = "python/lib/python3.12/site-packages"
 MAINTAINER = "chenyuzhou1218-star <333588661+chenyuzhou1218-star@users.noreply.github.com>"
 
 # Windows' own, and what is not part of the program
-NOT_LUMEN = re.compile(r"(\.cmd|\.ps1|\.exe)$|^(site|\.github|\.git)(/|$)|__pycache__|\.pyc$|(^|/)node_modules/")
+NOT_LUMEN = re.compile(r"(\.cmd|\.ps1|\.exe|\.lnk|\.bat)$|^(site|\.github|\.git)(/|$)|__pycache__|\.pyc$|(^|/)node_modules/")
 # of Python: its own tests, its editor, and Tk
 NOT_PYTHON = re.compile(r"^python/(share/|lib/(tcl|tk|itcl|thread|libtcl|libtk)|lib/python3\.12/(test|idlelib|turtledemo|tkinter|lib2to3)/"
                         r"|lib/python3\.12/config-|lib/python3\.12/lib-dynload/_tkinter|bin/(idle|2to3|pydoc))")
@@ -66,7 +66,8 @@ NOT_QT = re.compile(r"^PySide6/(include|typesystems|glue|metatypes|examples|doc|
 # The light Lumen: what of its files, of Python and of the libraries stays out, and what of Qt goes in (with the libraries these need)
 LIGHT_NOT_LUMEN = re.compile(r"^(tools/(code|webkit)|web/|tests/|docs/|bench/|samples/|examples/|shortcuts/|daemon/codedoctor/desktop/web_dist/)")
 LIGHT_NOT_PYTHON = re.compile(r"^python/(include/|lib/python3\.12/(ensurepip|pydoc_data|site-packages/pip|__phello__)|bin/(pip|python3-config|python3\.12-config)|lib/libpython3)|\.a$")
-LIGHT_NOT_WHEEL = {"pyside6", "pyside6-addons", "pyside6-webengine", "playwright", "pyee", "greenlet", "imageio-ffmpeg", "pypdf",
+NOT_WHEEL = {"playwright", "pyee", "greenlet"}  # in no package: 160 MB with a Node of its own and without a browser. Lumen's tools draw with the engine inside Qt
+LIGHT_NOT_WHEEL = NOT_WHEEL | {"pyside6", "pyside6-addons", "pyside6-webengine", "imageio-ffmpeg", "pypdf",
                    "fastapi", "starlette", "uvicorn", "pydantic", "pydantic-core", "annotated-types", "annotated-doc", "typing-inspection"}
 LIGHT_QT = re.compile(r"^PySide6/(Qt(Core|Gui|Widgets|Network|Svg|DBus)\.|[^/]+\.py$|libpyside6\.|support/|Qt/plugins/(platforms/libq(xcb|offscreen|wayland)|"
                       r"platforminputcontexts/lib(ibus|compose)|imageformats/libq(gif|ico|jpeg|svg|webp)|iconengines/|platformthemes/|wayland-(shell-integration|decoration-client)/))")
@@ -266,7 +267,7 @@ def items(arch: str, downloads: Path, source: Path | None, light: bool = False):
     yield Item(f"{SITE}/lumen.pth", b"../../../../daemon\n")
     for w in part["wheels"]:
         plain = w["name"].lower().replace("_", "-")
-        if light and plain in LIGHT_NOT_WHEEL:
+        if plain in (LIGHT_NOT_WHEEL if light else NOT_WHEEL):
             continue
         if light and plain == "pyside6-essentials":
             files, small = light_qt(list(wheel_files(downloads / w["file"])), small)
@@ -394,8 +395,8 @@ def control(version: str, arch: str, kilobytes: int, depends: list[str], glibc: 
     lines = [("Package", "lumen"), ("Version", version), ("Section", "devel"), ("Priority", "optional"), ("Architecture", DEB_ARCH[arch]),
              ("Installed-Size", str(kilobytes)), ("Maintainer", MAINTAINER),
              ("Depends", ", ".join([f"libc6 (>= {glibc[0]}.{glibc[1]})", *depends])),
-             ("Recommends", "fonts-noto-cjk, gnome-keyring | kwalletmanager | keepassxc, pkexec | policykit-1, xdg-utils, git"),
-             ("Suggests", "blender, espeak-ng, nodejs"), ("Homepage", "https://github.com/chenyuzhou1218-star/Lumen"),
+             ("Recommends", "fonts-noto-cjk, gnome-keyring | kwalletmanager | keepassxc, pkexec | policykit-1, xdg-utils, git, espeak-ng"),
+             ("Suggests", "blender, nodejs"), ("Homepage", "https://github.com/chenyuzhou1218-star/Lumen"),
              ("Description", "a team of AI members that works on your projects\n"
               " Lumen is a desktop window in which a team of AI members reads, writes, tests\n"
               " and explains code, makes pages, slides, films, sound and 3D scenes, and keeps\n"
@@ -470,7 +471,8 @@ def build(arch: str, a) -> None:
     out.mkdir(parents=True, exist_ok=True)
     tgz = out / f"Lumen-{'light-' if a.light else ''}linux-{FILE_ARCH[arch]}.tar.gz"
     data = out / f".data-{arch}.tar.gz"
-    tar = Tar(tgz.with_suffix(".part"), "Lumen", when, a.fast) if a.only != "deb" else None
+    top = "Lumen-light" if a.light else "Lumen"  # unpacked side by side, neither writes over the other
+    tar = Tar(tgz.with_suffix(".part"), top, when, a.fast) if a.only != "deb" else None
     deb = Tar(data, "./opt/lumen", when, a.fast) if a.only != "tar" else None
     wanted: dict[str, set] = {}
     have, seen, size, glibc, sums = set(), set(), 0, (2, 17), []

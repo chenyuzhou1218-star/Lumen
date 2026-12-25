@@ -9,3 +9,5 @@ __pycache__/
 tools/webkit/__pycache__/
 /python/
 /daemon/codedoctor/mac/*.dylib
+# the zip built here, for a look at the page on this computer
+/site/downloads/

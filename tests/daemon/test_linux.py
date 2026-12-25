@@ -381,3 +381,74 @@ def test_the_tools_are_in_the_package(tmp_path, monkeypatch):
     repository(tmp_path, {"daemon/x.py": "3"})
     monkeypatch.setattr(mk, "REPO", tmp_path)
     assert {rel for rel, _ in mk.lumen_files(None)} == {".gitignore", "daemon/x.py", "tools/codecut/editor.py", "tools/codecut/tools/NOTICE.md"}
+
+
+# --- what the first real start of the packages showed (2026-12-25) ------------------------------------------------------------
+
+def test_no_package_has_playwright_without_a_browser_and_the_light_folder_has_its_own_name():
+    make = tool("make_linux")
+    assert {"playwright", "pyee", "greenlet"} <= make.NOT_WHEEL <= make.LIGHT_NOT_WHEEL
+    source = (ROOT / "tools" / "make_linux.py").read_text(encoding="utf-8")
+    assert '"Lumen-light" if a.light else "Lumen"' in source
+    assert "espeak-ng" in re.search(r'"Recommends", "([^"]+)"', source)[1]  # CodeFilm reads aloud with it
+    assert make.NOT_LUMEN.search("tools/codecut/CodeCut.lnk") and not make.NOT_LUMEN.search("tools/codecut/codecut.py")  # a shortcut names one computer and its user
+
+
+WATCHED = """
+import json, sys
+real, sys.platform = sys.platform, sys.argv[1]
+sys.path.insert(0, sys.argv[2])
+import i18n
+sys.platform = real
+from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
+app, put = QApplication([]), []
+app.installEventFilter = lambda w: put.append(1)
+win = QWidget(); QVBoxLayout(win); first = QLabel("保存"); win.layout().addWidget(first)
+i18n.apply(win); win.show(); app.processEvents()
+late = QLabel("打开"); win.layout().addWidget(late); app.processEvents()
+print(json.dumps({"whole": len(put), "first": first.text(), "late": late.text()}))
+"""
+
+
+@pytest.mark.skipif(not (ROOT / "tools" / "codepage" / "i18n.py").exists(), reason="the tools are repositories of their own")
+def test_the_tools_put_no_filter_of_pythons_on_the_whole_program_on_linux(tmp_path):
+    """With one, a tool with a page in it ended as soon as the mouse was over the page, in every language but 中文."""
+    files = sorted((ROOT / "tools").glob("code*/i18n.py"))
+    assert len({f.read_bytes().replace(b"\r\n", b"\n") for f in files}) == 1  # the same file in every tool
+    (tmp_path / "i18n.py").write_bytes(files[0].read_bytes())
+    (tmp_path / "en.json").write_text(json.dumps({"保存": "Save", "打开": "Open"}, ensure_ascii=False), encoding="utf-8")
+    env = {**os.environ, "LUMEN_LANG": "en", "QT_QPA_PLATFORM": "offscreen"}
+    for system, whole in (("linux", 0), ("darwin", 0)):
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c", WATCHED, system, str(tmp_path)], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+        assert r.returncode == 0, r.stderr[-800:]
+        assert json.loads(r.stdout.strip().splitlines()[-1]) == {"whole": whole, "first": "Save", "late": "Open"}, system
+
+
+def test_pages_may_draw_in_three_dimensions_on_linux():
+    """Qt's engine gives a page no WebGL beside a window drawn by the processor, unless it is asked for like this."""
+    app = (ROOT / "daemon" / "codedoctor" / "desktop" / "app.py").read_text(encoding="utf-8")
+    assert re.search(r"plain_pages\(\)\n(?:\s*#.*\n)+\s*flags \+= \" --ignore-gpu-blocklist --use-gl=angle\"", app)
+    player = ROOT / "tools" / "codegame" / "player.py"
+    assert not player.exists() or "'--use-gl=angle ' if sys.platform.startswith('linux')" in player.read_text(encoding="utf-8")
+
+
+PARTS = """(() => { const o = {}; for (const s of ['.side', '.rail', '.main', '.tool-pane']) { const e = document.querySelector(s), r = e && e.getBoundingClientRect();
+  if (r && r.width) o[s] = [Math.round(r.left), Math.round(r.right)]; } o.window = innerWidth; return o; })()"""
+
+
+@pytest.mark.skipif(not (ROOT / "tools" / "codepage" / "pageshot.py").exists(), reason="the tools are repositories of their own")
+@pytest.mark.parametrize("what", ["tool=ready", "tool=ready&dock=terminal"])
+def test_a_tool_beside_the_chat_is_never_cut_off(what, monkeypatch):
+    """A screen of 1280 x 800 gives a window 994 wide: sidebar, chat and tool wanted 1048, and the tool's x was outside."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools" / "codepage"))
+    from pageshot import Page
+
+    page_file = ROOT / "daemon" / "codedoctor" / "desktop" / "web_dist" / "index.html"
+    with Page(1000, 660) as p:
+        p.goto(f"{page_file.as_uri()}?{what}", wait=1.0)
+        for width in (600, 780, 800, 880, 994, 1040, 1060, 1366):
+            p.size(width, 660)
+            p.wait(0.15)
+            parts = p.evaluate(PARTS)
+            assert parts[".tool-pane"][1] <= parts["window"] + 1, (width, parts)
+            assert parts[".tool-pane"][1] - parts[".tool-pane"][0] >= 200 and parts[".main"][1] - parts[".main"][0] >= 100, (width, parts)
