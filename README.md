@@ -1,14 +1,15 @@
 # Lumen
 
-**A team of AIs on your computer: Windows or Mac.** You talk to Lumen in plain words - typed or spoken. It hands the work to the
+**A team of AIs on your computer: Windows, Mac or Linux.** You talk to Lumen in plain words - typed or spoken. It hands the work to the
 right member, picks the right tool by itself, and you watch it work on the right side of the window.
 
-**装在你电脑上的一队 AI，Windows 和 Mac 都行。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
+**装在你电脑上的一队 AI，Windows、Mac、Linux 都行。** 你只跟 Lumen 说话，打字或者语音都行。它会把活交给最合适的成员，自己挑合适的工具；你在窗口右边看着它干。
 
 | Download / 下载 | |
 |---|---|
 | **[Windows](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)** | Windows 10 / 11, 64-bit · unzip, double-click `Lumen.cmd` · 解压后双击 `Lumen.cmd` |
 | **[Mac](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)** | macOS 14 or newer, Apple chip (M series or MacBook Neo) · drag Lumen into Applications · 拖进“应用程序” |
+| **[Linux](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-linux-x86_64.deb)** | Ubuntu, Debian, Mint, 64-bit · a `.deb` · [ARM and light versions / ARM 版和轻便版](https://lumenai.ca/?os=linux#start) |
 
 Its own Python is inside, nothing else to install · 自带 Python，不用再装别的 · [Website / 网站](https://lumenai.ca)
 
@@ -52,6 +53,9 @@ Python and every library are inside; you only need an AI (Claude Code, Codex or 
 - **Mac (Apple chip, macOS 14 or newer):** open [Lumen-mac-arm64.dmg](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg) and drag Lumen into
   Applications. macOS stops it the first time, because it is not signed with a paid certificate: System Settings → Privacy &
   Security → Open Anyway, once. Or in the Terminal: `curl -fsSL https://lumenai.ca/mac.sh | sh`
+- **Linux (Ubuntu, Debian, Mint ...):** `sudo apt install ./Lumen-linux-x86_64.deb`. For other systems there is
+  [a folder](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-linux-x86_64.tar.gz) that runs where it is (`./lumen`), and a light version for small computers;
+  both for ARM too.
 
 To run from the source code on Windows instead:
 
@@ -119,6 +123,7 @@ Python 和所有库都自带，你只需要一个 AI（Claude Code、Codex 或 A
 
 - **Windows 10 / 11**：把 [Lumen-windows.zip](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip) 解压到一个单独的文件夹，双击 `Lumen.cmd`。
 - **Mac（苹果芯片，macOS 14 或更新）**：打开 [Lumen-mac-arm64.dmg](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)，把 Lumen 拖进“应用程序”。第一次打开时 macOS 会拦一下，因为它没有用付费证书签名：系统设置 → 隐私与安全 → 仍要打开，只需要一次。也可以在终端里运行：`curl -fsSL https://lumenai.ca/mac.sh | sh`
+- **Linux（Ubuntu、Debian、Mint 等）**：`sudo apt install ./Lumen-linux-x86_64.deb`。其他系统可以用[免安装文件夹](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-linux-x86_64.tar.gz)（解压后运行 `./lumen`），还有给低配电脑的轻便版；两种都有 ARM 版。
 
 想在 Windows 上从源代码运行的话：
 
