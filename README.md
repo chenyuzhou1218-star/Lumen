@@ -8,7 +8,7 @@ right member, picks the right tool by itself, and you watch it work on the right
 | Download / 下载 | |
 |---|---|
 | **[Windows](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-windows.zip)** | Windows 10 / 11, 64-bit · unzip, double-click `Lumen.cmd` · 解压后双击 `Lumen.cmd` |
-| **[Mac](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)** | macOS 14 or newer, Apple chip (M1 or newer) · drag Lumen into Applications · 拖进“应用程序” |
+| **[Mac](https://github.com/chenyuzhou1218-star/Lumen/releases/latest/download/Lumen-mac-arm64.dmg)** | macOS 14 or newer, Apple chip (M series or MacBook Neo) · drag Lumen into Applications · 拖进“应用程序” |
 
 Its own Python is inside, nothing else to install · 自带 Python，不用再装别的 · [Website / 网站](https://lumenai.ca)
 

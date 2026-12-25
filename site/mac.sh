@@ -10,25 +10,25 @@ URL=${LUMEN_DMG:-https://github.com/chenyuzhou1218-star/Lumen/releases/latest/do
 lang=$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2s/[^a-zA-Z]*\([a-zA-Z][a-zA-Z]\).*/\1/p' || true)
 say() { # get | chip | system | running | failed | bad | done
   case "$lang:$1" in
-    zh:get) echo "正在下载 Lumen…" ;; zh:chip) echo "Lumen 需要苹果芯片的 Mac（M1 及以后）。" ;; zh:system) echo "Lumen 需要 macOS 14 或更新的系统。" ;;
+    zh:get) echo "正在下载 Lumen…" ;; zh:chip) echo "Lumen 需要苹果芯片的 Mac（M 系列或 MacBook Neo）。" ;; zh:system) echo "Lumen 需要 macOS 14 或更新的系统。" ;;
     zh:running) echo "Lumen 正开着。请先退出它，再运行一次这一行。" ;; zh:failed) echo "没有下载下来。请检查网络，再试一次。" ;;
     zh:bad) echo "下载的文件不完整，没有安装。请再试一次。" ;; zh:done) echo "装好了：$2" ;;
-    fr:get) echo "Téléchargement de Lumen…" ;; fr:chip) echo "Lumen a besoin d'un Mac à puce Apple (M1 ou plus récente)." ;; fr:system) echo "Lumen a besoin de macOS 14 ou plus récent." ;;
+    fr:get) echo "Téléchargement de Lumen…" ;; fr:chip) echo "Lumen a besoin d'un Mac à puce Apple (série M ou MacBook Neo)." ;; fr:system) echo "Lumen a besoin de macOS 14 ou plus récent." ;;
     fr:running) echo "Lumen est ouvert. Quittez-le, puis relancez cette ligne." ;; fr:failed) echo "Le téléchargement a échoué. Vérifiez la connexion et réessayez." ;;
     fr:bad) echo "Le fichier téléchargé est incomplet, rien n'a été installé. Réessayez." ;; fr:done) echo "Installé : $2" ;;
-    es:get) echo "Descargando Lumen…" ;; es:chip) echo "Lumen necesita un Mac con chip de Apple (M1 o posterior)." ;; es:system) echo "Lumen necesita macOS 14 o posterior." ;;
+    es:get) echo "Descargando Lumen…" ;; es:chip) echo "Lumen necesita un Mac con chip de Apple (serie M o MacBook Neo)." ;; es:system) echo "Lumen necesita macOS 14 o posterior." ;;
     es:running) echo "Lumen está abierto. Ciérralo y vuelve a ejecutar esta línea." ;; es:failed) echo "No se pudo descargar. Comprueba la conexión e inténtalo de nuevo." ;;
     es:bad) echo "El archivo descargado está incompleto y no se ha instalado nada. Inténtalo de nuevo." ;; es:done) echo "Instalado: $2" ;;
-    de:get) echo "Lumen wird geladen…" ;; de:chip) echo "Lumen braucht einen Mac mit Apple-Chip (M1 oder neuer)." ;; de:system) echo "Lumen braucht macOS 14 oder neuer." ;;
+    de:get) echo "Lumen wird geladen…" ;; de:chip) echo "Lumen braucht einen Mac mit Apple-Chip (M-Serie oder MacBook Neo)." ;; de:system) echo "Lumen braucht macOS 14 oder neuer." ;;
     de:running) echo "Lumen ist geöffnet. Beende es und führe diese Zeile noch einmal aus." ;; de:failed) echo "Der Download hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal." ;;
     de:bad) echo "Die geladene Datei ist unvollständig, es wurde nichts installiert. Versuche es noch einmal." ;; de:done) echo "Installiert: $2" ;;
-    it:get) echo "Download di Lumen…" ;; it:chip) echo "Lumen richiede un Mac con chip Apple (M1 o successivo)." ;; it:system) echo "Lumen richiede macOS 14 o successivo." ;;
+    it:get) echo "Download di Lumen…" ;; it:chip) echo "Lumen richiede un Mac con chip Apple (serie M o MacBook Neo)." ;; it:system) echo "Lumen richiede macOS 14 o successivo." ;;
     it:running) echo "Lumen è aperto. Chiudilo ed esegui di nuovo questa riga." ;; it:failed) echo "Download non riuscito. Controlla la connessione e riprova." ;;
     it:bad) echo "Il file scaricato è incompleto, non è stato installato nulla. Riprova." ;; it:done) echo "Installato: $2" ;;
-    pt:get) echo "Baixando o Lumen…" ;; pt:chip) echo "O Lumen precisa de um Mac com chip da Apple (M1 ou mais recente)." ;; pt:system) echo "O Lumen precisa do macOS 14 ou mais recente." ;;
+    pt:get) echo "Baixando o Lumen…" ;; pt:chip) echo "O Lumen precisa de um Mac com chip da Apple (série M ou MacBook Neo)." ;; pt:system) echo "O Lumen precisa do macOS 14 ou mais recente." ;;
     pt:running) echo "O Lumen está aberto. Feche-o e execute esta linha de novo." ;; pt:failed) echo "Não foi possível baixar. Verifique a conexão e tente de novo." ;;
     pt:bad) echo "O arquivo baixado está incompleto, nada foi instalado. Tente de novo." ;; pt:done) echo "Instalado: $2" ;;
-    *:get) echo "Downloading Lumen…" ;; *:chip) echo "Lumen needs a Mac with an Apple chip (M1 or newer)." ;; *:system) echo "Lumen needs macOS 14 or newer." ;;
+    *:get) echo "Downloading Lumen…" ;; *:chip) echo "Lumen needs a Mac with an Apple chip (M series or MacBook Neo)." ;; *:system) echo "Lumen needs macOS 14 or newer." ;;
     *:running) echo "Lumen is open. Quit it, then run this line again." ;; *:failed) echo "The download did not work. Check the connection and try again." ;;
     *:bad) echo "The downloaded file is incomplete, nothing was installed. Try again." ;; *:done) echo "Installed: $2" ;;
   esac
